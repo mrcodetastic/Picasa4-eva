@@ -1689,15 +1689,18 @@ ApplicationWindow {
                                     finalY = Math.max(0, appController.galleryModel.yOffsetForRow(newRow) - mediaOffset)
                                 }
                             }
-                            galleryView.restoringFromReset = false
-                            if (finalY >= 0) {
-                                galleryView.jumpImmediateToModelY(finalY)
-                            } else {
+                            // Defer until after ListView finishes its own internal modelReset layout pass
+                            // (otherwise ListView resets contentY back to 0 right after this signal handler).
+                            Qt.callLater(function() {
+                                if (finalY >= 0) {
+                                    galleryView.jumpImmediateToModelY(finalY)
+                                }
+                                galleryView.restoringFromReset = false
                                 galleryView.updateScrollMetrics()
-                            }
-                            if (window.lastCollectionId > 0) {
-                                collectionList.ensureCollectionVisible(window.lastCollectionId)
-                            }
+                                if (window.lastCollectionId > 0) {
+                                    collectionList.ensureCollectionVisible(window.lastCollectionId)
+                                }
+                            })
                         } else {
                             galleryView.restoringFromReset = false
                             Qt.callLater(galleryView.updateScrollMetrics)
