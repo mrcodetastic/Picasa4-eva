@@ -1,0 +1,365 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Dialogs
+
+Dialog {
+    id: root
+    title: "Export Album to HTML File"
+    modal: true
+    anchors.centerIn: parent
+    width: Math.min(600, parent ? parent.width - 40 : 600)
+    height: Math.min(540, parent ? parent.height - 40 : 540)
+    closePolicy: appController.htmlExportRunning ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
+    padding: 0
+
+    property var preselectCollectionId: 0
+    property var selectedCollection: null
+
+    function openForCollection(colId) {
+        preselectCollectionId = colId ? colId : 0
+        open()
+    }
+
+    function syncSelectedCollection() {
+        var list = appController.exportableCollections
+        if (!list || list.length === 0) {
+            selectedCollection = null
+            return
+        }
+        var idx = Math.max(0, Math.min(collectionCombo.currentIndex, list.length - 1))
+        selectedCollection = list[idx]
+        if (selectedCollection && selectedCollection.name) {
+            titleInput.text = selectedCollection.name
+        }
+    }
+
+    onOpened: {
+        var list = appController.exportableCollections
+        var targetIdx = 0
+        if (preselectCollectionId > 0 && list) {
+            for (var i = 0; i < list.length; ++i) {
+                if (list[i].id === preselectCollectionId) {
+                    targetIdx = i
+                    break
+                }
+            }
+        }
+        collectionCombo.currentIndex = targetIdx
+        syncSelectedCollection()
+    }
+
+    FileDialog {
+        id: saveHtmlDialog
+        title: "Save HTML Photo Gallery"
+        fileMode: FileDialog.SaveFile
+        nameFilters: ["HTML Photo Gallery (*.html)", "All Files (*)"]
+        defaultSuffix: "html"
+        onAccepted: {
+            if (!root.selectedCollection) return
+            var maxDim = 1600
+            var quality = 85
+            if (qualityCombo.currentIndex === 0) { maxDim = 1600; quality = 85 }
+            else if (qualityCombo.currentIndex === 1) { maxDim = 2048; quality = 90 }
+            else if (qualityCombo.currentIndex === 2) { maxDim = 1200; quality = 80 }
+            else { maxDim = 0; quality = 92 }
+
+            var title = titleInput.text.trim().length > 0
+                        ? titleInput.text.trim()
+                        : root.selectedCollection.name
+            appController.startHtmlGalleryExport(root.selectedCollection.id,
+                                                 root.selectedCollection.type,
+                                                 title,
+                                                 selectedFile,
+                                                 maxDim,
+                                                 quality)
+        }
+    }
+
+    background: Rectangle {
+        color: "#f8fafc"
+        radius: 8
+        border.color: "#cbd5e1"
+        border.width: 1
+    }
+
+    contentItem: ColumnLayout {
+        spacing: 0
+
+        // Header Banner
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 66
+            color: "#0f172a"
+            radius: 8
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 10
+                color: "#0f172a"
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 20
+                anchors.rightMargin: 20
+                spacing: 12
+
+                Label {
+                    text: "🌐"
+                    font.pixelSize: 26
+                }
+
+                ColumnLayout {
+                    spacing: 2
+                    Layout.fillWidth: true
+
+                    Label {
+                        text: "Export Album to HTML File"
+                        color: "#ffffff"
+                        font.bold: true
+                        font.pixelSize: 16
+                    }
+                    Label {
+                        text: "Generate a single self-contained, responsive interactive gallery for mobile, tablet & desktop"
+                        color: "#94a3b8"
+                        font.pixelSize: 12
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                }
+            }
+        }
+
+        ScrollView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: availableWidth
+            clip: true
+
+            ColumnLayout {
+                width: parent.width
+                spacing: 14
+
+                Item { height: 4 }
+
+                // 1) Collection Selector
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 20
+                    Layout.rightMargin: 20
+                    implicitHeight: colCardLayout.implicitHeight + 28
+                    color: "#ffffff"
+                    border.color: "#e2e8f0"
+                    border.width: 1
+                    radius: 8
+
+                    ColumnLayout {
+                        id: colCardLayout
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        spacing: 10
+
+                        Label {
+                            text: "Album or Folder to Export"
+                            font.bold: true
+                            font.pixelSize: 12
+                            color: "#334155"
+                        }
+
+                        ComboBox {
+                            id: collectionCombo
+                            Layout.fillWidth: true
+                            implicitHeight: 38
+                            enabled: !appController.htmlExportRunning && appController.exportableCollections.length > 0
+                            model: appController.exportableCollections
+                            textRole: "label"
+                            onActivated: root.syncSelectedCollection()
+                        }
+
+                        Label {
+                            visible: appController.exportableCollections.length === 0
+                            text: "No albums or folders with photos are available to export."
+                            color: "#b91c1c"
+                            font.pixelSize: 12
+                            wrapMode: Text.Wrap
+                            Layout.fillWidth: true
+                        }
+                    }
+                }
+
+                // 2) Gallery Title & Image Quality
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 20
+                    Layout.rightMargin: 20
+                    implicitHeight: optCardLayout.implicitHeight + 28
+                    color: "#ffffff"
+                    border.color: "#e2e8f0"
+                    border.width: 1
+                    radius: 8
+
+                    ColumnLayout {
+                        id: optCardLayout
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        spacing: 10
+
+                        Label {
+                            text: "Gallery Title"
+                            font.bold: true
+                            font.pixelSize: 12
+                            color: "#334155"
+                        }
+
+                        TextField {
+                            id: titleInput
+                            Layout.fillWidth: true
+                            implicitHeight: 38
+                            leftPadding: 12
+                            rightPadding: 12
+                            topPadding: 8
+                            bottomPadding: 8
+                            verticalAlignment: TextInput.AlignVCenter
+                            font.pixelSize: 13
+                            color: "#0f172a"
+                            placeholderTextColor: "#94a3b8"
+                            enabled: !appController.htmlExportRunning
+                            placeholderText: "e.g. Summer Holiday 2026"
+
+                            background: Rectangle {
+                                radius: 6
+                                color: titleInput.enabled ? "#ffffff" : "#f1f5f9"
+                                border.color: titleInput.activeFocus ? "#2563eb" : "#cbd5e1"
+                                border.width: titleInput.activeFocus ? 1.5 : 1
+                            }
+                        }
+
+                        Label {
+                            text: "Embedded Image Resolution"
+                            font.bold: true
+                            font.pixelSize: 12
+                            color: "#334155"
+                            Layout.topMargin: 4
+                        }
+
+                        ComboBox {
+                            id: qualityCombo
+                            Layout.fillWidth: true
+                            implicitHeight: 38
+                            enabled: !appController.htmlExportRunning
+                            model: [
+                                "Balanced — Max 1600px (Recommended for sharing)",
+                                "High Quality — Max 2048px",
+                                "Compact — Max 1200px (Smallest file size)",
+                                "Original Resolution (Largest file size)"
+                            ]
+                        }
+
+                        Label {
+                            text: "Photos are embedded directly inside a single .html file (Base64 JPEG) with dark/light mode, fullscreen lightbox, swipe/zoom, slideshow & photo download."
+                            font.pixelSize: 11
+                            color: "#64748b"
+                            wrapMode: Text.Wrap
+                            Layout.fillWidth: true
+                        }
+                    }
+                }
+
+                // 3) Progress & Status
+                Rectangle {
+                    visible: appController.htmlExportRunning || appController.htmlExportStatus.length > 0
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 20
+                    Layout.rightMargin: 20
+                    implicitHeight: statusCol.implicitHeight + 24
+                    color: "#ffffff"
+                    border.color: "#e2e8f0"
+                    border.width: 1
+                    radius: 8
+
+                    ColumnLayout {
+                        id: statusCol
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 8
+
+                        ProgressBar {
+                            Layout.fillWidth: true
+                            visible: appController.htmlExportRunning || appController.htmlExportProgress > 0
+                            from: 0.0
+                            to: 1.0
+                            value: appController.htmlExportProgress
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+
+                            Label {
+                                text: appController.htmlExportStatus
+                                font.pixelSize: 12
+                                color: "#334155"
+                                wrapMode: Text.Wrap
+                                Layout.fillWidth: true
+                            }
+
+                            Button {
+                                visible: !appController.htmlExportRunning && appController.htmlExportLastPath.length > 0
+                                text: "Open in Browser"
+                                onClicked: appController.openHtmlFileInBrowser(appController.htmlExportLastPath)
+                            }
+                        }
+                    }
+                }
+
+                Item { height: 6 }
+            }
+        }
+
+        // Footer Bar
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 56
+            color: "#f1f5f9"
+            border.color: "#e2e8f0"
+            border.width: 1
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 20
+                anchors.rightMargin: 20
+                spacing: 10
+
+                Item { Layout.fillWidth: true }
+
+                Button {
+                    text: appController.htmlExportRunning ? "Cancel Export" : "Close"
+                    onClicked: {
+                        if (appController.htmlExportRunning) {
+                            appController.cancelHtmlGalleryExport()
+                        } else {
+                            root.close()
+                        }
+                    }
+                }
+
+                Button {
+                    text: appController.htmlExportRunning ? "Exporting..." : "Choose File & Export..."
+                    highlighted: true
+                    enabled: !appController.htmlExportRunning && root.selectedCollection !== null
+                    onClicked: {
+                        var baseName = (titleInput.text.trim().length > 0
+                                        ? titleInput.text.trim()
+                                        : root.selectedCollection.name)
+                                       .replace(/[\\/:*?"<>|]/g, "_")
+                        saveHtmlDialog.currentFile = baseName + ".html"
+                        saveHtmlDialog.open()
+                    }
+                }
+            }
+        }
+    }
+}

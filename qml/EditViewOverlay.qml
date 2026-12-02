@@ -1,0 +1,1093 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtMultimedia
+
+Rectangle {
+    id: root
+    color: "#e2e6eb"
+    visible: false
+    focus: visible
+
+    property var currentItem: null
+    property var collectionItems: []
+    property int currentIndex: -1
+    property var metadata: ({})
+    property bool isVideo: currentItem !== null && currentItem.mediaType === 1
+    property bool showBasicFixes: false
+
+    // Non-destructive edit state
+    property real brightness: 0.0
+    property real contrast: 1.0
+    property real fillLight: 0.0
+    property real warmth: 0.0
+    property bool autoContrast: false
+    property bool autoColor: false
+    property bool grayscale: false
+    property int userRotation: 0
+
+    // Undo / Redo stacks
+    property var undoStack: []
+    property var redoStack: []
+
+    // Zoom state
+    property bool fitMode: true
+    property real zoomFactor: 1.0
+    property bool hasUserPanned: false
+    property bool hasUserZoomed: false
+
+    // Computed media URL (debounced via renderToken for smooth slider dragging)
+    property string activeImageUrl: ""
+
+    signal closed()
+    signal itemChanged(var item)
+
+    onVisibleChanged: {
+        if (!visible) {
+            videoPlayer.stop()
+            videoPlayer.source = ""
+        }
+    }
+
+    MediaPlayer {
+        id: videoPlayer
+        audioOutput: AudioOutput {}
+        videoOutput: videoSurface
+    }
+
+    function formatMs(ms) {
+        var totalSec = Math.max(0, Math.floor(ms / 1000))
+        var m = Math.floor(totalSec / 60)
+        var s = totalSec % 60
+        return m + ":" + (s < 10 ? "0" + s : s)
+    }
+
+    Timer {
+        id: renderDebounce
+        interval: 60
+        onTriggered: root.updateImageUrl()
+    }
+
+    function scheduleRender() {
+        renderDebounce.restart()
+    }
+
+    function buildEditState() {
+        return {
+            brightness: brightness,
+            contrast: contrast,
+            fillLight: fillLight,
+            warmth: warmth,
+            autoContrast: autoContrast,
+            autoColor: autoColor,
+            grayscale: grayscale
+        }
+    }
+
+    function pushUndoState() {
+        var stack = undoStack.slice()
+        stack.push(buildEditState())
+        if (stack.length > 30) stack.shift()
+        undoStack = stack
+        redoStack = []
+    }
+
+    function applyEditState(st) {
+        brightness = st.brightness !== undefined ? st.brightness : 0.0
+        contrast = st.contrast !== undefined ? st.contrast : 1.0
+        fillLight = st.fillLight !== undefined ? st.fillLight : 0.0
+        warmth = st.warmth !== undefined ? st.warmth : 0.0
+        autoContrast = !!st.autoContrast
+        autoColor = !!st.autoColor
+        grayscale = !!st.grayscale
+        updateImageUrl()
+    }
+
+    function undoEdit() {
+        if (undoStack.length === 0) return
+        var rStack = redoStack.slice()
+        rStack.push(buildEditState())
+        redoStack = rStack
+        var uStack = undoStack.slice()
+        var prev = uStack.pop()
+        undoStack = uStack
+        applyEditState(prev)
+    }
+
+    function redoEdit() {
+        if (redoStack.length === 0) return
+        var uStack = undoStack.slice()
+        uStack.push(buildEditState())
+        undoStack = uStack
+        var rStack = redoStack.slice()
+        var next = rStack.pop()
+        redoStack = rStack
+        applyEditState(next)
+    }
+
+    function updateImageUrl() {
+        if (!currentItem) {
+            activeImageUrl = ""
+            return
+        }
+        var base = currentItem.mediaUrlBase ? currentItem.mediaUrlBase : ("image://media/" + encodeURIComponent(currentItem.fullPath))
+        var qs = "?b=" + brightness.toFixed(3)
+               + "&c=" + contrast.toFixed(3)
+               + "&fl=" + fillLight.toFixed(3)
+               + "&t=" + warmth.toFixed(3)
+               + "&ac=" + (autoContrast ? "1" : "0")
+               + "&acl=" + (autoColor ? "1" : "0")
+               + "&bw=" + (grayscale ? "1" : "0")
+               + "&rot=" + (((userRotation % 360) + 360) % 360)
+        activeImageUrl = base + qs
+    }
+
+    function computeFitScale() {
+        if (mainImage.sourceSize.width <= 0 || mainImage.sourceSize.height <= 0) return 1.0
+        var availW = Math.max(64, canvasFlickable.width - 36)
+        var availH = Math.max(64, canvasFlickable.height - 36)
+        return Math.min(availW / mainImage.sourceSize.width, availH / mainImage.sourceSize.height)
+    }
+
+    function effectiveScale() {
+        return fitMode ? computeFitScale() : zoomFactor
+    }
+
+    // Zoom to newScale while anchoring a specific image point (u, v) to viewport point (viewX, viewY).
+    // If useCursorAnchor is true, preserves the image point currently under (viewX, viewY).
+    // Otherwise, on a fresh image (not yet panned/wheel-zoomed) zooms around (0.5, 1/3) of the image;
+    // once panned/zoomed, zooms toward the center of the current viewport.
+    function applyZoom(newScale, useCursorAnchor, viewX, viewY) {
+        var clampedScale = Math.max(0.1, Math.min(4.0, newScale))
+        var srcW = mainImage.sourceSize.width
+        var srcH = mainImage.sourceSize.height
+        var viewW = canvasFlickable.width
+        var viewH = canvasFlickable.height
+
+        if (srcW <= 0 || srcH <= 0 || viewW <= 0 || viewH <= 0) {
+            fitMode = false
+            zoomFactor = clampedScale
+            return
+        }
+
+        var oldScale = effectiveScale()
+        var oldScaledW = srcW * oldScale
+        var oldScaledH = srcH * oldScale
+        var oldContentW = Math.max(viewW, oldScaledW + 36)
+        var oldContentH = Math.max(viewH, oldScaledH + 36)
+        var oldImgLeft = (oldContentW - oldScaledW) / 2.0
+        var oldImgTop = (oldContentH - oldScaledH) / 2.0
+
+        var u = 0.5
+        var v = 1.0 / 3.0
+        var targetViewX = viewW * 0.5
+        var targetViewY = viewH * 0.5
+
+        if (useCursorAnchor) {
+            targetViewX = viewX
+            targetViewY = viewY
+            u = (canvasFlickable.contentX + viewX - oldImgLeft) / Math.max(1.0, oldScaledW)
+            v = (canvasFlickable.contentY + viewY - oldImgTop) / Math.max(1.0, oldScaledH)
+            u = Math.max(0.0, Math.min(1.0, u))
+            v = Math.max(0.0, Math.min(1.0, v))
+            hasUserZoomed = true
+        } else if (hasUserPanned || hasUserZoomed) {
+            u = (canvasFlickable.contentX + viewW * 0.5 - oldImgLeft) / Math.max(1.0, oldScaledW)
+            v = (canvasFlickable.contentY + viewH * 0.5 - oldImgTop) / Math.max(1.0, oldScaledH)
+            u = Math.max(0.0, Math.min(1.0, u))
+            v = Math.max(0.0, Math.min(1.0, v))
+        }
+
+        fitMode = false
+        zoomFactor = clampedScale
+
+        var newScaledW = srcW * clampedScale
+        var newScaledH = srcH * clampedScale
+        var newContentW = Math.max(viewW, newScaledW + 36)
+        var newContentH = Math.max(viewH, newScaledH + 36)
+        var newImgLeft = (newContentW - newScaledW) / 2.0
+        var newImgTop = (newContentH - newScaledH) / 2.0
+
+        var maxX = Math.max(0.0, newContentW - viewW)
+        var maxY = Math.max(0.0, newContentH - viewH)
+        var desiredX = newImgLeft + u * newScaledW - targetViewX
+        var desiredY = newImgTop + v * newScaledH - targetViewY
+
+        canvasFlickable.contentX = Math.max(0.0, Math.min(maxX, desiredX))
+        canvasFlickable.contentY = Math.max(0.0, Math.min(maxY, desiredY))
+    }
+
+    function openItem(item) {
+        if (!item) return
+        currentItem = item
+        if (item.collectionId !== undefined) {
+            collectionItems = appController.galleryModel.itemsForCollection(item.collectionId)
+        } else {
+            collectionItems = [item]
+        }
+
+        var idx = -1
+        for (var i = 0; i < collectionItems.length; ++i) {
+            if (collectionItems[i].id === item.id) {
+                idx = i
+                break
+            }
+        }
+        currentIndex = idx
+        loadItemState(item)
+        visible = true
+        forceActiveFocus()
+        if (currentIndex >= 0) {
+            filmstripView.positionViewAtIndex(currentIndex, ListView.Center)
+        }
+    }
+
+    function selectIndex(idx) {
+        if (idx < 0 || idx >= collectionItems.length) return
+        currentIndex = idx
+        currentItem = collectionItems[idx]
+        loadItemState(currentItem)
+        filmstripView.positionViewAtIndex(currentIndex, ListView.Center)
+    }
+
+    function loadItemState(item) {
+        videoPlayer.stop()
+        if (item && item.mediaType === 1) {
+            var p = item.fullPath.replace(/\\/g, "/")
+            videoPlayer.source = (p.startsWith("/") ? "file://" : "file:///") + p
+        } else {
+            videoPlayer.source = ""
+        }
+
+        userRotation = item.rotation ? item.rotation : 0
+        undoStack = []
+        redoStack = []
+        fitMode = true
+        zoomFactor = 1.0
+        hasUserPanned = false
+        hasUserZoomed = false
+        canvasFlickable.contentX = 0
+        canvasFlickable.contentY = 0
+
+        var parsed = {}
+        if (item.editStackJson && item.editStackJson.length > 0) {
+            try { parsed = JSON.parse(item.editStackJson) } catch (e) { parsed = {} }
+        }
+        brightness = parsed.brightness !== undefined ? parsed.brightness : 0.0
+        contrast = parsed.contrast !== undefined ? parsed.contrast : 1.0
+        fillLight = parsed.fillLight !== undefined ? parsed.fillLight : 0.0
+        warmth = parsed.warmth !== undefined ? parsed.warmth : 0.0
+        autoContrast = !!parsed.autoContrast
+        autoColor = !!parsed.autoColor
+        grayscale = !!parsed.grayscale
+
+        metadata = appController.getMediaMetadata(item.fullPath, item.mediaType)
+        updateImageUrl()
+        preloadNeighbors()
+        itemChanged(item)
+    }
+
+    function preloadNeighbors() {
+        if (!collectionItems || collectionItems.length === 0 || currentIndex < 0) return
+        var offsets = [1, -1, 2, -2]
+        var paths = []
+        for (var i = 0; i < offsets.length; ++i) {
+            var idx = currentIndex + offsets[i]
+            if (idx >= 0 && idx < collectionItems.length) {
+                var neighbor = collectionItems[idx]
+                if (neighbor && neighbor.mediaType === 0 && neighbor.fullPath) {
+                    paths.push(neighbor.fullPath)
+                }
+            }
+        }
+        if (paths.length > 0) {
+            appController.preloadMedia(paths)
+        }
+    }
+
+    function rotateCurrent(delta) {
+        if (!currentItem) return
+        userRotation = (((userRotation + delta) % 360) + 360) % 360
+        appController.rotateMedia(currentItem.id, delta)
+        updateImageUrl()
+    }
+
+    Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_Escape) {
+            root.visible = false
+            root.closed()
+            event.accepted = true
+        } else if (event.key === Qt.Key_Left) {
+            selectIndex(currentIndex - 1)
+            event.accepted = true
+        } else if (event.key === Qt.Key_Right) {
+            selectIndex(currentIndex + 1)
+            event.accepted = true
+        } else if (event.key === Qt.Key_R && (event.modifiers & Qt.ControlModifier)) {
+            rotateCurrent(90)
+            event.accepted = true
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        // Top Filmstrip & Navigation Bar
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 54
+            color: "#eef1f5"
+            border.color: "#cbd5e1"
+            border.width: 1
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 8
+
+                Button {
+                    text: "← Back to Library"
+                    onClicked: {
+                        videoPlayer.stop()
+                        root.visible = false
+                        root.closed()
+                    }
+                }
+
+                /*
+                ToolButton {
+                    visible: !root.isVideo
+                    text: "🛠 Basic Fixes"
+                    checkable: true
+                    checked: root.showBasicFixes
+                    onToggled: root.showBasicFixes = checked
+                }
+                */
+
+                Button {
+                    text: "Open External"
+                    onClicked: if (currentItem) appController.openInExternalPlayer(currentItem.fullPath)
+                }
+
+                Item { Layout.fillWidth: true }
+
+                ToolButton {
+                    text: "◀"
+                    enabled: currentIndex > 0
+                    ToolTip.text: "Previous (Left Arrow)"
+                    ToolTip.visible: hovered
+                    onClicked: selectIndex(currentIndex - 1)
+                }
+
+                // Mini-thumbnail filmstrip
+                ListView {
+                    id: filmstripView
+                    Layout.preferredWidth: Math.min(440, Math.max(60, collectionItems.length * 46))
+                    Layout.preferredHeight: 42
+                    orientation: ListView.Horizontal
+                    spacing: 4
+                    clip: true
+                    model: collectionItems
+
+                    delegate: Rectangle {
+                        width: 40
+                        height: 40
+                        radius: 2
+                        color: "#1e293b"
+                        border.color: index === root.currentIndex ? "#2563eb" : "#94a3b8"
+                        border.width: index === root.currentIndex ? 2 : 1
+                        clip: true
+
+                        Image {
+                            anchors.fill: parent
+                            anchors.margins: 2
+                            source: modelData.thumbUrl
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            rotation: modelData.rotation ? modelData.rotation : 0
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: root.selectIndex(index)
+                        }
+                    }
+                }
+
+                ToolButton {
+                    text: "▶"
+                    enabled: currentIndex >= 0 && currentIndex < collectionItems.length - 1
+                    ToolTip.text: "Next (Right Arrow)"
+                    ToolTip.visible: hovered
+                    onClicked: selectIndex(currentIndex + 1)
+                }
+
+                Item { Layout.fillWidth: true }
+            }
+        }
+
+        // Body: Left Touch-Up Sidebar + Main Image Canvas
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 0
+
+            // Left Edit Controls Sidebar (toggleable)
+            Rectangle {
+                visible: root.showBasicFixes && !root.isVideo
+                Layout.preferredWidth: 235
+                Layout.fillHeight: true
+                color: "#f1f4f8"
+                border.color: "#cbd5e1"
+                border.width: 1
+
+                ScrollView {
+                    anchors.fill: parent
+                    clip: true
+                    contentWidth: availableWidth
+
+                    ColumnLayout {
+                        width: parent.width
+                        spacing: 10
+
+                        Item { height: 4 }
+
+                        Label {
+                            text: "Basic Fixes"
+                            font.bold: true
+                            font.pixelSize: 13
+                            color: "#1e293b"
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                        }
+
+                        // Touch-up action grid
+                        GridLayout {
+                            columns: 2
+                            columnSpacing: 6
+                            rowSpacing: 6
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 10
+                            Layout.rightMargin: 10
+
+                            Button {
+                                text: "✨ Feeling Lucky"
+                                font.pixelSize: 11
+                                Layout.fillWidth: true
+                                onClicked: {
+                                    pushUndoState()
+                                    autoContrast = true
+                                    autoColor = true
+                                    fillLight = Math.max(fillLight, 0.18)
+                                    updateImageUrl()
+                                }
+                            }
+
+                            Button {
+                                text: "Auto Contrast"
+                                font.pixelSize: 11
+                                checkable: true
+                                checked: root.autoContrast
+                                Layout.fillWidth: true
+                                onClicked: {
+                                    pushUndoState()
+                                    root.autoContrast = checked
+                                    updateImageUrl()
+                                }
+                            }
+
+                            Button {
+                                text: "Auto Colour"
+                                font.pixelSize: 11
+                                checkable: true
+                                checked: root.autoColor
+                                Layout.fillWidth: true
+                                onClicked: {
+                                    pushUndoState()
+                                    root.autoColor = checked
+                                    updateImageUrl()
+                                }
+                            }
+
+                            Button {
+                                text: "Black & White"
+                                font.pixelSize: 11
+                                checkable: true
+                                checked: root.grayscale
+                                Layout.fillWidth: true
+                                onClicked: {
+                                    pushUndoState()
+                                    root.grayscale = checked
+                                    updateImageUrl()
+                                }
+                            }
+
+                            Button {
+                                text: "↺ Rotate CCW"
+                                font.pixelSize: 11
+                                Layout.fillWidth: true
+                                onClicked: rotateCurrent(-90)
+                            }
+
+                            Button {
+                                text: "↻ Rotate CW"
+                                font.pixelSize: 11
+                                Layout.fillWidth: true
+                                onClicked: rotateCurrent(90)
+                            }
+                        }
+
+                        // Fill Light Slider
+                        ColumnLayout {
+                            spacing: 2
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            RowLayout {
+                                Label { text: "Fill Light"; font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
+                                Label { text: Math.round(root.fillLight * 100) + "%"; font.pixelSize: 11; color: "#64748b" }
+                            }
+                            Slider {
+                                Layout.fillWidth: true
+                                from: 0.0; to: 1.0; value: root.fillLight
+                                onPressedChanged: if (pressed) pushUndoState()
+                                onMoved: { root.fillLight = value; scheduleRender() }
+                            }
+                        }
+
+                        // Brightness Slider
+                        ColumnLayout {
+                            spacing: 2
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            RowLayout {
+                                Label { text: "Brightness"; font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
+                                Label { text: Math.round(root.brightness * 100); font.pixelSize: 11; color: "#64748b" }
+                            }
+                            Slider {
+                                Layout.fillWidth: true
+                                from: -0.5; to: 0.5; value: root.brightness
+                                onPressedChanged: if (pressed) pushUndoState()
+                                onMoved: { root.brightness = value; scheduleRender() }
+                            }
+                        }
+
+                        // Contrast Slider
+                        ColumnLayout {
+                            spacing: 2
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            RowLayout {
+                                Label { text: "Contrast"; font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
+                                Label { text: Math.round(root.contrast * 100) + "%"; font.pixelSize: 11; color: "#64748b" }
+                            }
+                            Slider {
+                                Layout.fillWidth: true
+                                from: 0.5; to: 1.8; value: root.contrast
+                                onPressedChanged: if (pressed) pushUndoState()
+                                onMoved: { root.contrast = value; scheduleRender() }
+                            }
+                        }
+
+                        // Warmth Slider
+                        ColumnLayout {
+                            spacing: 2
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            RowLayout {
+                                Label { text: "Warmth"; font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
+                                Label { text: Math.round(root.warmth * 100); font.pixelSize: 11; color: "#64748b" }
+                            }
+                            Slider {
+                                Layout.fillWidth: true
+                                from: -0.5; to: 0.5; value: root.warmth
+                                onPressedChanged: if (pressed) pushUndoState()
+                                onMoved: { root.warmth = value; scheduleRender() }
+                            }
+                        }
+
+                        // Undo / Redo
+                        RowLayout {
+                            spacing: 6
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 10
+                            Layout.rightMargin: 10
+
+                            Button {
+                                text: "Undo"
+                                font.pixelSize: 11
+                                enabled: root.undoStack.length > 0
+                                Layout.fillWidth: true
+                                onClicked: undoEdit()
+                            }
+                            Button {
+                                text: "Redo"
+                                font.pixelSize: 11
+                                enabled: root.redoStack.length > 0
+                                Layout.fillWidth: true
+                                onClicked: redoEdit()
+                            }
+                        }
+
+                        RowLayout {
+                            spacing: 6
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 10
+                            Layout.rightMargin: 10
+
+                            Button {
+                                text: "Reset All"
+                                font.pixelSize: 11
+                                Layout.fillWidth: true
+                                onClicked: {
+                                    pushUndoState()
+                                    brightness = 0.0
+                                    contrast = 1.0
+                                    fillLight = 0.0
+                                    warmth = 0.0
+                                    autoContrast = false
+                                    autoColor = false
+                                    grayscale = false
+                                    updateImageUrl()
+                                }
+                            }
+
+                            Button {
+                                text: "Save Edits"
+                                font.pixelSize: 11
+                                highlighted: true
+                                Layout.fillWidth: true
+                                onClicked: {
+                                    if (currentItem) {
+                                        var stack = JSON.stringify(buildEditState())
+                                        appController.saveEditStack(currentItem.id, stack)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Camera / Media Information Card
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.margins: 10
+                            implicitHeight: camInfoCol.implicitHeight + 16
+                            color: "#ffffff"
+                            border.color: "#cbd5e1"
+                            radius: 4
+
+                            ColumnLayout {
+                                id: camInfoCol
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                spacing: 4
+
+                                Label {
+                                    text: "Camera Information"
+                                    font.bold: true
+                                    font.pixelSize: 11
+                                    color: "#334155"
+                                }
+                                Label {
+                                    visible: !!root.metadata.camera
+                                    text: root.metadata.camera || ""
+                                    font.pixelSize: 11
+                                    color: "#1e293b"
+                                    wrapMode: Text.Wrap
+                                    Layout.fillWidth: true
+                                }
+                                Label {
+                                    visible: !!root.metadata.focalLength
+                                    text: "Focal Length: " + (root.metadata.focalLength || "")
+                                          + (root.metadata.focalLength35mm ? (" (" + root.metadata.focalLength35mm + " eq)") : "")
+                                    font.pixelSize: 11
+                                    color: "#475569"
+                                    wrapMode: Text.Wrap
+                                    Layout.fillWidth: true
+                                }
+                                Label {
+                                    visible: !!(root.metadata.shutterSpeed || root.metadata.aperture || root.metadata.iso)
+                                    text: [root.metadata.shutterSpeed, root.metadata.aperture, root.metadata.iso].filter(Boolean).join("  •  ")
+                                    font.pixelSize: 11
+                                    color: "#475569"
+                                    wrapMode: Text.Wrap
+                                    Layout.fillWidth: true
+                                }
+                                Label {
+                                    visible: !!(root.metadata.videoCodec || root.metadata.duration)
+                                    text: [root.metadata.videoCodec, root.metadata.duration].filter(Boolean).join("  •  ")
+                                    font.pixelSize: 11
+                                    color: "#475569"
+                                }
+                                Label {
+                                    visible: !root.metadata.camera && !root.metadata.focalLength && !root.metadata.shutterSpeed && !root.metadata.videoCodec
+                                    text: "No camera EXIF data"
+                                    font.pixelSize: 11
+                                    color: "#94a3b8"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Center Canvas + Blue Info Bar
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 0
+
+                // Zoomable / Pannable Image Canvas + In-App Video Player
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    color: root.isVideo ? "#0f172a" : "#7f858c"
+                    clip: true
+
+                    Flickable {
+                        id: canvasFlickable
+                        visible: !root.isVideo
+                        anchors.fill: parent
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        contentWidth: Math.max(width, scaledW + 36)
+                        contentHeight: Math.max(height, scaledH + 36)
+
+                        property real currentScale: root.effectiveScale()
+                        property real scaledW: mainImage.sourceSize.width > 0 ? mainImage.sourceSize.width * currentScale : 0
+                        property real scaledH: mainImage.sourceSize.height > 0 ? mainImage.sourceSize.height * currentScale : 0
+
+                        onDraggingChanged: {
+                            if (dragging) {
+                                root.hasUserPanned = true
+                            }
+                        }
+
+                        Item {
+                            width: canvasFlickable.contentWidth
+                            height: canvasFlickable.contentHeight
+
+                            Rectangle {
+                                visible: mainImage.status === Image.Ready
+                                width: canvasFlickable.scaledW
+                                height: canvasFlickable.scaledH
+                                anchors.centerIn: parent
+                                color: "#111827"
+                                border.color: "#334155"
+                                border.width: 1
+
+                                Image {
+                                    id: mainImage
+                                    anchors.fill: parent
+                                    source: root.isVideo ? "" : root.activeImageUrl
+                                    asynchronous: true
+                                    cache: false
+                                    smooth: true
+                                    fillMode: Image.Stretch
+                                }
+                            }
+                        }
+
+                        // Mouse wheel zoom centered on pointer position
+                        WheelHandler {
+                            onWheel: function(event) {
+                                var cur = root.effectiveScale()
+                                var factor = event.angleDelta.y > 0 ? 1.15 : (1.0 / 1.15)
+                                root.applyZoom(cur * factor, true, event.x, event.y)
+                            }
+                        }
+                    }
+
+                    // In-App Video Player View
+                    Item {
+                        id: videoContainer
+                        visible: root.isVideo
+                        anchors.fill: parent
+
+                        // Poster thumbnail shown before playback starts
+                        Image {
+                            visible: videoPlayer.playbackState === MediaPlayer.StoppedState
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            source: root.currentItem ? root.currentItem.thumbUrl : ""
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                        }
+
+                        VideoOutput {
+                            id: videoSurface
+                            anchors.fill: parent
+                            fillMode: VideoOutput.PreserveAspectFit
+                        }
+
+                        MouseArea {
+                            id: videoHoverArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                if (videoPlayer.playbackState === MediaPlayer.PlayingState) {
+                                    videoPlayer.pause()
+                                } else {
+                                    videoPlayer.play()
+                                }
+                            }
+                        }
+
+                        // Bottom Video Control Bar (Play/Pause, Stop, and Scrub Slider)
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.margins: 12
+                            height: 42
+                            radius: 6
+                            color: "#d90f172a"
+                            border.color: "#334155"
+                            border.width: 1
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 12
+                                spacing: 8
+
+                                Rectangle {
+                                    width: 28
+                                    height: 28
+                                    radius: 14
+                                    color: bottomPlayArea.containsMouse ? "#2563eb" : "#1e293b"
+                                    border.color: "#64748b"
+                                    border.width: 1
+
+                                    Label {
+                                        anchors.centerIn: parent
+                                        text: videoPlayer.playbackState === MediaPlayer.PlayingState ? "⏸" : "▶"
+                                        color: "#ffffff"
+                                        font.pixelSize: 13
+                                        font.bold: true
+                                    }
+
+                                    MouseArea {
+                                        id: bottomPlayArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (videoPlayer.playbackState === MediaPlayer.PlayingState) {
+                                                videoPlayer.pause()
+                                            } else {
+                                                videoPlayer.play()
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 28
+                                    height: 28
+                                    radius: 14
+                                    opacity: videoPlayer.playbackState !== MediaPlayer.StoppedState ? 1.0 : 0.45
+                                    color: bottomStopArea.containsMouse && videoPlayer.playbackState !== MediaPlayer.StoppedState ? "#dc2626" : "#1e293b"
+                                    border.color: "#64748b"
+                                    border.width: 1
+
+                                    Label {
+                                        anchors.centerIn: parent
+                                        text: "■"
+                                        color: "#ffffff"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                    }
+
+                                    MouseArea {
+                                        id: bottomStopArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        enabled: videoPlayer.playbackState !== MediaPlayer.StoppedState
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: videoPlayer.stop()
+                                    }
+                                }
+
+                                Label {
+                                    text: root.formatMs(videoPlayer.position)
+                                    color: "#f8fafc"
+                                    font.pixelSize: 11
+                                }
+
+                                Slider {
+                                    Layout.fillWidth: true
+                                    enabled: videoPlayer.duration > 0
+                                    from: 0
+                                    to: Math.max(1, videoPlayer.duration)
+                                    value: videoPlayer.position
+                                    onMoved: videoPlayer.position = value
+                                }
+
+                                Label {
+                                    text: root.formatMs(videoPlayer.duration)
+                                    color: "#cbd5e1"
+                                    font.pixelSize: 11
+                                }
+                            }
+                        }
+                    }
+
+                    // Large subtle floating Prev / Next buttons in the left/right dead space (hidden when image covers the sides)
+                    readonly property real sideDeadSpace: (canvasFlickable.width - canvasFlickable.scaledW) / 2
+
+                    Rectangle {
+                        id: prevImageBtn
+                        visible: !root.isVideo && mainImage.status === Image.Ready && parent.sideDeadSpace >= 56 && root.currentIndex > 0
+                        anchors.left: parent.left
+                        anchors.leftMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(82, Math.max(46, parent.sideDeadSpace - 24))
+                        height: Math.min(260, Math.max(120, parent.height * 0.45))
+                        radius: 12
+                        z: 5
+                        color: prevImgArea.pressed ? "#3dffffff" : (prevImgArea.containsMouse ? "#28ffffff" : "#14ffffff")
+                        border.color: prevImgArea.containsMouse ? "#45ffffff" : "#22ffffff"
+                        border.width: 1
+
+                        Behavior on color { ColorAnimation { duration: 120 } }
+
+                        Label {
+                            anchors.centerIn: parent
+                            text: "‹"
+                            font.pixelSize: 44
+                            font.weight: Font.Light
+                            color: prevImgArea.containsMouse ? "#ffffff" : "#d9f1f5f9"
+                        }
+
+                        MouseArea {
+                            id: prevImgArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.selectIndex(root.currentIndex - 1)
+                        }
+                    }
+
+                    Rectangle {
+                        id: nextImageBtn
+                        visible: !root.isVideo && mainImage.status === Image.Ready && parent.sideDeadSpace >= 56 && root.currentIndex < root.collectionItems.length - 1
+                        anchors.right: parent.right
+                        anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(82, Math.max(46, parent.sideDeadSpace - 24))
+                        height: Math.min(260, Math.max(120, parent.height * 0.45))
+                        radius: 12
+                        z: 5
+                        color: nextImgArea.pressed ? "#3dffffff" : (nextImgArea.containsMouse ? "#28ffffff" : "#14ffffff")
+                        border.color: nextImgArea.containsMouse ? "#45ffffff" : "#22ffffff"
+                        border.width: 1
+
+                        Behavior on color { ColorAnimation { duration: 120 } }
+
+                        Label {
+                            anchors.centerIn: parent
+                            text: "›"
+                            font.pixelSize: 44
+                            font.weight: Font.Light
+                            color: nextImgArea.containsMouse ? "#ffffff" : "#d9f1f5f9"
+                        }
+
+                        MouseArea {
+                            id: nextImgArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.selectIndex(root.currentIndex + 1)
+                        }
+                    }
+
+                    BusyIndicator {
+                        anchors.centerIn: parent
+                        running: !root.isVideo && mainImage.status === Image.Loading
+                    }
+                }
+
+                // Blue Photo/Video Info & Zoom Bar (Picasa-style)
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+                    color: "#2b78b8"
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: 12
+
+                        Label {
+                            color: "#ffffff"
+                            font.pixelSize: 12
+                            font.bold: true
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                            text: {
+                                if (!root.currentItem) return ""
+                                var parts = []
+                                var folder = root.currentItem.collectionName || root.metadata.folderName || ""
+                                parts.push((folder ? (folder + " > ") : "") + root.currentItem.filename)
+                                if (root.metadata.displayDate) parts.push(root.metadata.displayDate)
+                                if (root.metadata.dimensions) parts.push(root.metadata.dimensions)
+                                else if (mainImage.sourceSize.width > 0) parts.push(mainImage.sourceSize.width + "x" + mainImage.sourceSize.height + " pixels")
+                                if (root.metadata.duration) parts.push(root.metadata.duration)
+                                if (root.metadata.fileSizeText) parts.push(root.metadata.fileSizeText)
+                                if (root.collectionItems.length > 0 && root.currentIndex >= 0) {
+                                    parts.push("(" + (root.currentIndex + 1) + " of " + root.collectionItems.length + ")")
+                                }
+                                return parts.join("   •   ")
+                            }
+                        }
+
+                        // Fit / 1:1 / Zoom Controls
+                        Button {
+                            text: "Fit"
+                            font.pixelSize: 11
+                            implicitHeight: 24
+                            highlighted: root.fitMode
+                            onClicked: {
+                                root.fitMode = true
+                                root.hasUserPanned = false
+                                root.hasUserZoomed = false
+                                canvasFlickable.contentX = 0
+                                canvasFlickable.contentY = 0
+                            }
+                        }
+
+                        Button {
+                            text: "1:1"
+                            font.pixelSize: 11
+                            implicitHeight: 24
+                            highlighted: !root.fitMode && Math.abs(root.zoomFactor - 1.0) < 0.02
+                            onClicked: root.applyZoom(1.0, false, 0, 0)
+                        }
+
+                        Slider {
+                            id: viewerZoomSlider
+                            from: 0.1
+                            to: 4.0
+                            value: root.effectiveScale()
+                            Layout.preferredWidth: 110
+                            onMoved: root.applyZoom(value, false, 0, 0)
+                        }
+
+                        Label {
+                            color: "#e2e8f0"
+                            font.pixelSize: 11
+                            Layout.preferredWidth: 40
+                            text: Math.round(root.effectiveScale() * 100) + "%"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

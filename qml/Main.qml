@@ -1,0 +1,2662 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Dialogs
+
+ApplicationWindow {
+    id: window
+    width: 1280
+    height: 820
+    visible: true
+    title: "Picasa 4 (ever)"
+    color: "#f0f2f5"
+    font.pixelSize: Math.round(13 * fontScale)
+
+    property real fontScale: 1.0
+    property bool inspectorVisible: false
+    property bool inspectorPinned: false
+    property int inspectorTab: 0 // 0=Properties, 1=Location, 2=People
+    property var selectedIds: ({})
+    property var selectedItemsList: []
+    property var lastSelectedItem: null
+    property var activeMediaItem: editOverlay.visible && editOverlay.currentItem
+                                  ? editOverlay.currentItem
+                                  : (lastSelectedItem
+                                     ? lastSelectedItem
+                                     : (appController.selectionTray.length > 0 ? appController.selectionTray[appController.selectionTray.length - 1] : null))
+    property var activeMetadata: activeMediaItem
+                                 ? appController.getMediaMetadata(activeMediaItem.fullPath, activeMediaItem.mediaType)
+                                 : ({})
+    property bool showCaptions: false
+    property bool settingsReady: false
+    property var lastCollectionId: 0
+    property var pendingRestoreCollectionId: 0
+    property var pendingRestoreMediaId: 0
+
+    function scheduleSaveSettings() {
+        if (settingsReady) {
+            saveSettingsTimer.restart()
+        }
+    }
+
+    function saveCurrentSettings() {
+        if (!settingsReady) return
+        var isMax = (window.visibility === Window.Maximized)
+        var patch = {
+            leftPaneWidth: Math.round(leftPane.width),
+            inspectorWidth: Math.round(inspectorOverlay.panelWidth),
+            inspectorTab: window.inspectorTab,
+            inspectorPinned: window.inspectorPinned,
+            inspectorVisible: window.inspectorVisible,
+            thumbSize: Math.round(thumbSlider.value),
+            fontScale: window.fontScale,
+            showCaptions: window.showCaptions,
+            windowMaximized: isMax,
+            lastCollectionId: window.lastCollectionId ? Number(window.lastCollectionId) : 0,
+            lastMediaId: window.lastSelectedItem ? Number(window.lastSelectedItem.id) : 0
+        }
+        if (!isMax && window.width >= 600 && window.height >= 400) {
+            patch.windowWidth = Math.round(window.width)
+            patch.windowHeight = Math.round(window.height)
+        }
+        appController.saveUiSettings(patch)
+    }
+
+    function restoreLastSessionSelection() {
+        galleryView.applyGridLayout(false)
+
+        var restoredItem = null
+        if (pendingRestoreMediaId > 0) {
+            var found = appController.galleryModel.itemById(pendingRestoreMediaId)
+            if (found && found.id) {
+                var nextIds = {}
+                nextIds[found.id] = true
+                selectedIds = nextIds
+                selectedItemsList = [found]
+                lastSelectedItem = found
+                restoredItem = found
+            }
+        }
+
+        var targetRow = -1
+        var targetY = -1
+        if (restoredItem) {
+            targetRow = appController.galleryModel.rowIndexForMedia(restoredItem.id)
+            if (targetRow >= 0) {
+                targetY = Math.max(0, appController.galleryModel.yOffsetForRow(targetRow) - 80)
+            }
+            if (restoredItem.collectionId && restoredItem.collectionId > 0) {
+                window.lastCollectionId = restoredItem.collectionId
+            }
+        }
+        if (targetRow < 0 && pendingRestoreCollectionId > 0) {
+            targetRow = appController.galleryModel.rowIndexForCollection(pendingRestoreCollectionId)
+            if (targetRow >= 0) {
+                targetY = appController.galleryModel.yOffsetForRow(targetRow)
+                window.lastCollectionId = pendingRestoreCollectionId
+            }
+        }
+
+        pendingRestoreCollectionId = 0
+        pendingRestoreMediaId = 0
+        window.settingsReady = true
+
+        if (targetY >= 0) {
+            galleryView.jumpImmediateToModelY(targetY)
+        } else {
+            galleryView.updateScrollMetrics()
+        }
+        if (window.lastCollectionId > 0) {
+            collectionList.ensureCollectionVisible(window.lastCollectionId)
+        }
+    }
+
+    function cancelPendingRestore() {
+        if (restoreSessionTimer.running) {
+            restoreSessionTimer.stop()
+        }
+        pendingRestoreCollectionId = 0
+        pendingRestoreMediaId = 0
+        window.settingsReady = true
+    }
+
+    onLastCollectionIdChanged: {
+        if (window.settingsReady && lastCollectionId > 0) {
+            collectionList.ensureCollectionVisible(lastCollectionId)
+        }
+    }
+
+    Timer {
+        id: saveSettingsTimer
+        interval: 400
+        onTriggered: window.saveCurrentSettings()
+    }
+
+    Timer {
+        id: restoreSessionTimer
+        interval: 2000
+        repeat: false
+        onTriggered: window.restoreLastSessionSelection()
+    }
+
+    onWidthChanged: scheduleSaveSettings()
+    onHeightChanged: scheduleSaveSettings()
+    onVisibilityChanged: scheduleSaveSettings()
+    onFontScaleChanged: scheduleSaveSettings()
+    onShowCaptionsChanged: scheduleSaveSettings()
+    onInspectorTabChanged: scheduleSaveSettings()
+    onInspectorPinnedChanged: scheduleSaveSettings()
+    onInspectorVisibleChanged: scheduleSaveSettings()
+    onClosing: saveCurrentSettings()
+
+    Component.onCompleted: {
+        var s = appController.loadUiSettings()
+        if (s) {
+            if (s.windowWidth !== undefined && s.windowWidth >= 640)
+                window.width = s.windowWidth
+            if (s.windowHeight !== undefined && s.windowHeight >= 440)
+                window.height = s.windowHeight
+            if (s.windowMaximized === true)
+                window.visibility = Window.Maximized
+            if (s.leftPaneWidth !== undefined)
+                leftPane.SplitView.preferredWidth = Math.max(190, Math.min(600, s.leftPaneWidth))
+            if (s.inspectorWidth !== undefined)
+                inspectorOverlay.panelWidth = Math.max(240, Math.min(640, s.inspectorWidth))
+            if (s.inspectorTab !== undefined)
+                window.inspectorTab = Math.max(0, Math.min(2, s.inspectorTab))
+            if (s.inspectorPinned !== undefined)
+                window.inspectorPinned = !!s.inspectorPinned
+            if (s.inspectorVisible !== undefined)
+                window.inspectorVisible = !!s.inspectorVisible
+            if (s.fontScale !== undefined)
+                window.fontScale = Math.max(0.85, Math.min(1.6, s.fontScale))
+            if (s.showCaptions !== undefined)
+                window.showCaptions = !!s.showCaptions
+            if (s.thumbSize !== undefined)
+                thumbSlider.value = Math.max(110, Math.min(320, s.thumbSize))
+            if (s.lastCollectionId !== undefined && s.lastCollectionId > 0) {
+                window.lastCollectionId = s.lastCollectionId
+                window.pendingRestoreCollectionId = s.lastCollectionId
+            }
+            if (s.lastMediaId !== undefined && s.lastMediaId > 0) {
+                window.pendingRestoreMediaId = s.lastMediaId
+            }
+        }
+        if (window.pendingRestoreMediaId > 0 || window.pendingRestoreCollectionId > 0) {
+            restoreSessionTimer.start()
+        } else {
+            Qt.callLater(function() {
+                window.settingsReady = true
+                galleryView.updateScrollMetrics()
+            })
+        }
+    }
+
+    function toggleInspector(tabIndex) {
+        if (inspectorVisible && inspectorTab === tabIndex) {
+            inspectorVisible = false
+        } else {
+            inspectorTab = tabIndex
+            inspectorVisible = true
+        }
+    }
+
+    function handleThumbnailClick(item, modifiers) {
+        if (!window.settingsReady) {
+            window.cancelPendingRestore()
+        }
+        var ctrl = (modifiers & Qt.ControlModifier) !== 0
+        var shift = (modifiers & Qt.ShiftModifier) !== 0
+        var nextIds = {}
+        var nextList = []
+
+        if (shift && lastSelectedItem) {
+            if (ctrl) {
+                for (var k in selectedIds) { nextIds[k] = true }
+                nextList = selectedItemsList.slice()
+            }
+            var rangeItems = appController.galleryModel.itemsInRange(lastSelectedItem.id, item.id)
+            for (var i = 0; i < rangeItems.length; ++i) {
+                var rItem = rangeItems[i]
+                if (!nextIds[rItem.id]) {
+                    nextIds[rItem.id] = true
+                    nextList.push(rItem)
+                }
+            }
+        } else if (ctrl) {
+            for (var k2 in selectedIds) { nextIds[k2] = true }
+            nextList = selectedItemsList.slice()
+            if (nextIds[item.id]) {
+                delete nextIds[item.id]
+                nextList = nextList.filter(function(x) { return x.id !== item.id })
+            } else {
+                nextIds[item.id] = true
+                nextList.push(item)
+            }
+            lastSelectedItem = item
+        } else {
+            nextIds[item.id] = true
+            nextList = [item]
+            lastSelectedItem = item
+        }
+
+        selectedIds = nextIds
+        selectedItemsList = nextList
+        if (item && item.collectionId) {
+            window.lastCollectionId = item.collectionId
+        }
+        window.scheduleSaveSettings()
+
+        // Speculatively decompress the selected image in the background for instant viewing
+        if (item && item.mediaType === 0) {
+            appController.preloadMedia([item.fullPath])
+        }
+    }
+
+    function launchGhostToTray(sourceItem, thumbUrl, rot) {
+        if (!sourceItem) return
+        var startPos = sourceItem.mapToItem(window.contentItem, 0, 0)
+        var slotX = Math.max(4, Math.min(trayThumbStrip.contentWidth, trayThumbStrip.width - 38))
+        var targetPos = trayThumbStrip.mapToItem(window.contentItem, slotX, 2)
+        ghostFlyComponent.createObject(window.contentItem, {
+            startX: startPos.x,
+            startY: startPos.y,
+            startSize: sourceItem.width,
+            targetX: targetPos.x,
+            targetY: targetPos.y,
+            thumbUrl: thumbUrl,
+            imgRotation: rot ? rot : 0
+        })
+    }
+
+    Component {
+        id: ghostFlyComponent
+        Rectangle {
+            id: ghost
+            property real startX: 0
+            property real startY: 0
+            property real startSize: 160
+            property real targetX: 16
+            property real targetY: 760
+            property string thumbUrl: ""
+            property int imgRotation: 0
+
+            x: startX
+            y: startY
+            width: startSize
+            height: startSize
+            z: 999
+            radius: 6
+            color: "#ffffff"
+            border.color: "#2563eb"
+            border.width: 2
+            opacity: 0.94
+            clip: true
+
+            Image {
+                anchors.fill: parent
+                anchors.margins: 3
+                source: ghost.thumbUrl
+                fillMode: Image.PreserveAspectCrop
+                rotation: ghost.imgRotation
+            }
+
+            SequentialAnimation {
+                running: true
+                // Stage 1: Lift up with subtle pop
+                ParallelAnimation {
+                    NumberAnimation { target: ghost; property: "y"; to: ghost.startY - 18; duration: 120; easing.type: Easing.OutQuad }
+                    NumberAnimation { target: ghost; property: "scale"; from: 1.0; to: 1.12; duration: 120; easing.type: Easing.OutBack }
+                }
+                // Stage 2: Glide smoothly into bottom-left selection tray
+                ParallelAnimation {
+                    NumberAnimation { target: ghost; property: "x"; to: ghost.targetX; duration: 380; easing.type: Easing.InOutCubic }
+                    NumberAnimation { target: ghost; property: "y"; to: ghost.targetY; duration: 380; easing.type: Easing.InOutCubic }
+                    NumberAnimation { target: ghost; property: "width"; to: 34; duration: 380; easing.type: Easing.InOutCubic }
+                    NumberAnimation { target: ghost; property: "height"; to: 34; duration: 380; easing.type: Easing.InOutCubic }
+                    NumberAnimation { target: ghost; property: "scale"; to: 1.0; duration: 380; easing.type: Easing.InOutCubic }
+                    NumberAnimation { target: ghost; property: "opacity"; to: 0.25; duration: 380; easing.type: Easing.InQuad }
+                }
+                ScriptAction { script: ghost.destroy() }
+            }
+        }
+    }
+
+    FolderManagerDialog { id: folderManagerDialog }
+
+    AndroidImportDialog {
+        id: androidImportDialog
+        onRequestOpenFolderManager: folderManagerDialog.open()
+    }
+
+    ExportHtmlDialog {
+        id: exportHtmlDialog
+    }
+
+    FolderDialog {
+        id: exportFolderDialog
+        title: "Select Export Destination"
+        onAccepted: appController.exportSelectionToFolder(selectedFolder)
+    }
+
+    Dialog {
+        id: newAlbumDialog
+        property bool linkTrayItems: false
+        title: linkTrayItems ? "Add Selection to New Album" : "Create New Album"
+        modal: true
+        anchors.centerIn: parent
+        width: 380
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onOpened: albumNameField.forceActiveFocus()
+        onAccepted: {
+            if (linkTrayItems) {
+                appController.createAlbumFromSelection(albumNameField.text)
+            } else {
+                appController.createAlbum(albumNameField.text)
+            }
+            albumNameField.text = ""
+            linkTrayItems = false
+        }
+        onRejected: {
+            albumNameField.text = ""
+            linkTrayItems = false
+        }
+        ColumnLayout {
+            width: parent.width
+            spacing: 10
+            Label {
+                text: newAlbumDialog.linkTrayItems
+                      ? "Enter a name for the new album (tray items will be linked):"
+                      : "Enter a name for the new album:"
+                wrapMode: Text.Wrap
+                font.bold: true
+                font.pixelSize: Math.round(12 * window.fontScale)
+                color: "#334155"
+                Layout.fillWidth: true
+            }
+            TextField {
+                id: albumNameField
+                Layout.fillWidth: true
+                implicitHeight: 38
+                leftPadding: 12
+                rightPadding: 12
+                topPadding: 8
+                bottomPadding: 8
+                verticalAlignment: TextInput.AlignVCenter
+                font.pixelSize: Math.round(13 * window.fontScale)
+                color: "#0f172a"
+                placeholderTextColor: "#94a3b8"
+                placeholderText: "e.g. Trip to London 2026"
+                onAccepted: newAlbumDialog.accept()
+
+                background: Rectangle {
+                    radius: 6
+                    color: albumNameField.enabled ? "#ffffff" : "#f1f5f9"
+                    border.color: albumNameField.activeFocus ? "#2563eb" : "#cbd5e1"
+                    border.width: albumNameField.activeFocus ? 1.5 : 1
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: renameCollectionDialog
+        property var targetColId: 0
+        property string targetColType: ""
+        property string targetSourcePath: ""
+        title: targetColType === "folder" ? "Rename Folder" : "Rename Album"
+        modal: true
+        anchors.centerIn: parent
+        width: 380
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onOpened: {
+            renameField.selectAll()
+            renameField.forceActiveFocus()
+        }
+        onAccepted: {
+            appController.renameCollection(targetColId, targetColType, targetSourcePath, renameField.text)
+            renameField.text = ""
+        }
+        onRejected: renameField.text = ""
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 10
+            Label {
+                text: renameCollectionDialog.targetColType === "folder"
+                      ? "New Folder Name"
+                      : "New Album Name"
+                font.bold: true
+                font.pixelSize: Math.round(12 * window.fontScale)
+                color: "#334155"
+                Layout.fillWidth: true
+            }
+            TextField {
+                id: renameField
+                Layout.fillWidth: true
+                implicitHeight: 38
+                leftPadding: 12
+                rightPadding: 12
+                topPadding: 8
+                bottomPadding: 8
+                verticalAlignment: TextInput.AlignVCenter
+                font.pixelSize: Math.round(13 * window.fontScale)
+                color: "#0f172a"
+                placeholderTextColor: "#94a3b8"
+                placeholderText: "New name..."
+                onAccepted: renameCollectionDialog.accept()
+
+                background: Rectangle {
+                    radius: 6
+                    color: renameField.enabled ? "#ffffff" : "#f1f5f9"
+                    border.color: renameField.activeFocus ? "#2563eb" : "#cbd5e1"
+                    border.width: renameField.activeFocus ? 1.5 : 1
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: helpGuideDialog
+        title: "Picasa 4 (ever) Help Guide"
+        modal: true
+        anchors.centerIn: parent
+        width: 680
+        height: 540
+        standardButtons: Dialog.Close
+
+        ScrollView {
+            anchors.fill: parent
+            contentWidth: availableWidth
+            clip: true
+
+            ColumnLayout {
+                width: parent.width
+                spacing: 10
+
+                Label {
+                    text: "Quick Start & Features"
+                    font.bold: true
+                    font.pointSize: Math.round(15 * window.fontScale)
+                    color: "#0f172a"
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    textFormat: Text.RichText
+                    color: "#334155"
+                    font.pointSize: Math.round(12 * window.fontScale)
+                    text:
+                        "<b>1. Browsing &amp; Selecting Thumbnails</b><br/>" +
+                        "• <b>Click</b> a thumbnail to select it (speculatively pre-decodes it in the background for instant viewing).<br/>" +
+                        "• <b>Ctrl + Click</b> to toggle individual items; <b>Shift + Click</b> to select a contiguous range.<br/>" +
+                        "• Hover over any thumbnail and click the rounded <b>+ Add</b> pill to lift it into the bottom Selection Tray.<br/>" +
+                        "• Press <b>Page Up / Page Down</b> to jump smoothly between folders.<br/><br/>" +
+                        "<b>2. Viewing &amp; Non-Destructive Editing</b><br/>" +
+                        "• <b>Double-click</b> any photo/video (or press <b>Ctrl+3</b>) to open the viewer while keeping the left folder pane visible.<br/>" +
+                        "• Use <b>Left / Right</b> arrows or the top filmstrip to navigate (neighboring images are pre-decoded automatically). Press <b>Esc</b> to return.<br/>" +
+                        "• Apply non-destructive fixes (I'm Feeling Lucky, Auto Contrast, Auto Colour, Black &amp; White, Fill Light, Brightness, Contrast, Warmth, Rotate) and click <b>Save Edits</b>.<br/>" +
+                        "• Use <b>Fit</b>, <b>1:1</b>, the zoom slider, or mouse wheel to zoom and pan.<br/><br/>" +
+                        "<b>3. Search, Filters &amp; Sorting</b><br/>" +
+                        "• The top-right search bar filters both <b>collection/album titles</b> and filenames.<br/>" +
+                        "• Use the quick filter buttons next to search for <b>Videos</b>, <b>Starred</b>, and <b>Location (GPS)</b>.<br/>" +
+                        "• Open <b>View → Sort Collections</b> or <b>View → Sort Thumbnails</b> to sort by Date, Recent Changes, Size, Name, or Reverse Sort.<br/><br/>" +
+                        "<b>4. Moving Libraries Without Losing Metadata</b><br/>" +
+                        "• Open <b>Tools → Folder Manager</b> and click <b>Relocate...</b> to move a watched folder (e.g. C:\\photos → D:\\photos2) instantaneously with zero re-scan.<br/>" +
+                        "• Ad-hoc file moves and renames are automatically re-attached via fast content fingerprinting."
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: aboutDialog
+        title: "About Picasa 4 (ever)"
+        modal: true
+        anchors.centerIn: parent
+        width: 460
+        standardButtons: Dialog.Close
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 10
+
+            Label {
+                text: "Picasa 4 (ever)"
+                font.bold: true
+                font.pixelSize: 18
+                color: "#0f172a"
+            }
+
+            Label {
+                text: "Fast, non-destructive photo and video library manager inspired by Google Picasa."
+                wrapMode: Text.Wrap
+                color: "#334155"
+                Layout.fillWidth: true
+            }
+
+            Label {
+                text: "Database: " + appController.databasePath
+                wrapMode: Text.WrapAnywhere
+                font.pixelSize: 11
+                color: "#64748b"
+                Layout.fillWidth: true
+            }
+
+            RowLayout {
+                spacing: 8
+                Button {
+                    text: "Open GitHub Repo"
+                    onClicked: appController.openExternalUrl("https://github.com/mrcodetastic/Picasa4-eva")
+                }
+                Button {
+                    text: "Open Database Folder"
+                    onClicked: appController.openDatabaseFolder()
+                }
+            }
+        }
+    }
+
+    Shortcut {
+        sequence: "PgDown"
+        context: Qt.WindowShortcut
+        enabled: !editOverlay.visible && !searchBox.activeFocus
+                 && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !folderManagerDialog.opened && !androidImportDialog.opened
+                 && !helpGuideDialog.opened && !aboutDialog.opened
+        onActivated: galleryView.jumpToNextCollection()
+    }
+
+    Shortcut {
+        sequence: "PgUp"
+        context: Qt.WindowShortcut
+        enabled: !editOverlay.visible && !searchBox.activeFocus
+                 && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !folderManagerDialog.opened && !androidImportDialog.opened
+                 && !helpGuideDialog.opened && !aboutDialog.opened
+        onActivated: galleryView.jumpToPrevCollection()
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.WindowShortcut
+        enabled: galleryView.autoscrollActive
+        onActivated: galleryView.stopAutoscroll()
+    }
+
+    menuBar: MenuBar {
+        Menu {
+            title: "&File"
+            Action { text: "New Album..."; shortcut: "Ctrl+N"; onTriggered: newAlbumDialog.open() }
+            Action { text: "Add Folder to Library..."; onTriggered: folderManagerDialog.open() }
+            MenuSeparator {}
+            Action { text: "Export Selection..."; shortcut: "Ctrl+Shift+S"; onTriggered: exportFolderDialog.open() }
+            Action {
+                text: "Email Selection..."
+                enabled: appController.selectionTray.length > 0
+                onTriggered: appController.emailSelection()
+            }
+            MenuSeparator {}
+            Action { text: "Exit"; onTriggered: Qt.quit() }
+        }
+        Menu {
+            title: "&View"
+            Action { text: "Small Thumbnails"; shortcut: "Ctrl+1"; onTriggered: thumbSlider.value = 130 }
+            Action { text: "Normal Thumbnails"; shortcut: "Ctrl+2"; onTriggered: thumbSlider.value = 180 }
+            Action {
+                text: "Edit View"
+                shortcut: "Ctrl+3"
+                onTriggered: if (window.activeMediaItem) editOverlay.openItem(window.activeMediaItem)
+            }
+            MenuSeparator {}
+            Action {
+                text: "Properties"
+                checkable: true
+                checked: window.inspectorVisible && window.inspectorTab === 0
+                onTriggered: window.toggleInspector(0)
+            }
+            Action {
+                text: "Location"
+                checkable: true
+                checked: window.inspectorVisible && window.inspectorTab === 1
+                onTriggered: window.toggleInspector(1)
+            }
+            Action {
+                text: "People"
+                checkable: true
+                checked: window.inspectorVisible && window.inspectorTab === 2
+                onTriggered: window.toggleInspector(2)
+            }
+            MenuSeparator {}
+            Action {
+                text: "Thumbnail Captions"
+                checkable: true
+                checked: window.showCaptions
+                onTriggered: window.showCaptions = checked
+            }
+            Action {
+                text: "Show Hidden Pictures"
+                checkable: true
+                checked: appController.showHidden
+                onTriggered: appController.showHidden = checked
+            }
+            MenuSeparator {}
+            Menu {
+                title: "Sort Collections"
+                Action {
+                    text: "Sort by Date"
+                    checkable: true
+                    checked: appController.collectionSortMode === 0
+                    onTriggered: appController.collectionSortMode = 0
+                }
+                Action {
+                    text: "Sort by Recent Changes"
+                    checkable: true
+                    checked: appController.collectionSortMode === 1
+                    onTriggered: appController.collectionSortMode = 1
+                }
+                Action {
+                    text: "Sort by Size"
+                    checkable: true
+                    checked: appController.collectionSortMode === 2
+                    onTriggered: appController.collectionSortMode = 2
+                }
+                Action {
+                    text: "Sort by Name"
+                    checkable: true
+                    checked: appController.collectionSortMode === 3
+                    onTriggered: appController.collectionSortMode = 3
+                }
+                MenuSeparator {}
+                Action {
+                    text: "Reverse Sort"
+                    checkable: true
+                    checked: appController.collectionSortReversed
+                    onTriggered: appController.collectionSortReversed = checked
+                }
+                Action {
+                    text: "Group by Year"
+                    checkable: true
+                    checked: appController.groupByYear
+                    onTriggered: appController.groupByYear = checked
+                }
+            }
+            Menu {
+                title: "Sort Thumbnails"
+                Action {
+                    text: "Sort by Date"
+                    checkable: true
+                    checked: appController.mediaSortMode === 0
+                    onTriggered: appController.mediaSortMode = 0
+                }
+                Action {
+                    text: "Sort by Recent Changes"
+                    checkable: true
+                    checked: appController.mediaSortMode === 1
+                    onTriggered: appController.mediaSortMode = 1
+                }
+                Action {
+                    text: "Sort by Size"
+                    checkable: true
+                    checked: appController.mediaSortMode === 2
+                    onTriggered: appController.mediaSortMode = 2
+                }
+                Action {
+                    text: "Sort by Name"
+                    checkable: true
+                    checked: appController.mediaSortMode === 3
+                    onTriggered: appController.mediaSortMode = 3
+                }
+                MenuSeparator {}
+                Action {
+                    text: "Reverse Sort"
+                    checkable: true
+                    checked: appController.mediaSortReversed
+                    onTriggered: appController.mediaSortReversed = checked
+                }
+            }
+            MenuSeparator {}
+            Menu {
+                title: "Interface Font Size"
+                Action {
+                    text: "Increase Font Size"
+                    shortcut: "Ctrl++"
+                    onTriggered: window.fontScale = Math.min(1.6, Math.round((window.fontScale + 0.15) * 100) / 100)
+                }
+                Action {
+                    text: "Decrease Font Size"
+                    shortcut: "Ctrl+-"
+                    onTriggered: window.fontScale = Math.max(0.85, Math.round((window.fontScale - 0.15) * 100) / 100)
+                }
+                MenuSeparator {}
+                Action {
+                    text: "Normal (100%)"
+                    checkable: true
+                    checked: Math.abs(window.fontScale - 1.0) < 0.02
+                    onTriggered: window.fontScale = 1.0
+                }
+                Action {
+                    text: "Medium (115%)"
+                    checkable: true
+                    checked: Math.abs(window.fontScale - 1.15) < 0.02
+                    onTriggered: window.fontScale = 1.15
+                }
+                Action {
+                    text: "Large (130%)"
+                    checkable: true
+                    checked: Math.abs(window.fontScale - 1.3) < 0.02
+                    onTriggered: window.fontScale = 1.3
+                }
+                Action {
+                    text: "Extra Large (150%)"
+                    checkable: true
+                    checked: Math.abs(window.fontScale - 1.5) < 0.02
+                    onTriggered: window.fontScale = 1.5
+                }
+            }
+        }
+        Menu {
+            title: "&Tools"
+            Action { text: "Folder Manager..."; onTriggered: folderManagerDialog.open() }
+            Action { text: "Import from Android..."; onTriggered: androidImportDialog.open() }
+            Action {
+                text: "Export Album to HTML File..."
+                onTriggered: exportHtmlDialog.openForCollection(window.lastCollectionId)
+            }
+            Action { text: "Rescan All Folders"; onTriggered: appController.rescanAll() }
+            MenuSeparator {}
+            Action {
+                text: "Create Album from Selection..."
+                enabled: appController.selectionTray.length > 0
+                onTriggered: {
+                    newAlbumDialog.linkTrayItems = true
+                    newAlbumDialog.open()
+                }
+            }
+        }
+        Menu {
+            title: "&About"
+            Action { text: "Help Guide..."; shortcut: "F1"; onTriggered: helpGuideDialog.open() }
+            MenuSeparator {}
+            Action {
+                text: "GitHub Repository (Picasa4-eva)"
+                onTriggered: appController.openExternalUrl("https://github.com/mrcodetastic/Picasa4-eva")
+            }
+            MenuSeparator {}
+            Action { text: "About Picasa 4 (ever)..."; onTriggered: aboutDialog.open() }
+        }
+    }
+
+    // Top Toolbar (Selection Tray + Quick Filters + Search)
+    header: ToolBar {
+        height: 52
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 5
+            anchors.rightMargin: 10
+            spacing: 8
+
+            // Wide scrollable selection tray container (fills top-left whitespace)
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 40
+                color: "#ffffff"
+                border.color: "#cbd5e1"
+                border.width: 1
+                radius: 4
+                clip: true
+
+                Label {
+                    visible: appController.selectionTray.length === 0
+                    anchors.centerIn: parent
+                    text: "Selection Tray — hover a thumbnail and click + Add"
+                    color: "#94a3b8"
+                    font.pixelSize: Math.round(12 * window.fontScale)
+                    elide: Text.ElideRight
+                    width: parent.width - 16
+                    horizontalAlignment: Text.AlignHCenter
+                }
+
+                ListView {
+                    id: trayThumbStrip
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    orientation: ListView.Horizontal
+                    spacing: 4
+                    clip: true
+                    model: appController.selectionTray
+
+                    delegate: Rectangle {
+                        width: 34
+                        height: 34
+                        radius: 2
+                        color: "#e2e8f0"
+                        border.color: trayItemArea.containsMouse ? "#ef4444" : "#cbd5e1"
+                        border.width: 1
+                        clip: true
+
+                        Image {
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            source: modelData.thumbUrl
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            rotation: modelData.rotation ? modelData.rotation : 0
+                        }
+
+                        Rectangle {
+                            visible: trayItemArea.containsMouse
+                            width: 14
+                            height: 14
+                            radius: 7
+                            color: "#dc2626"
+                            anchors.top: parent.top
+                            anchors.right: parent.right
+                            anchors.margins: 1
+
+                            Label {
+                                anchors.centerIn: parent
+                                text: "×"
+                                color: "#ffffff"
+                                font.pixelSize: 10
+                                font.bold: true
+                            }
+                        }
+
+                        MouseArea {
+                            id: trayItemArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: appController.removeFromTray(modelData.id)
+                        }
+                    }
+                }
+            }
+
+            Label {
+                visible: appController.selectionTray.length > 0
+                text: appController.selectionTray.length + " in tray"
+                font.bold: true
+                color: "#334155"
+            }
+
+            Button {
+                text: "✉ Email Selection"
+                enabled: appController.selectionTray.length > 0
+                onClicked: appController.emailSelection()
+            }
+
+            Button {
+                text: "Clear"
+                enabled: appController.selectionTray.length > 0
+                onClicked: appController.clearTray()
+            }
+
+            Button {
+                id: addToAlbumBtn
+                text: "+ Add to Album ▾"
+                enabled: appController.selectionTray.length > 0
+                onClicked: trayAlbumMenu.popup(addToAlbumBtn, 0, addToAlbumBtn.height)
+
+                Menu {
+                    id: trayAlbumMenu
+                    Instantiator {
+                        model: appController.albums
+                        delegate: MenuItem {
+                            text: modelData.name + " (" + modelData.itemCount + ")"
+                            onTriggered: appController.addTrayToAlbum(modelData.id)
+                        }
+                        onObjectAdded: function(index, object) { trayAlbumMenu.insertItem(index, object) }
+                        onObjectRemoved: function(index, object) { trayAlbumMenu.removeItem(object) }
+                    }
+                    MenuSeparator { visible: appController.albums.length > 0 }
+                    MenuItem {
+                        text: "New Album from Selection..."
+                        onTriggered: {
+                            newAlbumDialog.linkTrayItems = true
+                            newAlbumDialog.open()
+                        }
+                    }
+                }
+            }
+
+            ToolSeparator {}
+
+            // Quick Filter Buttons (to the left of Search)
+            ToolButton {
+                text: "🎬 Videos"
+                ToolTip.text: "Show videos only"
+                ToolTip.visible: hovered
+                checkable: true
+                checked: appController.videosOnly
+                onToggled: appController.videosOnly = checked
+            }
+            ToolButton {
+                text: appController.starredOnly ? "★ Starred" : "☆ Starred"
+                ToolTip.text: "Show starred media only"
+                ToolTip.visible: hovered
+                checkable: true
+                checked: appController.starredOnly
+                onToggled: appController.starredOnly = checked
+            }
+            ToolButton {
+                text: "📍 Location"
+                ToolTip.text: "Show media with embedded location only"
+                ToolTip.visible: hovered
+                checkable: true
+                checked: appController.geotaggedOnly
+                onToggled: appController.geotaggedOnly = checked
+            }
+
+            ToolSeparator {}
+
+            TextField {
+                id: searchBox
+                placeholderText: "Search photos, videos & albums..."
+                Layout.preferredWidth: 280
+                Layout.preferredHeight: 32
+                leftPadding: 30
+                rightPadding: 28
+                topPadding: 5
+                bottomPadding: 5
+                verticalAlignment: TextInput.AlignVCenter
+                background: Rectangle {
+                    radius: 16
+                    color: "#ffffff"
+                    border.color: searchBox.activeFocus ? "#2563eb" : "#cbd5e1"
+                    border.width: searchBox.activeFocus ? 1.5 : 1
+                }
+                Label {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "🔍"
+                    font.pixelSize: 12
+                    color: "#64748b"
+                }
+                ToolButton {
+                    visible: searchBox.text.length > 0
+                    anchors.right: parent.right
+                    anchors.rightMargin: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 22
+                    height: 22
+                    text: "×"
+                    font.bold: true
+                    onClicked: searchBox.text = ""
+                }
+                onTextChanged: appController.searchFilter = text
+            }
+        }
+    }
+
+    // Main SplitView (Left Collections, Right Virtualized Gallery)
+    SplitView {
+        anchors.fill: parent
+        orientation: Qt.Horizontal
+
+        // Left Pane: Collections
+        Rectangle {
+            id: leftPane
+            SplitView.preferredWidth: 265
+            SplitView.minimumWidth: 190
+            color: "#f1f4f9"
+            onWidthChanged: window.scheduleSaveSettings()
+
+            ListView {
+                id: collectionList
+                anchors.fill: parent
+                clip: true
+                model: appController.collectionModel
+
+                function ensureCollectionVisible(collectionId) {
+                    if (!collectionId || collectionId <= 0 || collectionList.height <= 0) return
+                    var idx = appController.collectionModel.rowIndexForCollection(collectionId)
+                    if (idx < 0) return
+                    collectionList.positionViewAtIndex(idx, ListView.Contain)
+                }
+
+                Connections {
+                    target: appController.collectionModel
+                    function onModelReset() {
+                        if (window.lastCollectionId > 0) {
+                            Qt.callLater(function() {
+                                collectionList.ensureCollectionVisible(window.lastCollectionId)
+                            })
+                        }
+                    }
+                }
+
+                delegate: Item {
+                    id: sidebarRow
+                    width: collectionList.width
+                    height: model.isSection ? (model.isYearHeader ? Math.round(32 * window.fontScale) : Math.round(32 * window.fontScale)) : Math.round(30 * window.fontScale)
+                    readonly property bool isActive: !model.isSection && model.collectionId === window.lastCollectionId
+
+                    // 1) Top-level Collection Group Header (Albums, Folders, People, Projects)
+                    Rectangle {
+                        visible: model.isSection && !model.isYearHeader
+                        anchors.fill: parent
+                        anchors.topMargin: index === 0 ? 0 : 4
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: "#d8e0ec" }
+                            GradientStop { position: 1.0; color: "#c9d3e3" }
+                        }
+                        border.color: "#b8c4d6"
+                        border.width: 1
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 6
+
+                            Label {
+                                text: model.sectionTitle === "Albums" ? "📚"
+                                      : (model.sectionTitle === "People" ? "👤"
+                                         : (model.sectionTitle === "Projects" ? "🗂" : "📂"))
+                                font.pixelSize: Math.round(12 * window.fontScale)
+                            }
+
+                            Label {
+                                text: model.sectionTitle.toUpperCase()
+                                font.bold: true
+                                font.letterSpacing: 0.7
+                                font.pixelSize: Math.round(11 * window.fontScale)
+                                color: "#1e293b"
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+
+                    // 2) Year Timeline Divider Header (e.g. 2026, 2025, 2024)
+                    Item {
+                        visible: model.isSection && model.isYearHeader
+                        anchors.fill: parent
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 8
+
+                            Rectangle {
+                                width: yearPillLabel.implicitWidth + 18
+                                height: Math.round(24 * window.fontScale)
+                                radius: height / 2
+                                color: "#e2e8f0"
+                                border.color: "#94a3b8"
+                                border.width: 1
+
+                                Label {
+                                    id: yearPillLabel
+                                    anchors.centerIn: parent
+                                    text: model.sectionTitle
+                                    font.bold: true
+                                    font.pixelSize: Math.round(15 * window.fontScale)
+                                    color: "#1e293b"
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: "#cbd5e1"
+                            }
+                        }
+                    }
+
+                    // 3) Individual Folder / Album Row
+                    Rectangle {
+                        visible: !model.isSection
+                        anchors.fill: parent
+                        anchors.leftMargin: 4
+                        anchors.rightMargin: 4
+                        radius: 4
+                        color: sidebarRow.isActive
+                               ? "#bfdbfe"
+                               : (mouseArea.containsMouse ? "#dbeafe" : "transparent")
+                        border.color: sidebarRow.isActive ? "#60a5fa" : "transparent"
+                        border.width: sidebarRow.isActive ? 1 : 0
+
+                        Rectangle {
+                            visible: sidebarRow.isActive
+                            width: 3
+                            radius: 1.5
+                            anchors.left: parent.left
+                            anchors.leftMargin: 2
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            anchors.topMargin: 4
+                            anchors.bottomMargin: 4
+                            color: "#2563eb"
+                        }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 8
+                            spacing: 6
+
+                            Label {
+                                text: model.collectionType === "album" ? "🖼" : "📁"
+                                font.pixelSize: Math.round(12 * window.fontScale)
+                                opacity: sidebarRow.isActive ? 1.0 : 0.85
+                            }
+
+                            Label {
+                                text: model.name
+                                font.pixelSize: Math.round(13 * window.fontScale)
+                                font.bold: sidebarRow.isActive
+                                color: sidebarRow.isActive
+                                       ? "#1d4ed8"
+                                       : (mouseArea.containsMouse ? "#1e40af" : "#1e293b")
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+
+                            Label {
+                                text: "(" + model.itemCount + ")"
+                                font.pixelSize: Math.round(11 * window.fontScale)
+                                font.bold: sidebarRow.isActive
+                                color: sidebarRow.isActive ? "#1e40af" : "#64748b"
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: mouseArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        enabled: !model.isSection
+                        onClicked: function(mouse) {
+                            if (mouse.button === Qt.RightButton) {
+                                collectionContextMenu.targetColId = model.collectionId
+                                collectionContextMenu.targetColType = model.collectionType
+                                collectionContextMenu.targetColName = model.name
+                                collectionContextMenu.targetSourcePath = model.sourcePath || ""
+                                collectionContextMenu.targetItemCount = model.itemCount || 0
+                                collectionContextMenu.popup()
+                            } else {
+                                if (!window.settingsReady) {
+                                    window.cancelPendingRestore()
+                                }
+                                editOverlay.visible = false
+                                window.lastCollectionId = model.collectionId
+                                window.scheduleSaveSettings()
+                                galleryView.scrollToCollection(model.collectionId)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Right Pane: Continuous Virtualized Gallery
+        Rectangle {
+            SplitView.fillWidth: true
+            color: "#e5e7eb"
+
+            ListView {
+                id: galleryView
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: galleryScrollBar.left
+                clip: true
+                focus: true
+                model: appController.galleryModel
+                cacheBuffer: 1200
+
+                property int smoothTargetRow: -1
+                property real smoothElapsed: 0.0
+                property real smoothDuration: 0.32
+                property real smoothStartModelY: 0.0
+                property real smoothTargetModelY: 0.0
+                property real savedModelRatio: -1
+                property real wheelRemaining: 0.0
+
+                property bool autoscrollActive: false
+                property bool autoscrollDragged: false
+                property real autoscrollOriginX: 0.0
+                property real autoscrollOriginY: 0.0
+                property real autoscrollCurrentY: 0.0
+
+                property real scrollProgress: 0.0
+                property real currentCollectionThumbRatio: 1.0
+                property real resetRestoreModelY: -1
+                property var resetRestoreMediaId: 0
+                property real resetRestoreMediaOffset: 80.0
+                property bool ignoreFilterResetRestore: false
+                property bool restoringFromReset: false
+
+                function clampContentY(y) {
+                    var minY = galleryView.originY
+                    var maxY = galleryView.originY + Math.max(0, galleryView.contentHeight - galleryView.height)
+                    return Math.max(minY, Math.min(y, maxY))
+                }
+
+                function currentAnchor() {
+                    var probeY = galleryView.contentY + 4
+                    var idx = galleryView.indexAt(galleryView.width * 0.5, probeY)
+                    if (idx < 0) idx = galleryView.indexAt(16, probeY)
+                    if (idx >= 0) {
+                        var item = galleryView.itemAtIndex(idx)
+                        if (item) {
+                            var offsetInRow = galleryView.contentY - item.y
+                            var modelY = appController.galleryModel.yOffsetForRow(idx) + offsetInRow
+                            return { row: idx, itemY: item.y, offsetInRow: offsetInRow, modelY: Math.max(0, modelY) }
+                        }
+                    }
+                    var fallbackModelY = Math.max(0, galleryView.contentY - galleryView.originY)
+                    return { row: 0, itemY: galleryView.originY, offsetInRow: 0, modelY: fallbackModelY }
+                }
+
+                function currentTrueModelY() {
+                    return currentAnchor().modelY
+                }
+
+                function updateScrollMetrics() {
+                    var totalH = appController.galleryModel.totalContentHeight()
+                    var viewH = Math.max(1, galleryView.height)
+                    if (totalH <= viewH + 1) {
+                        galleryView.scrollProgress = 0.0
+                        galleryView.currentCollectionThumbRatio = 1.0
+                        if (window.settingsReady && !galleryView.restoringFromReset && totalH > 0) {
+                            var shortColId = appController.galleryModel.collectionIdAtY(Math.min(totalH - 1, 120))
+                            if (shortColId > 0 && shortColId !== window.lastCollectionId) {
+                                window.lastCollectionId = shortColId
+                                window.scheduleSaveSettings()
+                            }
+                        }
+                        return
+                    }
+                    var maxModelY = Math.max(1, totalH - viewH)
+                    var curModelY = Math.max(0, Math.min(currentTrueModelY(), maxModelY))
+                    galleryView.scrollProgress = curModelY / maxModelY
+
+                    // Probe slightly below the top edge so the thumb reflects the main collection in view
+                    var probeModelY = Math.min(totalH - 1, curModelY + Math.min(viewH * 0.25, 120))
+                    var colH = appController.galleryModel.collectionHeightAtY(probeModelY)
+                    var rawRatio = viewH / Math.max(1, colH)
+                    galleryView.currentCollectionThumbRatio = Math.max(0.08, Math.min(0.50, rawRatio))
+                    if (window.settingsReady && !galleryView.restoringFromReset) {
+                        var curColId = appController.galleryModel.collectionIdAtY(probeModelY)
+                        if (curColId > 0 && curColId !== window.lastCollectionId) {
+                            window.lastCollectionId = curColId
+                            window.scheduleSaveSettings()
+                        }
+                    }
+                }
+
+                function stopSmoothScroll() {
+                    smoothScrollAnim.running = false
+                    smoothTargetRow = -1
+                }
+
+                function stopWheelScroll() {
+                    wheelScrollAnim.running = false
+                    wheelRemaining = 0.0
+                }
+
+                function stopAutoscroll() {
+                    autoscrollActive = false
+                    autoscrollDragged = false
+                }
+
+                function stopAllScrolling() {
+                    stopSmoothScroll()
+                    stopWheelScroll()
+                    stopAutoscroll()
+                    galleryView.cancelFlick()
+                }
+
+                function jumpImmediateToModelY(targetModelY) {
+                    var totalH = appController.galleryModel.totalContentHeight()
+                    var maxModelY = Math.max(0, totalH - galleryView.height)
+                    var clampedModelY = Math.max(0, Math.min(targetModelY, maxModelY))
+                    var rowIdx = appController.galleryModel.rowAtY(clampedModelY)
+                    if (rowIdx < 0) return
+                    var rowModelY = appController.galleryModel.yOffsetForRow(rowIdx)
+                    var offsetInRow = clampedModelY - rowModelY
+                    galleryView.positionViewAtIndex(rowIdx, ListView.Beginning)
+                    var item = galleryView.itemAtIndex(rowIdx)
+                    if (item) {
+                        galleryView.contentY = galleryView.clampContentY(item.y + offsetInRow)
+                    }
+                    galleryView.updateScrollMetrics()
+                }
+
+                function preserveScrollAndRun(fn) {
+                    if (!window.settingsReady) {
+                        fn()
+                        return
+                    }
+                    var totalH = appController.galleryModel.totalContentHeight()
+                    var denom = Math.max(1, totalH - height)
+                    if (savedModelRatio < 0) {
+                        var curY = currentTrueModelY()
+                        savedModelRatio = curY > 0 ? Math.min(1.0, curY / denom) : 0.0
+                    }
+                    stopAllScrolling()
+                    fn()
+                    Qt.callLater(function() {
+                        if (galleryView.savedModelRatio >= 0) {
+                            var newTotal = appController.galleryModel.totalContentHeight()
+                            var newMax = Math.max(0, newTotal - galleryView.height)
+                            galleryView.jumpImmediateToModelY(galleryView.savedModelRatio * newMax)
+                            galleryView.savedModelRatio = -1
+                        }
+                    })
+                }
+
+                function scrollToRow(rowIdx) {
+                    if (rowIdx < 0) return
+                    stopWheelScroll()
+                    stopAutoscroll()
+                    galleryView.cancelFlick()
+
+                    var totalH = appController.galleryModel.totalContentHeight()
+                    var maxModelY = Math.max(0, totalH - galleryView.height)
+                    var rowModelY = appController.galleryModel.yOffsetForRow(rowIdx)
+                    var targetModelY = Math.max(0, Math.min(rowModelY, maxModelY))
+                    var startModelY = currentTrueModelY()
+
+                    if (Math.abs(targetModelY - startModelY) < 1.5) {
+                        smoothScrollAnim.running = false
+                        smoothTargetRow = -1
+                        var existingItem = galleryView.itemAtIndex(rowIdx)
+                        if (existingItem) {
+                            galleryView.contentY = galleryView.clampContentY(existingItem.y + (targetModelY - rowModelY))
+                        } else {
+                            jumpImmediateToModelY(targetModelY)
+                        }
+                        return
+                    }
+
+                    smoothTargetRow = rowIdx
+                    smoothStartModelY = startModelY
+                    smoothTargetModelY = targetModelY
+                    smoothElapsed = 0.0
+                    smoothScrollAnim.running = true
+                }
+
+                function scrollToCollection(collectionId) {
+                    var rowIdx = appController.galleryModel.rowIndexForCollection(collectionId)
+                    if (rowIdx >= 0) {
+                        scrollToRow(rowIdx)
+                    }
+                }
+
+                function jumpToNextCollection() {
+                    var rowIdx = (smoothScrollAnim.running && smoothTargetRow >= 0)
+                                 ? appController.galleryModel.nextHeaderRowAfterRow(smoothTargetRow)
+                                 : appController.galleryModel.nextHeaderRow(currentTrueModelY())
+                    if (rowIdx >= 0) {
+                        scrollToRow(rowIdx)
+                    }
+                }
+
+                function jumpToPrevCollection() {
+                    var rowIdx = (smoothScrollAnim.running && smoothTargetRow >= 0)
+                                 ? appController.galleryModel.prevHeaderRowBeforeRow(smoothTargetRow)
+                                 : appController.galleryModel.prevHeaderRow(currentTrueModelY())
+                    if (rowIdx >= 0) {
+                        scrollToRow(rowIdx)
+                    }
+                }
+
+                readonly property int thumbSideMargin: 14
+                readonly property int thumbSpacing: 12
+
+                function computeGridLayout(viewW, desiredThumbSize) {
+                    var availW = Math.max(80, viewW - thumbSideMargin * 2)
+                    var cols = Math.max(1, Math.floor((availW + thumbSpacing) / (desiredThumbSize + thumbSpacing)))
+                    var exactThumb = Math.floor((availW - thumbSpacing * (cols - 1)) / cols)
+                    return { columns: cols, thumbSize: Math.max(80, exactThumb) }
+                }
+
+                function applyGridLayout(preserveScroll) {
+                    if (width <= 0) return
+                    var grid = computeGridLayout(width, thumbSlider.value)
+                    if (appController.galleryModel.columns !== grid.columns
+                            || Math.abs(appController.galleryModel.thumbSize - grid.thumbSize) > 0.5) {
+                        if (preserveScroll) {
+                            preserveScrollAndRun(function() {
+                                appController.galleryModel.setGridLayout(grid.columns, grid.thumbSize)
+                            })
+                        } else {
+                            appController.galleryModel.setGridLayout(grid.columns, grid.thumbSize)
+                        }
+                    }
+                }
+
+                onWidthChanged: applyGridLayout(true)
+
+                onHeightChanged: updateScrollMetrics()
+
+                Component.onCompleted: Qt.callLater(updateScrollMetrics)
+
+                onContentYChanged: {
+                    updateScrollMetrics()
+                    preloadTimer.restart()
+                }
+
+                Connections {
+                    target: appController
+                    function onFilterChanged() {
+                        galleryView.ignoreFilterResetRestore = true
+                        galleryView.resetRestoreModelY = -1
+                        galleryView.resetRestoreMediaId = 0
+                    }
+                    function onSortChanged() {
+                        galleryView.ignoreFilterResetRestore = true
+                        galleryView.resetRestoreModelY = -1
+                        galleryView.resetRestoreMediaId = 0
+                    }
+                }
+
+                Connections {
+                    target: appController.galleryModel
+                    function onModelAboutToBeReset() {
+                        if (!window.settingsReady) return
+                        if (galleryView.ignoreFilterResetRestore) {
+                            galleryView.ignoreFilterResetRestore = false
+                            galleryView.resetRestoreModelY = -1
+                            galleryView.resetRestoreMediaId = 0
+                            return
+                        }
+                        if (galleryView.savedModelRatio < 0) {
+                            var curY = galleryView.currentTrueModelY()
+                            galleryView.resetRestoreModelY = curY
+                            galleryView.resetRestoreMediaId = 0
+                            if (window.lastSelectedItem && window.lastSelectedItem.id) {
+                                var selRow = appController.galleryModel.rowIndexForMedia(window.lastSelectedItem.id)
+                                if (selRow >= 0) {
+                                    var selY = appController.galleryModel.yOffsetForRow(selRow)
+                                    if (selY >= curY - 120 && selY <= curY + galleryView.height) {
+                                        galleryView.resetRestoreMediaId = window.lastSelectedItem.id
+                                        galleryView.resetRestoreMediaOffset = selY - curY
+                                    }
+                                }
+                            }
+                            galleryView.restoringFromReset = true
+                        }
+                    }
+                    function onModelReset() {
+                        if (!window.settingsReady) {
+                            Qt.callLater(galleryView.updateScrollMetrics)
+                            return
+                        }
+                        if (galleryView.resetRestoreModelY >= 0 || galleryView.resetRestoreMediaId > 0) {
+                            var targetY = galleryView.resetRestoreModelY
+                            var mediaId = galleryView.resetRestoreMediaId
+                            var mediaOffset = galleryView.resetRestoreMediaOffset
+                            galleryView.resetRestoreModelY = -1
+                            galleryView.resetRestoreMediaId = 0
+                            var finalY = targetY
+                            if (mediaId > 0) {
+                                var newRow = appController.galleryModel.rowIndexForMedia(mediaId)
+                                if (newRow >= 0) {
+                                    finalY = Math.max(0, appController.galleryModel.yOffsetForRow(newRow) - mediaOffset)
+                                }
+                            }
+                            galleryView.restoringFromReset = false
+                            if (finalY >= 0) {
+                                galleryView.jumpImmediateToModelY(finalY)
+                            } else {
+                                galleryView.updateScrollMetrics()
+                            }
+                            if (window.lastCollectionId > 0) {
+                                collectionList.ensureCollectionVisible(window.lastCollectionId)
+                            }
+                        } else {
+                            galleryView.restoringFromReset = false
+                            Qt.callLater(galleryView.updateScrollMetrics)
+                        }
+                    }
+                    function onLayoutChanged() { Qt.callLater(galleryView.updateScrollMetrics) }
+                }
+
+                Timer {
+                    id: preloadTimer
+                    interval: 80
+                    onTriggered: appController.preloadViewport(galleryView.currentTrueModelY(), galleryView.height)
+                }
+
+                // Drift-free frame-driven smooth scroll to a target collection header row
+                FrameAnimation {
+                    id: smoothScrollAnim
+                    running: false
+                    onTriggered: {
+                        if (galleryView.smoothTargetRow < 0) {
+                            running = false
+                            return
+                        }
+                        var dt = Math.min(0.05, Math.max(0.001, frameTime))
+                        galleryView.smoothElapsed += dt
+                        var t = Math.min(1.0, galleryView.smoothElapsed / galleryView.smoothDuration)
+                        var easedT = 1.0 - Math.pow(1.0 - t, 4)
+                        var desiredModelY = galleryView.smoothStartModelY
+                                            + (galleryView.smoothTargetModelY - galleryView.smoothStartModelY) * easedT
+
+                        var targetRow = galleryView.smoothTargetRow
+                        var rowModelY = appController.galleryModel.yOffsetForRow(targetRow)
+                        var targetItem = galleryView.itemAtIndex(targetRow)
+
+                        if (targetItem) {
+                            var desiredContentY = targetItem.y + (desiredModelY - rowModelY)
+                            galleryView.contentY = galleryView.clampContentY(desiredContentY)
+                        } else {
+                            var anchor = galleryView.currentAnchor()
+                            var delta = desiredModelY - anchor.modelY
+                            var minY = galleryView.originY
+                            var maxY = galleryView.originY + Math.max(0, galleryView.contentHeight - galleryView.height)
+                            var candidateY = galleryView.contentY + delta
+                            if (Math.abs(delta) > galleryView.height * 2.5 || candidateY <= minY || candidateY >= maxY) {
+                                galleryView.jumpImmediateToModelY(desiredModelY)
+                            } else {
+                                galleryView.contentY = candidateY
+                            }
+                        }
+
+                        if (t >= 1.0) {
+                            running = false
+                            var finalItem = galleryView.itemAtIndex(targetRow)
+                            if (finalItem) {
+                                galleryView.contentY = galleryView.clampContentY(finalItem.y + (galleryView.smoothTargetModelY - rowModelY))
+                            } else {
+                                galleryView.jumpImmediateToModelY(galleryView.smoothTargetModelY)
+                            }
+                            galleryView.smoothTargetRow = -1
+                        }
+                    }
+                }
+
+                // Smooth momentum animation for faster mouse wheel scrolling
+                FrameAnimation {
+                    id: wheelScrollAnim
+                    running: false
+                    onTriggered: {
+                        if (Math.abs(galleryView.wheelRemaining) < 0.5) {
+                            galleryView.wheelRemaining = 0.0
+                            running = false
+                            return
+                        }
+                        var dt = Math.min(0.05, Math.max(0.001, frameTime))
+                        var factor = 1.0 - Math.exp(-22.0 * dt)
+                        var step = galleryView.wheelRemaining * factor
+                        if (Math.abs(galleryView.wheelRemaining - step) < 0.5) {
+                            step = galleryView.wheelRemaining
+                        }
+                        var nextY = galleryView.contentY + step
+                        var clampedY = galleryView.clampContentY(nextY)
+                        galleryView.contentY = clampedY
+                        if (Math.abs(clampedY - nextY) > 0.5) {
+                            galleryView.wheelRemaining = 0.0
+                            running = false
+                        } else {
+                            galleryView.wheelRemaining -= step
+                        }
+                    }
+                }
+
+                // Continuous scrolling driven by middle-mouse autoscroll anchor
+                FrameAnimation {
+                    id: autoscrollAnim
+                    running: galleryView.autoscrollActive
+                    onTriggered: {
+                        var dy = galleryView.autoscrollCurrentY - galleryView.autoscrollOriginY
+                        if (Math.abs(dy) <= 12) return
+                        var dt = Math.min(0.05, Math.max(0.001, frameTime))
+                        var eff = Math.abs(dy) - 12
+                        var speed = Math.min(12000.0, (eff * 4.5) + (eff * eff * 0.045))
+                        var step = (dy > 0 ? 1 : -1) * speed * dt
+                        galleryView.contentY = galleryView.clampContentY(galleryView.contentY + step)
+                    }
+                }
+
+                WheelHandler {
+                    id: galleryWheelHandler
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: function(event) {
+                        if (!window.settingsReady) {
+                            window.cancelPendingRestore()
+                        }
+                        galleryView.stopSmoothScroll()
+                        galleryView.stopAutoscroll()
+                        galleryView.cancelFlick()
+
+                        if (event.pixelDelta && event.pixelDelta.y !== 0) {
+                            galleryView.stopWheelScroll()
+                            var pixelStep = -event.pixelDelta.y * 2.2
+                            galleryView.contentY = galleryView.clampContentY(galleryView.contentY + pixelStep)
+                        } else if (event.angleDelta && event.angleDelta.y !== 0) {
+                            var notches = event.angleDelta.y / 120.0
+                            var stepPerNotch = Math.max(280, (appController.galleryModel.thumbSize + 16) * 1.75)
+                            var deltaY = -notches * stepPerNotch
+                            if ((galleryView.wheelRemaining > 0 && deltaY < 0) || (galleryView.wheelRemaining < 0 && deltaY > 0)) {
+                                galleryView.wheelRemaining = 0.0
+                            }
+                            galleryView.wheelRemaining += deltaY
+                            wheelScrollAnim.running = true
+                        }
+                        event.accepted = true
+                    }
+                }
+
+                // Middle-mouse button autoscroll trigger & active tracker
+                MouseArea {
+                    id: middleScrollArea
+                    anchors.fill: parent
+                    z: 50
+                    acceptedButtons: galleryView.autoscrollActive
+                                     ? (Qt.LeftButton | Qt.RightButton | Qt.MiddleButton)
+                                     : Qt.MiddleButton
+                    hoverEnabled: galleryView.autoscrollActive
+                    cursorShape: galleryView.autoscrollActive ? Qt.SizeVerCursor : Qt.ArrowCursor
+
+                    onPressed: function(mouse) {
+                        if (galleryView.autoscrollActive) {
+                            galleryView.stopAutoscroll()
+                            mouse.accepted = true
+                            return
+                        }
+                        if (mouse.button === Qt.MiddleButton) {
+                            galleryView.stopSmoothScroll()
+                            galleryView.stopWheelScroll()
+                            galleryView.cancelFlick()
+                            galleryView.forceActiveFocus()
+                            galleryView.autoscrollOriginX = mouse.x
+                            galleryView.autoscrollOriginY = mouse.y
+                            galleryView.autoscrollCurrentY = mouse.y
+                            galleryView.autoscrollDragged = false
+                            galleryView.autoscrollActive = true
+                            mouse.accepted = true
+                        }
+                    }
+
+                    onPositionChanged: function(mouse) {
+                        if (galleryView.autoscrollActive) {
+                            galleryView.autoscrollCurrentY = mouse.y
+                            if (Math.abs(mouse.y - galleryView.autoscrollOriginY) > 12) {
+                                galleryView.autoscrollDragged = true
+                            }
+                        }
+                    }
+
+                    onReleased: function(mouse) {
+                        if (galleryView.autoscrollActive && mouse.button === Qt.MiddleButton && galleryView.autoscrollDragged) {
+                            galleryView.stopAutoscroll()
+                        }
+                    }
+                }
+
+                // Middle-mouse autoscroll anchor circle indicator
+                Rectangle {
+                    id: autoscrollIndicator
+                    visible: galleryView.autoscrollActive
+                    x: Math.max(4, Math.min(galleryView.width - width - 4, galleryView.autoscrollOriginX - width / 2))
+                    y: Math.max(4, Math.min(galleryView.height - height - 4, galleryView.autoscrollOriginY - height / 2))
+                    width: 34
+                    height: 34
+                    radius: 17
+                    z: 55
+                    color: "#ebffffff"
+                    border.color: "#475569"
+                    border.width: 1.5
+
+                    property real dy: galleryView.autoscrollCurrentY - galleryView.autoscrollOriginY
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.top
+                        anchors.topMargin: 2
+                        text: "▲"
+                        font.pixelSize: 9
+                        color: autoscrollIndicator.dy < -12 ? "#2563eb" : "#64748b"
+                    }
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 4
+                        height: 4
+                        radius: 2
+                        color: "#334155"
+                    }
+
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 2
+                        text: "▼"
+                        font.pixelSize: 9
+                        color: autoscrollIndicator.dy > 12 ? "#2563eb" : "#64748b"
+                    }
+                }
+
+                delegate: Item {
+                    width: galleryView.width
+                    height: model.rowHeight
+
+                    // Collection Header Row
+                    Rectangle {
+                        visible: model.isHeader
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        color: "#f8fafc"
+                        border.color: "#cbd5e1"
+                        radius: 4
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 12
+
+                            ColumnLayout {
+                                spacing: 2
+                                Label {
+                                    text: "📁 " + model.title
+                                    font.pixelSize: Math.round(16 * window.fontScale)
+                                    font.bold: true
+                                    color: "#0f172a"
+                                }
+                                Label {
+                                    text: model.dateText + "  •  " + model.itemCount + " items"
+                                    font.pixelSize: Math.round(12 * window.fontScale)
+                                    color: "#64748b"
+                                }
+                            }
+
+                            Item { Layout.fillWidth: true }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.RightButton
+                            onClicked: function(mouse) {
+                                if (mouse.button === Qt.RightButton) {
+                                    collectionContextMenu.targetColId = model.collectionId
+                                    collectionContextMenu.targetColType = model.collectionType
+                                    collectionContextMenu.targetColName = model.title
+                                    collectionContextMenu.targetSourcePath = model.sourcePath || ""
+                                    collectionContextMenu.targetItemCount = model.itemCount || 0
+                                    collectionContextMenu.popup()
+                                }
+                            }
+                        }
+                    }
+
+                    // Thumbnail Row
+                    Row {
+                        visible: !model.isHeader
+                        anchors.left: parent.left
+                        anchors.leftMargin: galleryView.thumbSideMargin
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: galleryView.thumbSpacing
+
+                        Repeater {
+                            model: isHeader ? [] : items
+                            delegate: Rectangle {
+                                id: thumbCard
+                                property bool isThumbSelected: !!window.selectedIds[modelData.id]
+                                property bool isHovered: thumbMouseArea.containsMouse || addBtnArea.containsMouse
+
+                                width: appController.galleryModel.thumbSize
+                                height: appController.galleryModel.thumbSize
+                                color: isThumbSelected ? "#dbeafe" : "#ffffff"
+                                border.color: isThumbSelected ? "#2563eb" : (isHovered ? "#60a5fa" : "#cbd5e1")
+                                border.width: isThumbSelected ? 3 : 1
+                                radius: 4
+                                clip: true
+
+                                Image {
+                                    anchors.fill: parent
+                                    anchors.margins: isThumbSelected ? 4 : 3
+                                    source: modelData.thumbUrl
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    rotation: modelData.rotation
+                                }
+
+                                // Selection tint overlay
+                                Rectangle {
+                                    visible: thumbCard.isThumbSelected
+                                    anchors.fill: parent
+                                    anchors.margins: 3
+                                    color: "#292563eb"
+                                }
+
+                                // Selection checkmark badge (top-left)
+                                Rectangle {
+                                    visible: thumbCard.isThumbSelected
+                                    width: 22
+                                    height: 22
+                                    radius: 11
+                                    color: "#2563eb"
+                                    border.color: "#ffffff"
+                                    border.width: 1.5
+                                    anchors.top: parent.top
+                                    anchors.left: parent.left
+                                    anchors.margins: 6
+
+                                    Label {
+                                        anchors.centerIn: parent
+                                        text: "✓"
+                                        color: "#ffffff"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                    }
+                                }
+
+                                // Star indicator
+                                Label {
+                                    visible: modelData.isStarred
+                                    text: "★"
+                                    color: "#facc15"
+                                    font.pixelSize: 16
+                                    anchors.top: parent.top
+                                    anchors.right: parent.right
+                                    anchors.margins: 6
+                                }
+
+                                // Video badge
+                                Rectangle {
+                                    visible: modelData.mediaType === 1
+                                    color: "#cc0f172a"
+                                    radius: 3
+                                    width: videoBadgeLabel.implicitWidth + 10
+                                    height: 20
+                                    anchors.bottom: parent.bottom
+                                    anchors.right: parent.right
+                                    anchors.margins: 6
+
+                                    Label {
+                                        id: videoBadgeLabel
+                                        anchors.centerIn: parent
+                                        text: "▶ VIDEO"
+                                        color: "#ffffff"
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                    }
+                                }
+
+                                // GPS location pin overlay (bottom-left, scaled relative to thumbnail size)
+                                Image {
+                                    visible: !!modelData.hasGps
+                                    source: "qrc:/resources/gps_pin.png"
+                                    fillMode: Image.PreserveAspectFit
+                                    height: Math.max(14, Math.min(26, Math.round(thumbCard.height * 0.13)))
+                                    width: height
+                                    smooth: true
+                                    anchors.left: parent.left
+                                    anchors.bottom: parent.bottom
+                                    anchors.leftMargin: 6
+                                    anchors.bottomMargin: window.showCaptions ? 25 : 6
+                                    z: 4
+                                }
+
+                                // Optional filename caption
+                                Rectangle {
+                                    visible: window.showCaptions
+                                    color: "#b30f172a"
+                                    height: 20
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    anchors.margins: 3
+
+                                    Label {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 6
+                                        anchors.rightMargin: 6
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: modelData.filename
+                                        color: "#f8fafc"
+                                        font.pixelSize: 11
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: thumbMouseArea
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    onDoubleClicked: editOverlay.openItem(modelData)
+                                    onClicked: function(mouse) {
+                                        galleryView.forceActiveFocus()
+                                        if (mouse.button === Qt.RightButton) {
+                                            if (!thumbCard.isThumbSelected) {
+                                                window.handleThumbnailClick(modelData, 0)
+                                            }
+                                            contextMenu.targetItem = modelData
+                                            contextMenu.popup()
+                                        } else {
+                                            window.handleThumbnailClick(modelData, mouse.modifiers)
+                                        }
+                                    }
+                                }
+
+                                // Hover rounded 'Add' button at top-middle
+                                Rectangle {
+                                    id: addPill
+                                    anchors.top: parent.top
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.topMargin: 8
+                                    width: addPillLabel.implicitWidth + 18
+                                    height: 24
+                                    radius: 12
+                                    color: addBtnArea.pressed ? "#1e40af" : (addBtnArea.containsMouse ? "#1d4ed8" : "#e62563eb")
+                                    border.color: "#ffffff"
+                                    border.width: 1
+                                    opacity: thumbCard.isHovered ? 1.0 : 0.0
+                                    visible: opacity > 0.01
+                                    scale: addBtnArea.pressed ? 0.94 : 1.0
+                                    z: 5
+
+                                    Behavior on opacity { NumberAnimation { duration: 130 } }
+                                    Behavior on scale { NumberAnimation { duration: 80 } }
+
+                                    Label {
+                                        id: addPillLabel
+                                        anchors.centerIn: parent
+                                        text: (thumbCard.isThumbSelected && window.selectedItemsList.length > 1)
+                                              ? ("+ Add (" + window.selectedItemsList.length + ")")
+                                              : "+ Add"
+                                        color: "#ffffff"
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                    }
+
+                                    MouseArea {
+                                        id: addBtnArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (thumbCard.isThumbSelected && window.selectedItemsList.length > 1) {
+                                                for (var i = 0; i < window.selectedItemsList.length; ++i) {
+                                                    appController.addToTray(window.selectedItemsList[i])
+                                                }
+                                            } else {
+                                                appController.addToTray(modelData)
+                                            }
+                                            window.launchGhostToTray(thumbCard, modelData.thumbUrl, modelData.rotation)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Custom Dynamic Vertical Scrollbar (thumb size reflects current collection, minimum 8%)
+            Item {
+                id: galleryScrollBar
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.right: parent.right
+                anchors.rightMargin: (window.inspectorVisible && window.inspectorPinned) ? inspectorOverlay.width : 0
+                width: 16
+                z: 8
+
+                property bool dragging: false
+                property real dragStartMouseY: 0.0
+                property real dragStartThumbY: 0.0
+                property real frozenThumbRatio: 0.08
+                property real effectiveThumbRatio: dragging ? frozenThumbRatio : galleryView.currentCollectionThumbRatio
+
+                Behavior on effectiveThumbRatio {
+                    enabled: !galleryScrollBar.dragging
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                }
+
+                readonly property real trackTop: 2
+                readonly property real trackHeight: Math.max(1, height - 4)
+                readonly property real thumbHeight: Math.max(Math.round(trackHeight * 0.08),
+                                                             Math.min(trackHeight, Math.round(trackHeight * effectiveThumbRatio)))
+                readonly property real maxThumbOffset: Math.max(0, trackHeight - thumbHeight)
+                readonly property real thumbY: trackTop + Math.round(galleryView.scrollProgress * maxThumbOffset)
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: "#dce1e8"
+                }
+
+                Rectangle {
+                    id: scrollThumb
+                    x: 2
+                    y: galleryScrollBar.thumbY
+                    width: parent.width - 4
+                    height: galleryScrollBar.thumbHeight
+                    radius: 6
+                    color: galleryScrollBar.dragging ? "#334155" : (scrollBarMouseArea.containsMouse ? "#475569" : "#64748b")
+                }
+
+                MouseArea {
+                    id: scrollBarMouseArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton
+
+                    function applyThumbY(newThumbTop) {
+                        var maxOff = galleryScrollBar.maxThumbOffset
+                        if (maxOff <= 0) return
+                        var clampedOff = Math.max(0, Math.min(newThumbTop - galleryScrollBar.trackTop, maxOff))
+                        var progress = clampedOff / maxOff
+                        var totalH = appController.galleryModel.totalContentHeight()
+                        var maxModelY = Math.max(0, totalH - galleryView.height)
+                        galleryView.jumpImmediateToModelY(progress * maxModelY)
+                    }
+
+                    onPressed: function(mouse) {
+                        if (!window.settingsReady) {
+                            window.cancelPendingRestore()
+                        }
+                        galleryView.stopAllScrolling()
+                        galleryView.forceActiveFocus()
+                        galleryScrollBar.frozenThumbRatio = galleryScrollBar.effectiveThumbRatio
+                        if (mouse.y >= scrollThumb.y && mouse.y <= scrollThumb.y + scrollThumb.height) {
+                            galleryScrollBar.dragging = true
+                            galleryScrollBar.dragStartMouseY = mouse.y
+                            galleryScrollBar.dragStartThumbY = scrollThumb.y
+                        } else {
+                            galleryScrollBar.dragging = true
+                            var targetTop = mouse.y - galleryScrollBar.thumbHeight / 2
+                            applyThumbY(targetTop)
+                            galleryScrollBar.dragStartMouseY = mouse.y
+                            galleryScrollBar.dragStartThumbY = galleryScrollBar.thumbY
+                        }
+                    }
+
+                    onPositionChanged: function(mouse) {
+                        if (!galleryScrollBar.dragging) return
+                        var delta = mouse.y - galleryScrollBar.dragStartMouseY
+                        applyThumbY(galleryScrollBar.dragStartThumbY + delta)
+                    }
+
+                    onReleased: {
+                        galleryScrollBar.dragging = false
+                    }
+
+                    onCanceled: {
+                        galleryScrollBar.dragging = false
+                    }
+                }
+            }
+
+            // Non-Destructive Media Viewer & Editor (keeps left collections pane visible)
+            EditViewOverlay {
+                id: editOverlay
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.rightMargin: (window.inspectorVisible && window.inspectorPinned) ? inspectorOverlay.width : 0
+                z: 10
+                onVisibleChanged: if (visible) galleryView.stopAllScrolling()
+            }
+
+            // Right Panel: Toggleable Inspector (Properties, Location, People)
+            // Can float over the view (default) or be pinned to the right to resize gallery & media viewer
+            Rectangle {
+                id: inspectorOverlay
+                property real panelWidth: 320
+                visible: window.inspectorVisible
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.right: parent.right
+                width: Math.min(panelWidth, Math.max(240, parent.width - (window.inspectorPinned ? 200 : 60)))
+                z: 20
+                color: "#f8fafc"
+                border.color: "#cbd5e1"
+                border.width: 1
+
+                // Soft left drop shadow when floating so the overlay visually separates from thumbnails underneath
+                Rectangle {
+                    visible: !window.inspectorPinned
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.left
+                    width: 8
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0.0; color: "#00000000" }
+                        GradientStop { position: 1.0; color: "#28000000" }
+                    }
+                }
+
+                // Swallow clicks/scrolls so pointer events don't leak through to thumbnails behind the overlay
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.AllButtons
+                    hoverEnabled: true
+                    onWheel: function(wheel) { wheel.accepted = true }
+                }
+
+                // Draggable left-edge resize handle
+                MouseArea {
+                    id: inspectorResizeHandle
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    width: 6
+                    z: 10
+                    cursorShape: Qt.SizeHorCursor
+                    property real startGlobalX: 0
+                    property real startWidth: 320
+                    onPressed: function(mouse) {
+                        startGlobalX = mapToItem(window.contentItem, mouse.x, 0).x
+                        startWidth = inspectorOverlay.panelWidth
+                    }
+                    onPositionChanged: function(mouse) {
+                        if (!pressed) return
+                        var curX = mapToItem(window.contentItem, mouse.x, 0).x
+                        var delta = startGlobalX - curX
+                        inspectorOverlay.panelWidth = Math.max(240, Math.min(640, startWidth + delta))
+                    }
+                    onReleased: window.scheduleSaveSettings()
+                }
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: 0
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+
+                        TabBar {
+                            id: inspectorTabBar
+                            Layout.fillWidth: true
+                            currentIndex: window.inspectorTab
+                            onCurrentIndexChanged: window.inspectorTab = currentIndex
+
+                            TabButton { text: "Properties" }
+                            TabButton { text: "Location" }
+                            TabButton { text: "People" }
+                        }
+
+                        ToolButton {
+                            id: pinInspectorBtn
+                            text: "📌"
+                            font.pixelSize: 13
+                            checkable: true
+                            checked: window.inspectorPinned
+                            opacity: window.inspectorPinned ? 1.0 : 0.65
+                            ToolTip.text: window.inspectorPinned
+                                          ? "Unpin panel (float over view)"
+                                          : "Pin panel to right (resize view)"
+                            ToolTip.visible: hovered
+                            onToggled: window.inspectorPinned = checked
+                            background: Rectangle {
+                                radius: 4
+                                color: window.inspectorPinned
+                                       ? "#dbeafe"
+                                       : (pinInspectorBtn.hovered ? "#e2e8f0" : "transparent")
+                                border.color: window.inspectorPinned ? "#60a5fa" : "transparent"
+                                border.width: window.inspectorPinned ? 1 : 0
+                            }
+                        }
+
+                        ToolButton {
+                            text: "×"
+                            font.bold: true
+                            font.pixelSize: 15
+                            ToolTip.text: "Close panel"
+                            ToolTip.visible: hovered
+                            onClicked: window.inspectorVisible = false
+                        }
+                    }
+
+                    StackLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    currentIndex: inspectorTabBar.currentIndex
+
+                    // 0: Properties (EXIF + File / Video Metadata)
+                    ScrollView {
+                        padding: 12
+                        contentWidth: availableWidth
+                        ColumnLayout {
+                            width: parent.width
+                            spacing: 6
+
+                            Label {
+                                text: window.activeMediaItem ? window.activeMediaItem.filename : "No item selected"
+                                font.bold: true
+                                font.pixelSize: 14
+                                color: "#0f172a"
+                                wrapMode: Text.Wrap
+                                Layout.fillWidth: true
+                            }
+
+                            Label {
+                                visible: window.activeMediaItem === null
+                                text: "Click a photo or video to view its EXIF and file properties."
+                                color: "#64748b"
+                                font.pixelSize: 12
+                                wrapMode: Text.Wrap
+                                Layout.fillWidth: true
+                            }
+
+                            GridLayout {
+                                visible: window.activeMediaItem !== null
+                                columns: 2
+                                columnSpacing: 10
+                                rowSpacing: 5
+                                Layout.fillWidth: true
+
+                                Label { text: "Type:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { text: (window.activeMetadata.fileType || "") + (window.activeMetadata.fileExtension ? (" (" + window.activeMetadata.fileExtension + ")") : ""); font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true; wrapMode: Text.Wrap }
+
+                                Label { visible: !!window.activeMetadata.dimensions; text: "Dimensions:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.dimensions; text: window.activeMetadata.dimensions || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+
+                                Label { visible: !!window.activeMetadata.fileSizeText; text: "File Size:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.fileSizeText; text: window.activeMetadata.fileSizeText || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+
+                                Label { visible: !!window.activeMetadata.displayDate; text: "Date Taken:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.displayDate; text: window.activeMetadata.displayDate || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+
+                                Label { visible: !!window.activeMetadata.camera; text: "Camera:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.camera; text: window.activeMetadata.camera || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true; wrapMode: Text.Wrap }
+
+                                Label { visible: !!window.activeMetadata.focalLength; text: "Focal Length:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.focalLength; text: (window.activeMetadata.focalLength || "") + (window.activeMetadata.focalLength35mm ? (" (" + window.activeMetadata.focalLength35mm + " eq)") : ""); font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+
+                                Label { visible: !!window.activeMetadata.aperture; text: "Aperture:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.aperture; text: window.activeMetadata.aperture || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+
+                                Label { visible: !!window.activeMetadata.shutterSpeed; text: "Exposure:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.shutterSpeed; text: window.activeMetadata.shutterSpeed || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+
+                                Label { visible: !!window.activeMetadata.iso; text: "ISO:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.iso; text: window.activeMetadata.iso || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+
+                                Label { visible: !!window.activeMetadata.videoCodec; text: "Video Codec:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.videoCodec; text: window.activeMetadata.videoCodec || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+
+                                Label { visible: !!window.activeMetadata.duration; text: "Duration:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.duration; text: window.activeMetadata.duration || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+
+                                Label { visible: !!window.activeMetadata.hasGps; text: "GPS:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.hasGps; text: window.activeMetadata.gpsText || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+
+                                Label { text: "Folder:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { text: window.activeMetadata.folderName || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                            }
+
+                            Label {
+                                visible: window.activeMediaItem !== null
+                                text: window.activeMediaItem ? ("Path: " + window.activeMediaItem.fullPath) : ""
+                                color: "#64748b"
+                                font.pixelSize: 10
+                                wrapMode: Text.WrapAnywhere
+                                Layout.topMargin: 8
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+
+                    // 1: Location (Embedded OpenStreetMap)
+                    Item {
+                        ColumnLayout {
+                            anchors.fill: parent
+                            spacing: 0
+
+                            OsmMapView {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                visible: !!window.activeMetadata.hasGps
+                                hasLocation: !!window.activeMetadata.hasGps
+                                latitude: window.activeMetadata.gpsLat || 0.0
+                                longitude: window.activeMetadata.gpsLon || 0.0
+                            }
+
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                visible: !window.activeMetadata.hasGps
+
+                                ColumnLayout {
+                                    anchors.centerIn: parent
+                                    width: parent.width - 24
+                                    spacing: 8
+                                    Label { text: "📍 Location"; font.bold: true; font.pixelSize: 15; Layout.alignment: Qt.AlignHCenter }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        wrapMode: Text.Wrap
+                                        text: window.activeMediaItem
+                                              ? "No GPS coordinates embedded in this item."
+                                              : "Select a photo or video to view its location on OpenStreetMap."
+                                        color: "#64748b"
+                                        font.pixelSize: 12
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                visible: !!window.activeMetadata.hasGps
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 38
+                                color: "#eef1f5"
+                                border.color: "#cbd5e1"
+                                border.width: 1
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    spacing: 8
+
+                                    Label {
+                                        text: window.activeMetadata.gpsText || ""
+                                        font.pixelSize: 11
+                                        color: "#334155"
+                                        Layout.fillWidth: true
+                                    }
+
+                                    Button {
+                                        text: "Open in Browser"
+                                        font.pixelSize: 11
+                                        onClicked: {
+                                            var lat = window.activeMetadata.gpsLat
+                                            var lon = window.activeMetadata.gpsLon
+                                            appController.openExternalUrl("https://www.openstreetmap.org/?mlat=" + lat + "&mlon=" + lon + "#map=15/" + lat + "/" + lon)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 2: People
+                    Item {
+                        ColumnLayout {
+                            anchors.centerIn: parent
+                            spacing: 8
+                            Label { text: "👤 People"; font.bold: true; font.pixelSize: 15; Layout.alignment: Qt.AlignHCenter }
+                            Label {
+                                text: window.activeMediaItem ? "No faces detected." : "Select a photo or video to view people."
+                                color: "#64748b"
+                                font.pixelSize: 12
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        }
+    }
+
+    // Context Menu for Collection Folders / Albums
+    Menu {
+        id: collectionContextMenu
+        property var targetColId: 0
+        property string targetColType: ""
+        property string targetColName: ""
+        property string targetSourcePath: ""
+        property int targetItemCount: 0
+
+        MenuItem {
+            text: collectionContextMenu.targetColType === "folder" ? "Rename Folder..." : "Rename Album..."
+            onTriggered: {
+                renameCollectionDialog.targetColId = collectionContextMenu.targetColId
+                renameCollectionDialog.targetColType = collectionContextMenu.targetColType
+                renameCollectionDialog.targetSourcePath = collectionContextMenu.targetSourcePath
+                renameField.text = collectionContextMenu.targetColName
+                renameCollectionDialog.open()
+            }
+        }
+        MenuItem {
+            visible: collectionContextMenu.targetColType === "folder" && collectionContextMenu.targetSourcePath.length > 0
+            height: visible ? implicitHeight : 0
+            text: "Go to Folder on Disk"
+            onTriggered: appController.openCollectionOnDisk(collectionContextMenu.targetSourcePath)
+        }
+        MenuItem {
+            visible: collectionContextMenu.targetColType === "album"
+            height: visible ? implicitHeight : 0
+            text: "Delete Album"
+            onTriggered: {
+                if (collectionContextMenu.targetItemCount > 0) {
+                    deleteAlbumConfirmDialog.targetColId = collectionContextMenu.targetColId
+                    deleteAlbumConfirmDialog.targetColName = collectionContextMenu.targetColName
+                    deleteAlbumConfirmDialog.targetItemCount = collectionContextMenu.targetItemCount
+                    deleteAlbumConfirmDialog.open()
+                } else {
+                    if (window.lastCollectionId === collectionContextMenu.targetColId) {
+                        window.lastCollectionId = 0
+                    }
+                    appController.deleteAlbum(collectionContextMenu.targetColId, collectionContextMenu.targetColName)
+                }
+            }
+        }
+        MenuSeparator {}
+        MenuItem {
+            text: "Export to HTML File..."
+            onTriggered: exportHtmlDialog.openForCollection(collectionContextMenu.targetColId)
+        }
+    }
+
+    Dialog {
+        id: deleteAlbumConfirmDialog
+        property var targetColId: 0
+        property string targetColName: ""
+        property int targetItemCount: 0
+        title: "Delete Album"
+        modal: true
+        anchors.centerIn: parent
+        width: 420
+        standardButtons: Dialog.Yes | Dialog.Cancel
+
+        onAccepted: {
+            if (window.lastCollectionId === targetColId) {
+                window.lastCollectionId = 0
+            }
+            appController.deleteAlbum(targetColId, targetColName)
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 8
+            Label {
+                text: "Album \"" + deleteAlbumConfirmDialog.targetColName + "\" contains "
+                      + deleteAlbumConfirmDialog.targetItemCount
+                      + (deleteAlbumConfirmDialog.targetItemCount === 1 ? " item." : " items.")
+                font.bold: true
+                color: "#0f172a"
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            Label {
+                text: "Are you sure you want to delete this album? Your original photos and videos on disk will not be deleted."
+                color: "#475569"
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+        }
+    }
+
+    // Context Menu for Thumbnails
+    Menu {
+        id: contextMenu
+        property var targetItem: null
+
+        MenuItem { text: "View and Edit"; onTriggered: if (contextMenu.targetItem) editOverlay.openItem(contextMenu.targetItem) }
+        MenuItem {
+            text: window.selectedItemsList.length > 1 ? ("Add to Selection (" + window.selectedItemsList.length + ")") : "Add to Selection"
+            onTriggered: {
+                if (window.selectedItemsList.length > 1 && contextMenu.targetItem && window.selectedIds[contextMenu.targetItem.id]) {
+                    for (var i = 0; i < window.selectedItemsList.length; ++i) {
+                        appController.addToTray(window.selectedItemsList[i])
+                    }
+                } else if (contextMenu.targetItem) {
+                    appController.addToTray(contextMenu.targetItem)
+                }
+            }
+        }
+        Menu {
+            id: contextAddToAlbumMenu
+            title: window.selectedItemsList.length > 1 ? ("Add to Album (" + window.selectedItemsList.length + ")") : "Add to Album"
+
+            Instantiator {
+                model: appController.albums
+                delegate: MenuItem {
+                    text: modelData.name + " (" + modelData.itemCount + ")"
+                    onTriggered: {
+                        var ids = []
+                        if (window.selectedItemsList.length > 1 && contextMenu.targetItem && window.selectedIds[contextMenu.targetItem.id]) {
+                            for (var i = 0; i < window.selectedItemsList.length; ++i) {
+                                ids.push(window.selectedItemsList[i].id)
+                            }
+                        } else if (contextMenu.targetItem) {
+                            ids.push(contextMenu.targetItem.id)
+                        }
+                        appController.addMediaListToAlbum(modelData.id, ids)
+                    }
+                }
+                onObjectAdded: function(index, object) { contextAddToAlbumMenu.insertItem(index, object) }
+                onObjectRemoved: function(index, object) { contextAddToAlbumMenu.removeItem(object) }
+            }
+
+            MenuSeparator { visible: appController.albums.length > 0 }
+            MenuItem {
+                text: "New Album..."
+                onTriggered: {
+                    if (window.selectedItemsList.length > 1 && contextMenu.targetItem && window.selectedIds[contextMenu.targetItem.id]) {
+                        for (var i = 0; i < window.selectedItemsList.length; ++i) {
+                            appController.addToTray(window.selectedItemsList[i])
+                        }
+                    } else if (contextMenu.targetItem) {
+                        appController.addToTray(contextMenu.targetItem)
+                    }
+                    newAlbumDialog.linkTrayItems = true
+                    newAlbumDialog.open()
+                }
+            }
+        }
+        MenuItem {
+            visible: contextMenu.targetItem !== null && contextMenu.targetItem.collectionType === "album"
+            height: visible ? implicitHeight : 0
+            text: (window.selectedItemsList.length > 1 && contextMenu.targetItem && window.selectedIds[contextMenu.targetItem.id])
+                  ? ("Remove Selected (" + window.selectedItemsList.length + ") from Album")
+                  : "Remove from Album"
+            onTriggered: {
+                if (!contextMenu.targetItem) return
+                var colId = contextMenu.targetItem.collectionId
+                var ids = []
+                if (window.selectedItemsList.length > 1 && window.selectedIds[contextMenu.targetItem.id]) {
+                    for (var i = 0; i < window.selectedItemsList.length; ++i) {
+                        if (window.selectedItemsList[i].collectionId === colId) {
+                            ids.push(window.selectedItemsList[i].id)
+                        }
+                    }
+                } else {
+                    ids.push(contextMenu.targetItem.id)
+                }
+                appController.removeMediaListFromAlbum(colId, ids)
+            }
+        }
+        MenuSeparator {}
+        MenuItem { text: "Rotate Clockwise"; onTriggered: if (contextMenu.targetItem) appController.rotateMedia(contextMenu.targetItem.id, 90) }
+        MenuItem { text: "Rotate Counterclockwise"; onTriggered: if (contextMenu.targetItem) appController.rotateMedia(contextMenu.targetItem.id, -90) }
+        MenuItem { text: "Toggle Star"; onTriggered: if (contextMenu.targetItem) appController.toggleStar(contextMenu.targetItem.id, contextMenu.targetItem.isStarred) }
+        MenuItem { text: "Hide"; onTriggered: if (contextMenu.targetItem) appController.hideMedia(contextMenu.targetItem.id, true) }
+        MenuSeparator {}
+        MenuItem { text: "Locate on Disk"; onTriggered: if (contextMenu.targetItem) appController.locateOnDisk(contextMenu.targetItem.fullPath) }
+        MenuItem { text: "Move to Recycle Bin"; onTriggered: if (contextMenu.targetItem) appController.deleteFromDisk(contextMenu.targetItem.id, contextMenu.targetItem.fullPath) }
+    }
+
+    // Compact Bottom Controls & Status Bar
+    footer: ColumnLayout {
+        spacing: 0
+
+        // Slim Zoom & Inspector Controls Bar
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 34
+            color: "#eef1f5"
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 1
+                color: "#cbd5e1"
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 10
+                spacing: 8
+
+                Label {
+                    text: window.selectedItemsList.length > 0 ? (window.selectedItemsList.length + " selected") : ""
+                    color: "#475569"
+                    font.pixelSize: Math.round(11 * window.fontScale)
+                }
+
+                Item { Layout.fillWidth: true }
+
+                Label {
+                    text: appController.statusText
+                    color: "#334155"
+                    font.pixelSize: Math.round(11 * window.fontScale)
+                    elide: Text.ElideRight
+                }
+
+                ToolSeparator {}
+
+                Label { text: "Zoom:"; font.pixelSize: Math.round(11 * window.fontScale) }
+                Slider {
+                    id: thumbSlider
+                    from: 110
+                    to: 320
+                    value: 180
+                    Layout.preferredWidth: 110
+                    onValueChanged: {
+                        galleryView.applyGridLayout(true)
+                        window.scheduleSaveSettings()
+                    }
+                }
+
+                ToolSeparator {}
+
+                ToolButton {
+                    text: "👤"
+                    ToolTip.text: "People"
+                    ToolTip.visible: hovered
+                    checkable: true
+                    checked: window.inspectorVisible && window.inspectorTab === 2
+                    onClicked: window.toggleInspector(2)
+                }
+                ToolButton {
+                    text: "📍"
+                    ToolTip.text: "Location"
+                    ToolTip.visible: hovered
+                    checkable: true
+                    checked: window.inspectorVisible && window.inspectorTab === 1
+                    onClicked: window.toggleInspector(1)
+                }
+                ToolButton {
+                    text: "ℹ"
+                    ToolTip.text: "Properties"
+                    ToolTip.visible: hovered
+                    checkable: true
+                    checked: window.inspectorVisible && window.inspectorTab === 0
+                    onClicked: window.toggleInspector(0)
+                }
+            }
+        }
+    }
+}

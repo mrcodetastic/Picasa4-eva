@@ -1,0 +1,177 @@
+#include "FolderScanner.h"
+
+#include <QDirIterator>
+#include <QFileInfo>
+#include <QImageReader>
+#include <QtConcurrent>
+#include <QDateTime>
+#include <QMimeDatabase>
+#include <QCryptographicHash>
+#include <QFile>
+#include "core/MediaMetadataReader.h"
+
+FolderScanner::FolderScanner(DatabaseManager* db, QObject* parent)
+    : QObject(parent), m_db(db) {
+    m_debounceTimer.setSingleShot(true);
+    m_debounceTimer.setInterval(500);
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, &FolderScanner::onDirectoryChanged);
+    connect(&m_debounceTimer, &QTimer::timeout, this, &FolderScanner::processPendingWatchEvents);
+}
+
+bool FolderScanner::isSupportedMedia(const QFileInfo& fi, int& mediaTypeOut) const {
+    static const QSet<QString> imgExts = {"jpg", "jpeg", "png", "webp", "bmp", "gif", "tif", "tiff", "heic", "heif"};
+    static const QSet<QString> vidExts = {
+        "mp4", "mov", "avi", "mkv", "wmv", "m4v", "webm", "flv", "f4v",
+        "3gp", "3g2", "mpg", "mpeg", "mpe", "mpv", "m2v", "m1v", "mp2",
+        "m2p", "ts", "mts", "m2ts", "vob", "ogv", "ogm", "divx", "xvid",
+        "asf", "rm", "rmvb", "dv", "mxf", "wtv", "dvr-ms", "avchd",
+        "hevc", "h264", "h265", "264", "265", "bik", "roq", "nsv", "nut",
+        "svi", "ps", "trp", "tp", "tod", "mod"
+    };
+    QString s = fi.suffix().toLower();
+    if (imgExts.contains(s)) { mediaTypeOut = 0; return true; }
+    if (vidExts.contains(s)) { mediaTypeOut = 1; return true; }
+
+    QMimeDatabase mimeDb;
+    QMimeType mime = mimeDb.mimeTypeForFile(fi, QMimeDatabase::MatchExtension);
+    if (mime.isValid() && mime.name().startsWith(QLatin1String("video/"))) {
+        mediaTypeOut = 1;
+        return true;
+    }
+    return false;
+}
+
+void FolderScanner::refreshWatchers() {
+    if (!m_watcher.directories().isEmpty()) {
+        m_watcher.removePaths(m_watcher.directories());
+    }
+    auto folders = m_db->getWatchedFolders();
+    for (const auto& f : folders) {
+        if (f.scanMode == 2 && QDir(f.path).exists()) {
+            m_watcher.addPath(f.path);
+            QDirIterator it(f.path, QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+            while (it.hasNext()) {
+                m_watcher.addPath(it.next());
+            }
+        }
+    }
+}
+
+void FolderScanner::scanAllWatchedFolders() {
+    auto folders = m_db->getWatchedFolders();
+    for (const auto& f : folders) {
+        if (f.scanMode > 0 && QDir(f.path).exists()) {
+            scanFolderAsync(f.path, f.scanMode == 2);
+        }
+    }
+    refreshWatchers();
+}
+
+void FolderScanner::scanFolderAsync(const QString& rootPath, bool watchAlways) {
+    if (watchAlways) {
+        refreshWatchers();
+    }
+    emit scanStarted(rootPath);
+    (void)QtConcurrent::run([this, rootPath]() {
+        scanDirectoryTree(rootPath);
+    });
+}
+
+namespace {
+QString computeFileFingerprint(const QString& fullPath, qint64 fileSize) {
+    QFile f(fullPath);
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    hash.addData(QByteArray::number(fileSize));
+    constexpr qint64 chunkSize = 65536; // 64 KB
+    hash.addData(f.read(chunkSize));
+    if (fileSize > chunkSize) {
+        f.seek(qMax<qint64>(chunkSize, fileSize - chunkSize));
+        hash.addData(f.read(chunkSize));
+    }
+    return QString::fromLatin1(hash.result().toHex());
+}
+} // namespace
+
+void FolderScanner::scanDirectoryTree(const QString& rootPath) {
+    int processed = 0;
+    QStringList dirsToScan;
+    QSet<QString> existingDirSet;
+    QString cleanRoot = QDir::cleanPath(rootPath);
+    dirsToScan << cleanRoot;
+    existingDirSet.insert(cleanRoot);
+
+    QDirIterator dirIt(rootPath, QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+    while (dirIt.hasNext()) {
+        QString d = QDir::cleanPath(dirIt.next());
+        dirsToScan << d;
+        existingDirSet.insert(d);
+    }
+
+    for (const QString& dirPath : dirsToScan) {
+        QDir dir(dirPath);
+        QFileInfoList entries = dir.entryInfoList(QDir::Files | QDir::Readable, QDir::Name);
+        QVector<QFileInfo> mediaFiles;
+        qint64 newestTime = 0;
+
+        for (const QFileInfo& fi : entries) {
+            int mediaType = 0;
+            if (isSupportedMedia(fi, mediaType)) {
+                mediaFiles.push_back(fi);
+                qint64 mt = fi.lastModified().toSecsSinceEpoch();
+                if (mt > newestTime) newestTime = mt;
+            }
+        }
+
+        if (mediaFiles.isEmpty()) continue;
+
+        qint64 colId = m_db->upsertFolderCollection(dirPath, dir.dirName(), newestTime);
+        if (colId < 0) continue;
+
+        QSet<QString> existingNames;
+        for (const QFileInfo& fi : mediaFiles) {
+            int mediaType = 0;
+            isSupportedMedia(fi, mediaType);
+            existingNames.insert(fi.fileName());
+
+            MediaRecord rec;
+            rec.folderCollectionId = colId;
+            rec.filename = fi.fileName();
+            rec.fullPath = QDir::cleanPath(fi.absoluteFilePath());
+            rec.fileSize = fi.size();
+            rec.fileMtime = fi.lastModified().toSecsSinceEpoch();
+            rec.mediaType = mediaType;
+            rec.dateTaken = rec.fileMtime;
+
+            if (mediaType == 0) {
+                QImageReader reader(rec.fullPath);
+                QSize sz = reader.size();
+                if (sz.isValid()) {
+                    rec.width = sz.width();
+                    rec.height = sz.height();
+                }
+            }
+            rec.hasGps = MediaMetadataReader::hasEmbeddedGps(rec.fullPath, mediaType);
+            rec.fileFingerprint = computeFileFingerprint(rec.fullPath, rec.fileSize);
+            m_db->upsertMediaItem(rec);
+            ++processed;
+        }
+        m_db->removeMissingMediaInFolder(colId, existingNames);
+    }
+
+    m_db->markMissingFoldersUnderRoot(cleanRoot, existingDirSet);
+    emit scanFinished(processed);
+}
+
+void FolderScanner::onDirectoryChanged(const QString& path) {
+    m_pendingDirs.insert(path);
+    m_debounceTimer.start();
+}
+
+void FolderScanner::processPendingWatchEvents() {
+    auto dirs = m_pendingDirs;
+    m_pendingDirs.clear();
+    for (const QString& d : dirs) {
+        scanFolderAsync(d, false);
+    }
+}

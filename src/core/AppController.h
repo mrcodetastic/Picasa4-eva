@@ -1,0 +1,207 @@
+#pragma once
+
+#include <QObject>
+#include <QVariantList>
+#include "db/DatabaseManager.h"
+#include "scanner/FolderScanner.h"
+#include "cache/ThumbnailProvider.h"
+#include "cache/MediaImageProvider.h"
+#include "models/CollectionTreeModel.h"
+#include "models/UnifiedGalleryModel.h"
+#include "core/AndroidMtpImporter.h"
+#include "core/HtmlGalleryExporter.h"
+
+class AppController : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(CollectionTreeModel* collectionModel READ collectionModel CONSTANT)
+    Q_PROPERTY(UnifiedGalleryModel* galleryModel READ galleryModel CONSTANT)
+    Q_PROPERTY(QVariantList watchedFolders READ watchedFolders NOTIFY watchedFoldersChanged)
+    Q_PROPERTY(QVariantList albums READ albums NOTIFY albumsChanged)
+    Q_PROPERTY(QVariantList exportableCollections READ exportableCollections NOTIFY albumsChanged)
+    Q_PROPERTY(QString defaultImportFolder READ defaultImportFolder NOTIFY watchedFoldersChanged)
+    Q_PROPERTY(bool defaultImportWritable READ defaultImportWritable NOTIFY watchedFoldersChanged)
+    Q_PROPERTY(QVariantList androidDevices READ androidDevices NOTIFY androidDevicesChanged)
+    Q_PROPERTY(bool androidImportRunning READ androidImportRunning NOTIFY androidImportChanged)
+    Q_PROPERTY(QString androidImportStatus READ androidImportStatus NOTIFY androidImportChanged)
+    Q_PROPERTY(double androidImportProgress READ androidImportProgress NOTIFY androidImportChanged)
+    Q_PROPERTY(bool htmlExportRunning READ htmlExportRunning NOTIFY htmlExportChanged)
+    Q_PROPERTY(QString htmlExportStatus READ htmlExportStatus NOTIFY htmlExportChanged)
+    Q_PROPERTY(double htmlExportProgress READ htmlExportProgress NOTIFY htmlExportChanged)
+    Q_PROPERTY(QString htmlExportLastPath READ htmlExportLastPath NOTIFY htmlExportChanged)
+    Q_PROPERTY(QVariantList selectionTray READ selectionTray NOTIFY selectionTrayChanged)
+    Q_PROPERTY(QString statusText READ statusText NOTIFY statusTextChanged)
+    Q_PROPERTY(QString searchFilter READ searchFilter WRITE setSearchFilter NOTIFY filterChanged)
+    Q_PROPERTY(bool starredOnly READ starredOnly WRITE setStarredOnly NOTIFY filterChanged)
+    Q_PROPERTY(bool videosOnly READ videosOnly WRITE setVideosOnly NOTIFY filterChanged)
+    Q_PROPERTY(bool geotaggedOnly READ geotaggedOnly WRITE setGeotaggedOnly NOTIFY filterChanged)
+    Q_PROPERTY(bool showHidden READ showHidden WRITE setShowHidden NOTIFY filterChanged)
+    Q_PROPERTY(int collectionSortMode READ collectionSortMode WRITE setCollectionSortMode NOTIFY sortChanged)
+    Q_PROPERTY(bool collectionSortReversed READ collectionSortReversed WRITE setCollectionSortReversed NOTIFY sortChanged)
+    Q_PROPERTY(bool groupByYear READ groupByYear WRITE setGroupByYear NOTIFY sortChanged)
+    Q_PROPERTY(int mediaSortMode READ mediaSortMode WRITE setMediaSortMode NOTIFY sortChanged)
+    Q_PROPERTY(bool mediaSortReversed READ mediaSortReversed WRITE setMediaSortReversed NOTIFY sortChanged)
+    Q_PROPERTY(QString databasePath READ databasePath CONSTANT)
+
+public:
+    explicit AppController(DatabaseManager* db, FolderScanner* scanner,
+                           ThumbnailProvider* thumbs, MediaImageProvider* mediaProvider,
+                           QObject* parent = nullptr);
+
+    CollectionTreeModel* collectionModel() { return &m_collectionModel; }
+    UnifiedGalleryModel* galleryModel() { return &m_galleryModel; }
+    QVariantList watchedFolders() const;
+    QVariantList albums() const;
+    QVariantList exportableCollections() const;
+    QString defaultImportFolder() const;
+    bool defaultImportWritable() const;
+    QVariantList androidDevices() const { return m_androidDevices; }
+    bool androidImportRunning() const { return m_androidImportRunning; }
+    QString androidImportStatus() const { return m_androidImportStatus; }
+    double androidImportProgress() const { return m_androidImportProgress; }
+    bool htmlExportRunning() const { return m_htmlExportRunning; }
+    QString htmlExportStatus() const { return m_htmlExportStatus; }
+    double htmlExportProgress() const { return m_htmlExportProgress; }
+    QString htmlExportLastPath() const { return m_htmlExportLastPath; }
+    QVariantList selectionTray() const { return m_selectionTray; }
+    QString statusText() const { return m_statusText; }
+    QString databasePath() const { return m_db ? m_db->databasePath() : QString(); }
+
+    QString searchFilter() const { return m_searchFilter; }
+    void setSearchFilter(const QString& f);
+
+    bool starredOnly() const { return m_starredOnly; }
+    void setStarredOnly(bool s);
+
+    bool videosOnly() const { return m_videosOnly; }
+    void setVideosOnly(bool v);
+
+    bool geotaggedOnly() const { return m_geotaggedOnly; }
+    void setGeotaggedOnly(bool g);
+
+    bool showHidden() const { return m_showHidden; }
+    void setShowHidden(bool h);
+
+    int collectionSortMode() const { return m_collectionSortMode; }
+    void setCollectionSortMode(int mode);
+
+    bool collectionSortReversed() const { return m_collectionSortReversed; }
+    void setCollectionSortReversed(bool rev);
+
+    bool groupByYear() const { return m_groupByYear; }
+    void setGroupByYear(bool group);
+
+    int mediaSortMode() const { return m_mediaSortMode; }
+    void setMediaSortMode(int mode);
+
+    bool mediaSortReversed() const { return m_mediaSortReversed; }
+    void setMediaSortReversed(bool rev);
+
+    // Folder Manager
+    Q_INVOKABLE void addWatchedFolder(const QUrl& folderUrl, int scanMode);
+    Q_INVOKABLE void updateWatchedFolderMode(const QString& path, int scanMode);
+    Q_INVOKABLE void removeWatchedFolder(qint64 id);
+    Q_INVOKABLE void relocateWatchedFolder(const QString& oldPath, const QUrl& newFolderUrl);
+    Q_INVOKABLE void setDefaultImportFolder(qint64 id);
+    Q_INVOKABLE void rescanAll();
+
+    // Android MTP Import
+    Q_INVOKABLE void refreshAndroidDevices();
+    Q_INVOKABLE bool importAlbumNameExists(const QString& albumFolderName) const;
+    Q_INVOKABLE void startAndroidImport(const QString& deviceId, const QString& albumFolderName, bool excludeDuplicates);
+    Q_INVOKABLE void cancelAndroidImport();
+
+    // Collections & Albums
+    Q_INVOKABLE void createAlbum(const QString& name);
+    Q_INVOKABLE void createAlbumFromSelection(const QString& name);
+    Q_INVOKABLE void renameCollection(qint64 collectionId, const QString& collectionType, const QString& sourcePath, const QString& newName);
+    Q_INVOKABLE void deleteAlbum(qint64 albumId, const QString& albumName);
+    Q_INVOKABLE void openCollectionOnDisk(const QString& sourcePath);
+    Q_INVOKABLE void updateCollectionDescription(qint64 collectionId, const QString& desc);
+    Q_INVOKABLE void setCollectionSort(qint64 collectionId, int sortMode, bool sortDesc);
+    Q_INVOKABLE void addMediaToAlbum(qint64 albumId, qint64 mediaId);
+    Q_INVOKABLE void addMediaListToAlbum(qint64 albumId, const QVariantList& mediaIds);
+    Q_INVOKABLE void addTrayToAlbum(qint64 albumId);
+    Q_INVOKABLE void removeMediaListFromAlbum(qint64 albumId, const QVariantList& mediaIds);
+
+    // Media Actions
+    Q_INVOKABLE void rotateMedia(qint64 mediaId, int deltaDegrees);
+    Q_INVOKABLE void toggleStar(qint64 mediaId, bool currentStarred);
+    Q_INVOKABLE void hideMedia(qint64 mediaId, bool hidden);
+    Q_INVOKABLE void saveEditStack(qint64 mediaId, const QString& editJson);
+    Q_INVOKABLE void locateOnDisk(const QString& fullPath);
+    Q_INVOKABLE void openInExternalPlayer(const QString& fullPath);
+    Q_INVOKABLE void deleteFromDisk(qint64 mediaId, const QString& fullPath);
+    Q_INVOKABLE void exportSelectionToFolder(const QUrl& destFolderUrl);
+    Q_INVOKABLE void emailSelection();
+    Q_INVOKABLE QVariantMap getMediaMetadata(const QString& fullPath, int mediaType) const;
+
+    // Selection Tray
+    Q_INVOKABLE void addToTray(const QVariantMap& mediaItem);
+    Q_INVOKABLE void removeFromTray(qint64 mediaId);
+    Q_INVOKABLE void toggleInTray(const QVariantMap& mediaItem);
+    Q_INVOKABLE void clearTray();
+
+    // Pre-loading & Utilities
+    Q_INVOKABLE void preloadViewport(double contentY, double viewportHeight);
+    Q_INVOKABLE void preloadMedia(const QStringList& filePaths);
+    Q_INVOKABLE void openDatabaseFolder();
+    Q_INVOKABLE void openExternalUrl(const QString& url);
+    Q_INVOKABLE void reloadLibrary();
+
+    // HTML Gallery Export
+    Q_INVOKABLE void startHtmlGalleryExport(qint64 collectionId, const QString& collectionType,
+                                            const QString& galleryTitle, const QUrl& outputFileUrl,
+                                            int maxDimension, int jpegQuality);
+    Q_INVOKABLE void cancelHtmlGalleryExport();
+    Q_INVOKABLE void openHtmlFileInBrowser(const QString& localFilePath);
+
+    // Persistent UI Settings (stored as settings.json in database folder)
+    Q_INVOKABLE QVariantMap loadUiSettings() const;
+    Q_INVOKABLE void saveUiSettings(const QVariantMap& patch);
+
+signals:
+    void watchedFoldersChanged();
+    void albumsChanged();
+    void selectionTrayChanged();
+    void statusTextChanged();
+    void filterChanged();
+    void sortChanged();
+    void androidDevicesChanged();
+    void androidImportChanged();
+    void htmlExportChanged();
+
+private:
+    QString settingsFilePath() const;
+    void loadSettingsFromDisk();
+    void writeSettingsToDisk() const;
+
+    DatabaseManager* m_db;
+    FolderScanner* m_scanner;
+    ThumbnailProvider* m_thumbs;
+    MediaImageProvider* m_mediaProvider;
+    AndroidMtpImporter m_androidImporter;
+    HtmlGalleryExporter m_htmlExporter;
+    CollectionTreeModel m_collectionModel;
+    UnifiedGalleryModel m_galleryModel;
+    QVariantList m_selectionTray;
+    QVariantList m_androidDevices;
+    bool m_androidImportRunning = false;
+    QString m_androidImportStatus;
+    double m_androidImportProgress = 0.0;
+    bool m_htmlExportRunning = false;
+    QString m_htmlExportStatus;
+    double m_htmlExportProgress = 0.0;
+    QString m_htmlExportLastPath;
+    QString m_statusText = "Ready";
+    QString m_searchFilter;
+    bool m_starredOnly = false;
+    bool m_videosOnly = false;
+    bool m_geotaggedOnly = false;
+    bool m_showHidden = false;
+    int m_collectionSortMode = 0;      // 0=Date, 1=Recent Changes, 2=Size, 3=Name
+    bool m_collectionSortReversed = false;
+    bool m_groupByYear = true;
+    int m_mediaSortMode = 0;           // 0=Date, 1=Recent Changes, 2=Size, 3=Name
+    bool m_mediaSortReversed = false;
+    QVariantMap m_uiSettings;
+};
