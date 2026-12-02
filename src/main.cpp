@@ -1,8 +1,10 @@
 #include <QGuiApplication>
 #include <QIcon>
+#include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QStandardPaths>
+#include <QTranslator>
 #include <QDir>
 
 #include "db/DatabaseManager.h"
@@ -17,6 +19,11 @@ int main(int argc, char* argv[]) {
     app.setOrganizationName("Picasa 4 (ever)");
     app.setApplicationName("Picasa 4 (ever)");
     app.setWindowIcon(QIcon(":/resources/luminaphoto.png"));
+
+    QTranslator translator;
+    if (translator.load(QLocale(), QString(), QString(), ":/l10n")) {
+        app.installTranslator(&translator);
+    }
 
     QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     QDir().mkpath(dataDir);

@@ -73,6 +73,10 @@ public:
     Q_INVOKABLE QVariantList itemsInRange(qint64 fromId, qint64 toId) const;
     Q_INVOKABLE QVariantMap itemById(qint64 mediaId) const;
     Q_INVOKABLE int rowIndexForMedia(qint64 mediaId) const;
+    Q_INVOKABLE double rowHeightForRow(int rowIndex) const;
+    Q_INVOKABLE QVariantMap firstItemInCollection(qint64 collectionId) const;
+    Q_INVOKABLE QVariantMap firstVisibleItem(double currentModelY) const;
+    Q_INVOKABLE QVariantMap adjacentMediaItem(qint64 currentMediaId, int dx, int dy) const;
 
 signals:
     void layoutChanged();

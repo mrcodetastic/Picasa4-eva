@@ -8,7 +8,7 @@ ApplicationWindow {
     width: 1280
     height: 820
     visible: true
-    title: "Picasa 4 (ever)"
+    title: qsTr("Picasa 4 (ever)")
     color: "#f0f2f5"
     font.pixelSize: Math.round(13 * fontScale)
 
@@ -32,6 +32,23 @@ ApplicationWindow {
     property var lastCollectionId: 0
     property var pendingRestoreCollectionId: 0
     property var pendingRestoreMediaId: 0
+    property bool eKeyPressed: false
+
+    onActiveChanged: {
+        if (!active) {
+            eKeyPressed = false
+        }
+    }
+
+    function openMediaItem(item) {
+        if (!item) return
+        if (window.eKeyPressed) {
+            window.eKeyPressed = false
+            appController.openInExternalPlayer(item.fullPath)
+        } else {
+            editOverlay.openItem(item)
+        }
+    }
 
     function scheduleSaveSettings() {
         if (settingsReady) {
@@ -335,14 +352,14 @@ ApplicationWindow {
 
     FolderDialog {
         id: exportFolderDialog
-        title: "Select Export Destination"
+        title: qsTr("Select Export Destination")
         onAccepted: appController.exportSelectionToFolder(selectedFolder)
     }
 
     Dialog {
         id: newAlbumDialog
         property bool linkTrayItems: false
-        title: linkTrayItems ? "Add Selection to New Album" : "Create New Album"
+        title: linkTrayItems ? qsTr("Add Selection to New Album") : qsTr("Create New Album")
         modal: true
         anchors.centerIn: parent
         width: 380
@@ -386,7 +403,7 @@ ApplicationWindow {
                 font.pixelSize: Math.round(13 * window.fontScale)
                 color: "#0f172a"
                 placeholderTextColor: "#94a3b8"
-                placeholderText: "e.g. Trip to London 2026"
+                placeholderText: qsTr("e.g. Trip to London 2026")
                 onAccepted: newAlbumDialog.accept()
 
                 background: Rectangle {
@@ -404,7 +421,7 @@ ApplicationWindow {
         property var targetColId: 0
         property string targetColType: ""
         property string targetSourcePath: ""
-        title: targetColType === "folder" ? "Rename Folder" : "Rename Album"
+        title: targetColType === "folder" ? qsTr("Rename Folder") : qsTr("Rename Album")
         modal: true
         anchors.centerIn: parent
         width: 380
@@ -424,8 +441,8 @@ ApplicationWindow {
             spacing: 10
             Label {
                 text: renameCollectionDialog.targetColType === "folder"
-                      ? "New Folder Name"
-                      : "New Album Name"
+                      ? qsTr("New Folder Name")
+                      : qsTr("New Album Name")
                 font.bold: true
                 font.pixelSize: Math.round(12 * window.fontScale)
                 color: "#334155"
@@ -443,7 +460,7 @@ ApplicationWindow {
                 font.pixelSize: Math.round(13 * window.fontScale)
                 color: "#0f172a"
                 placeholderTextColor: "#94a3b8"
-                placeholderText: "New name..."
+                placeholderText: qsTr("New name...")
                 onAccepted: renameCollectionDialog.accept()
 
                 background: Rectangle {
@@ -458,7 +475,7 @@ ApplicationWindow {
 
     Dialog {
         id: helpGuideDialog
-        title: "Picasa 4 (ever) Help Guide"
+        title: qsTr("Picasa 4 (ever) Help Guide")
         modal: true
         anchors.centerIn: parent
         width: 680
@@ -475,7 +492,7 @@ ApplicationWindow {
                 spacing: 10
 
                 Label {
-                    text: "Quick Start & Features"
+                    text: qsTr("Quick Start & Features")
                     font.bold: true
                     font.pointSize: Math.round(15 * window.fontScale)
                     color: "#0f172a"
@@ -488,7 +505,7 @@ ApplicationWindow {
                     color: "#334155"
                     font.pointSize: Math.round(12 * window.fontScale)
                     text:
-                        "<b>1. Browsing &amp; Selecting Thumbnails</b><br/>" +
+                        qsTr("<b>1. Browsing &amp; Selecting Thumbnails</b><br/>") +
                         "• <b>Click</b> a thumbnail to select it (speculatively pre-decodes it in the background for instant viewing).<br/>" +
                         "• <b>Ctrl + Click</b> to toggle individual items; <b>Shift + Click</b> to select a contiguous range.<br/>" +
                         "• Hover over any thumbnail and click the rounded <b>+ Add</b> pill to lift it into the bottom Selection Tray.<br/>" +
@@ -512,7 +529,7 @@ ApplicationWindow {
 
     Dialog {
         id: aboutDialog
-        title: "About Picasa 4 (ever)"
+        title: qsTr("About Picasa 4 (ever)")
         modal: true
         anchors.centerIn: parent
         width: 460
@@ -523,21 +540,21 @@ ApplicationWindow {
             spacing: 10
 
             Label {
-                text: "Picasa 4 (ever)"
+                text: qsTr("Picasa 4 (ever)")
                 font.bold: true
                 font.pixelSize: 18
                 color: "#0f172a"
             }
 
             Label {
-                text: "Fast, non-destructive photo and video library manager inspired by Google Picasa."
+                text: qsTr("Fast, non-destructive photo and video library manager inspired by Google Picasa.")
                 wrapMode: Text.Wrap
                 color: "#334155"
                 Layout.fillWidth: true
             }
 
             Label {
-                text: "Database: " + appController.databasePath
+                text: qsTr("Database: ") + appController.databasePath
                 wrapMode: Text.WrapAnywhere
                 font.pixelSize: 11
                 color: "#64748b"
@@ -547,11 +564,11 @@ ApplicationWindow {
             RowLayout {
                 spacing: 8
                 Button {
-                    text: "Open GitHub Repo"
+                    text: qsTr("Open GitHub Repo")
                     onClicked: appController.openExternalUrl("https://github.com/mrcodetastic/Picasa4-eva")
                 }
                 Button {
-                    text: "Open Database Folder"
+                    text: qsTr("Open Database Folder")
                     onClicked: appController.openDatabaseFolder()
                 }
             }
@@ -588,129 +605,129 @@ ApplicationWindow {
     menuBar: MenuBar {
         Menu {
             title: "&File"
-            Action { text: "New Album..."; shortcut: "Ctrl+N"; onTriggered: newAlbumDialog.open() }
-            Action { text: "Add Folder to Library..."; onTriggered: folderManagerDialog.open() }
+            Action { text: qsTr("New Album..."); shortcut: "Ctrl+N"; onTriggered: newAlbumDialog.open() }
+            Action { text: qsTr("Add Folder to Library..."); onTriggered: folderManagerDialog.open() }
             MenuSeparator {}
-            Action { text: "Export Selection..."; shortcut: "Ctrl+Shift+S"; onTriggered: exportFolderDialog.open() }
+            Action { text: qsTr("Export Selection..."); shortcut: "Ctrl+Shift+S"; onTriggered: exportFolderDialog.open() }
             Action {
-                text: "Email Selection..."
+                text: qsTr("Email Selection...")
                 enabled: appController.selectionTray.length > 0
                 onTriggered: appController.emailSelection()
             }
             MenuSeparator {}
-            Action { text: "Exit"; onTriggered: Qt.quit() }
+            Action { text: qsTr("Exit"); onTriggered: Qt.quit() }
         }
         Menu {
             title: "&View"
-            Action { text: "Small Thumbnails"; shortcut: "Ctrl+1"; onTriggered: thumbSlider.value = 130 }
-            Action { text: "Normal Thumbnails"; shortcut: "Ctrl+2"; onTriggered: thumbSlider.value = 180 }
+            Action { text: qsTr("Small Thumbnails"); shortcut: "Ctrl+1"; onTriggered: thumbSlider.value = 130 }
+            Action { text: qsTr("Normal Thumbnails"); shortcut: "Ctrl+2"; onTriggered: thumbSlider.value = 180 }
             Action {
-                text: "Edit View"
+                text: qsTr("Edit View")
                 shortcut: "Ctrl+3"
                 onTriggered: if (window.activeMediaItem) editOverlay.openItem(window.activeMediaItem)
             }
             MenuSeparator {}
             Action {
-                text: "Properties"
+                text: qsTr("Properties")
                 checkable: true
                 checked: window.inspectorVisible && window.inspectorTab === 0
                 onTriggered: window.toggleInspector(0)
             }
             Action {
-                text: "Location"
+                text: qsTr("Location")
                 checkable: true
                 checked: window.inspectorVisible && window.inspectorTab === 1
                 onTriggered: window.toggleInspector(1)
             }
             Action {
-                text: "People"
+                text: qsTr("People")
                 checkable: true
                 checked: window.inspectorVisible && window.inspectorTab === 2
                 onTriggered: window.toggleInspector(2)
             }
             MenuSeparator {}
             Action {
-                text: "Thumbnail Captions"
+                text: qsTr("Thumbnail Captions")
                 checkable: true
                 checked: window.showCaptions
                 onTriggered: window.showCaptions = checked
             }
             Action {
-                text: "Show Hidden Pictures"
+                text: qsTr("Show Hidden Pictures")
                 checkable: true
                 checked: appController.showHidden
                 onTriggered: appController.showHidden = checked
             }
             MenuSeparator {}
             Menu {
-                title: "Sort Collections"
+                title: qsTr("Sort Collections")
                 Action {
-                    text: "Sort by Date"
+                    text: qsTr("Sort by Date")
                     checkable: true
                     checked: appController.collectionSortMode === 0
                     onTriggered: appController.collectionSortMode = 0
                 }
                 Action {
-                    text: "Sort by Recent Changes"
+                    text: qsTr("Sort by Recent Changes")
                     checkable: true
                     checked: appController.collectionSortMode === 1
                     onTriggered: appController.collectionSortMode = 1
                 }
                 Action {
-                    text: "Sort by Size"
+                    text: qsTr("Sort by Size")
                     checkable: true
                     checked: appController.collectionSortMode === 2
                     onTriggered: appController.collectionSortMode = 2
                 }
                 Action {
-                    text: "Sort by Name"
+                    text: qsTr("Sort by Name")
                     checkable: true
                     checked: appController.collectionSortMode === 3
                     onTriggered: appController.collectionSortMode = 3
                 }
                 MenuSeparator {}
                 Action {
-                    text: "Reverse Sort"
+                    text: qsTr("Reverse Sort")
                     checkable: true
                     checked: appController.collectionSortReversed
                     onTriggered: appController.collectionSortReversed = checked
                 }
                 Action {
-                    text: "Group by Year"
+                    text: qsTr("Group by Year")
                     checkable: true
                     checked: appController.groupByYear
                     onTriggered: appController.groupByYear = checked
                 }
             }
             Menu {
-                title: "Sort Thumbnails"
+                title: qsTr("Sort Thumbnails")
                 Action {
-                    text: "Sort by Date"
+                    text: qsTr("Sort by Date")
                     checkable: true
                     checked: appController.mediaSortMode === 0
                     onTriggered: appController.mediaSortMode = 0
                 }
                 Action {
-                    text: "Sort by Recent Changes"
+                    text: qsTr("Sort by Recent Changes")
                     checkable: true
                     checked: appController.mediaSortMode === 1
                     onTriggered: appController.mediaSortMode = 1
                 }
                 Action {
-                    text: "Sort by Size"
+                    text: qsTr("Sort by Size")
                     checkable: true
                     checked: appController.mediaSortMode === 2
                     onTriggered: appController.mediaSortMode = 2
                 }
                 Action {
-                    text: "Sort by Name"
+                    text: qsTr("Sort by Name")
                     checkable: true
                     checked: appController.mediaSortMode === 3
                     onTriggered: appController.mediaSortMode = 3
                 }
                 MenuSeparator {}
                 Action {
-                    text: "Reverse Sort"
+                    text: qsTr("Reverse Sort")
                     checkable: true
                     checked: appController.mediaSortReversed
                     onTriggered: appController.mediaSortReversed = checked
@@ -718,38 +735,38 @@ ApplicationWindow {
             }
             MenuSeparator {}
             Menu {
-                title: "Interface Font Size"
+                title: qsTr("Interface Font Size")
                 Action {
-                    text: "Increase Font Size"
+                    text: qsTr("Increase Font Size")
                     shortcut: "Ctrl++"
                     onTriggered: window.fontScale = Math.min(1.6, Math.round((window.fontScale + 0.15) * 100) / 100)
                 }
                 Action {
-                    text: "Decrease Font Size"
+                    text: qsTr("Decrease Font Size")
                     shortcut: "Ctrl+-"
                     onTriggered: window.fontScale = Math.max(0.85, Math.round((window.fontScale - 0.15) * 100) / 100)
                 }
                 MenuSeparator {}
                 Action {
-                    text: "Normal (100%)"
+                    text: qsTr("Normal (100%)")
                     checkable: true
                     checked: Math.abs(window.fontScale - 1.0) < 0.02
                     onTriggered: window.fontScale = 1.0
                 }
                 Action {
-                    text: "Medium (115%)"
+                    text: qsTr("Medium (115%)")
                     checkable: true
                     checked: Math.abs(window.fontScale - 1.15) < 0.02
                     onTriggered: window.fontScale = 1.15
                 }
                 Action {
-                    text: "Large (130%)"
+                    text: qsTr("Large (130%)")
                     checkable: true
                     checked: Math.abs(window.fontScale - 1.3) < 0.02
                     onTriggered: window.fontScale = 1.3
                 }
                 Action {
-                    text: "Extra Large (150%)"
+                    text: qsTr("Extra Large (150%)")
                     checkable: true
                     checked: Math.abs(window.fontScale - 1.5) < 0.02
                     onTriggered: window.fontScale = 1.5
@@ -758,16 +775,16 @@ ApplicationWindow {
         }
         Menu {
             title: "&Tools"
-            Action { text: "Folder Manager..."; onTriggered: folderManagerDialog.open() }
-            Action { text: "Import from Android..."; onTriggered: androidImportDialog.open() }
+            Action { text: qsTr("Folder Manager..."); onTriggered: folderManagerDialog.open() }
+            Action { text: qsTr("Import from Android..."); onTriggered: androidImportDialog.open() }
             Action {
-                text: "Export Album to HTML File..."
+                text: qsTr("Export Album to HTML File...")
                 onTriggered: exportHtmlDialog.openForCollection(window.lastCollectionId)
             }
-            Action { text: "Rescan All Folders"; onTriggered: appController.rescanAll() }
+            Action { text: qsTr("Rescan All Folders"); onTriggered: appController.rescanAll() }
             MenuSeparator {}
             Action {
-                text: "Create Album from Selection..."
+                text: qsTr("Create Album from Selection...")
                 enabled: appController.selectionTray.length > 0
                 onTriggered: {
                     newAlbumDialog.linkTrayItems = true
@@ -777,20 +794,30 @@ ApplicationWindow {
         }
         Menu {
             title: "&About"
-            Action { text: "Help Guide..."; shortcut: "F1"; onTriggered: helpGuideDialog.open() }
+            Action { text: qsTr("Help Guide..."); shortcut: "F1"; onTriggered: helpGuideDialog.open() }
             MenuSeparator {}
             Action {
-                text: "GitHub Repository (Picasa4-eva)"
+                text: qsTr("GitHub Repository (Picasa4-eva)")
                 onTriggered: appController.openExternalUrl("https://github.com/mrcodetastic/Picasa4-eva")
             }
             MenuSeparator {}
-            Action { text: "About Picasa 4 (ever)..."; onTriggered: aboutDialog.open() }
+            Action { text: qsTr("About Picasa 4 (ever)..."); onTriggered: aboutDialog.open() }
         }
     }
 
     // Top Toolbar (Selection Tray + Quick Filters + Search)
     header: ToolBar {
         height: 52
+        Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_E && !event.modifiers) {
+                window.eKeyPressed = true
+            }
+        }
+        Keys.onReleased: function(event) {
+            if (event.key === Qt.Key_E) {
+                window.eKeyPressed = false
+            }
+        }
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 5
@@ -810,9 +837,9 @@ ApplicationWindow {
                 Label {
                     visible: appController.selectionTray.length === 0
                     anchors.centerIn: parent
-                    text: "Selection Tray — hover a thumbnail and click + Add"
+                    text: qsTr("Selection Tray - hover over a thumbnail and click + Add")
                     color: "#94a3b8"
-                    font.pixelSize: Math.round(12 * window.fontScale)
+                    font: searchBox.font
                     elide: Text.ElideRight
                     width: parent.width - 16
                     horizontalAlignment: Text.AlignHCenter
@@ -877,26 +904,26 @@ ApplicationWindow {
 
             Label {
                 visible: appController.selectionTray.length > 0
-                text: appController.selectionTray.length + " in tray"
+                text: appController.selectionTray.length + qsTr(" in tray")
                 font.bold: true
                 color: "#334155"
             }
 
             Button {
-                text: "✉ Email Selection"
+                text: qsTr("✉ Email Selection")
                 enabled: appController.selectionTray.length > 0
                 onClicked: appController.emailSelection()
             }
 
             Button {
-                text: "Clear"
+                text: qsTr("Clear")
                 enabled: appController.selectionTray.length > 0
                 onClicked: appController.clearTray()
             }
 
             Button {
                 id: addToAlbumBtn
-                text: "+ Add to Album ▾"
+                text: qsTr("+ Add to Album ▾")
                 enabled: appController.selectionTray.length > 0
                 onClicked: trayAlbumMenu.popup(addToAlbumBtn, 0, addToAlbumBtn.height)
 
@@ -913,7 +940,7 @@ ApplicationWindow {
                     }
                     MenuSeparator { visible: appController.albums.length > 0 }
                     MenuItem {
-                        text: "New Album from Selection..."
+                        text: qsTr("New Album from Selection...")
                         onTriggered: {
                             newAlbumDialog.linkTrayItems = true
                             newAlbumDialog.open()
@@ -926,27 +953,53 @@ ApplicationWindow {
 
             // Quick Filter Buttons (to the left of Search)
             ToolButton {
-                text: "🎬 Videos"
-                ToolTip.text: "Show videos only"
+                id: videosFilterBtn
+                text: qsTr("🎬 Videos")
+                ToolTip.text: qsTr("Show videos only")
                 ToolTip.visible: hovered
                 checkable: true
                 checked: appController.videosOnly
+                activeFocusOnTab: true
+                KeyNavigation.tab: starredFilterBtn
+                KeyNavigation.backtab: galleryView
+                Keys.onReturnPressed: toggle()
+                Keys.onEnterPressed: toggle()
                 onToggled: appController.videosOnly = checked
+                background: Rectangle {
+                    radius: 4
+                    color: videosFilterBtn.checked ? "#dbeafe" : (videosFilterBtn.hovered ? "#e2e8f0" : "transparent")
+                    border.color: videosFilterBtn.activeFocus ? "#2563eb" : (videosFilterBtn.checked ? "#60a5fa" : "transparent")
+                    border.width: videosFilterBtn.activeFocus ? 1.5 : 1
+                }
             }
             ToolButton {
-                text: appController.starredOnly ? "★ Starred" : "☆ Starred"
-                ToolTip.text: "Show starred media only"
+                id: starredFilterBtn
+                text: appController.starredOnly ? qsTr("★ Starred") : qsTr("☆ Starred")
+                ToolTip.text: qsTr("Show starred media only")
                 ToolTip.visible: hovered
                 checkable: true
                 checked: appController.starredOnly
+                activeFocusOnTab: true
+                KeyNavigation.tab: searchBox
+                KeyNavigation.backtab: videosFilterBtn
+                Keys.onReturnPressed: toggle()
+                Keys.onEnterPressed: toggle()
                 onToggled: appController.starredOnly = checked
+                background: Rectangle {
+                    radius: 4
+                    color: starredFilterBtn.checked ? "#dbeafe" : (starredFilterBtn.hovered ? "#e2e8f0" : "transparent")
+                    border.color: starredFilterBtn.activeFocus ? "#2563eb" : (starredFilterBtn.checked ? "#60a5fa" : "transparent")
+                    border.width: starredFilterBtn.activeFocus ? 1.5 : 1
+                }
             }
             ToolButton {
-                text: "📍 Location"
-                ToolTip.text: "Show media with embedded location only"
+                id: locationFilterBtn
+                text: qsTr("📍 Location")
+                ToolTip.text: qsTr("Show media with embedded location only")
                 ToolTip.visible: hovered
                 checkable: true
                 checked: appController.geotaggedOnly
+                activeFocusOnTab: false
                 onToggled: appController.geotaggedOnly = checked
             }
 
@@ -954,7 +1007,7 @@ ApplicationWindow {
 
             TextField {
                 id: searchBox
-                placeholderText: "Search photos, videos & albums..."
+                placeholderText: qsTr("Search photos, videos & albums...")
                 Layout.preferredWidth: 280
                 Layout.preferredHeight: 32
                 leftPadding: 30
@@ -962,6 +1015,9 @@ ApplicationWindow {
                 topPadding: 5
                 bottomPadding: 5
                 verticalAlignment: TextInput.AlignVCenter
+                activeFocusOnTab: true
+                KeyNavigation.tab: collectionList
+                KeyNavigation.backtab: starredFilterBtn
                 background: Rectangle {
                     radius: 16
                     color: "#ffffff"
@@ -985,6 +1041,7 @@ ApplicationWindow {
                     height: 22
                     text: "×"
                     font.bold: true
+                    activeFocusOnTab: false
                     onClicked: searchBox.text = ""
                 }
                 onTextChanged: appController.searchFilter = text
@@ -996,6 +1053,17 @@ ApplicationWindow {
     SplitView {
         anchors.fill: parent
         orientation: Qt.Horizontal
+
+        Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_E && !event.modifiers) {
+                window.eKeyPressed = true
+            }
+        }
+        Keys.onReleased: function(event) {
+            if (event.key === Qt.Key_E) {
+                window.eKeyPressed = false
+            }
+        }
 
         // Left Pane: Collections
         Rectangle {
@@ -1010,6 +1078,58 @@ ApplicationWindow {
                 anchors.fill: parent
                 clip: true
                 model: appController.collectionModel
+                activeFocusOnTab: true
+                KeyNavigation.backtab: searchBox
+
+                onActiveFocusChanged: {
+                    if (activeFocus) {
+                        var idx = window.lastCollectionId > 0
+                                  ? appController.collectionModel.rowIndexForCollection(window.lastCollectionId)
+                                  : -1
+                        if (idx < 0) {
+                            var firstId = appController.collectionModel.firstCollectionId()
+                            if (firstId > 0) {
+                                if (!window.settingsReady) {
+                                    window.cancelPendingRestore()
+                                }
+                                window.lastCollectionId = firstId
+                                window.scheduleSaveSettings()
+                                ensureCollectionVisible(firstId)
+                                galleryView.scrollToCollection(firstId)
+                            }
+                        } else {
+                            ensureCollectionVisible(window.lastCollectionId)
+                        }
+                    }
+                }
+
+                function stepCollection(delta) {
+                    if (!window.settingsReady) {
+                        window.cancelPendingRestore()
+                    }
+                    editOverlay.visible = false
+                    var nextId = appController.collectionModel.adjacentCollectionId(window.lastCollectionId, delta)
+                    if (nextId > 0) {
+                        window.lastCollectionId = nextId
+                        window.scheduleSaveSettings()
+                        ensureCollectionVisible(nextId)
+                        galleryView.scrollToCollection(nextId)
+                    }
+                }
+
+                Keys.onUpPressed: function(event) {
+                    stepCollection(-1)
+                    event.accepted = true
+                }
+                Keys.onDownPressed: function(event) {
+                    stepCollection(1)
+                    event.accepted = true
+                }
+                Keys.onTabPressed: function(event) {
+                    galleryView.forceActiveFocus()
+                    galleryView.selectFirstItemInCollection(window.lastCollectionId)
+                    event.accepted = true
+                }
 
                 function ensureCollectionVisible(collectionId) {
                     if (!collectionId || collectionId <= 0 || collectionList.height <= 0) return
@@ -1054,7 +1174,7 @@ ApplicationWindow {
                             spacing: 6
 
                             Label {
-                                text: model.sectionTitle === "Albums" ? "📚"
+                                text: model.sectionTitle === qsTr("Albums") ? "📚"
                                       : (model.sectionTitle === "People" ? "👤"
                                          : (model.sectionTitle === "Projects" ? "🗂" : "📂"))
                                 font.pixelSize: Math.round(12 * window.fontScale)
@@ -1119,8 +1239,12 @@ ApplicationWindow {
                         color: sidebarRow.isActive
                                ? "#bfdbfe"
                                : (mouseArea.containsMouse ? "#dbeafe" : "transparent")
-                        border.color: sidebarRow.isActive ? "#60a5fa" : "transparent"
-                        border.width: sidebarRow.isActive ? 1 : 0
+                        border.color: (sidebarRow.isActive && collectionList.activeFocus)
+                                      ? "#2563eb"
+                                      : (sidebarRow.isActive ? "#60a5fa" : "transparent")
+                        border.width: (sidebarRow.isActive && collectionList.activeFocus)
+                                      ? 2
+                                      : (sidebarRow.isActive ? 1 : 0)
 
                         Rectangle {
                             visible: sidebarRow.isActive
@@ -1209,8 +1333,84 @@ ApplicationWindow {
                 anchors.right: galleryScrollBar.left
                 clip: true
                 focus: true
+                activeFocusOnTab: true
+                KeyNavigation.tab: videosFilterBtn
+                KeyNavigation.backtab: collectionList
                 model: appController.galleryModel
                 cacheBuffer: 1200
+
+                function ensureMediaVisible(mediaId) {
+                    if (!mediaId || mediaId <= 0) return
+                    var rowIdx = appController.galleryModel.rowIndexForMedia(mediaId)
+                    if (rowIdx < 0) return
+                    var rowY = appController.galleryModel.yOffsetForRow(rowIdx)
+                    var rowH = appController.galleryModel.rowHeightForRow(rowIdx)
+                    var curY = galleryView.currentTrueModelY()
+                    var viewH = galleryView.height
+                    if (rowY < curY) {
+                        galleryView.jumpImmediateToModelY(Math.max(0, rowY - 8))
+                    } else if (rowY + rowH > curY + viewH) {
+                        galleryView.jumpImmediateToModelY(Math.max(0, rowY + rowH - viewH + 8))
+                    }
+                }
+
+                function selectFirstItemInCollection(collectionId) {
+                    var firstItem = null
+                    if (collectionId && collectionId > 0) {
+                        firstItem = appController.galleryModel.firstItemInCollection(collectionId)
+                    }
+                    if (!firstItem || !firstItem.id) {
+                        firstItem = appController.galleryModel.firstVisibleItem(galleryView.currentTrueModelY())
+                    }
+                    if (firstItem && firstItem.id) {
+                        window.handleThumbnailClick(firstItem, 0)
+                        ensureMediaVisible(firstItem.id)
+                    }
+                }
+
+                function moveSelection(dx, dy, modifiers) {
+                    var curId = window.lastSelectedItem ? window.lastSelectedItem.id : 0
+                    var nextItem = null
+                    if (!curId || curId <= 0) {
+                        nextItem = appController.galleryModel.firstVisibleItem(galleryView.currentTrueModelY())
+                    } else {
+                        nextItem = appController.galleryModel.adjacentMediaItem(curId, dx, dy)
+                    }
+                    if (nextItem && nextItem.id) {
+                        var navMods = (modifiers & Qt.ShiftModifier) ? Qt.ShiftModifier : 0
+                        window.handleThumbnailClick(nextItem, navMods)
+                        ensureMediaVisible(nextItem.id)
+                    }
+                }
+
+                Keys.onLeftPressed: function(event) {
+                    moveSelection(-1, 0, event.modifiers)
+                    event.accepted = true
+                }
+                Keys.onRightPressed: function(event) {
+                    moveSelection(1, 0, event.modifiers)
+                    event.accepted = true
+                }
+                Keys.onUpPressed: function(event) {
+                    moveSelection(0, -1, event.modifiers)
+                    event.accepted = true
+                }
+                Keys.onDownPressed: function(event) {
+                    moveSelection(0, 1, event.modifiers)
+                    event.accepted = true
+                }
+                Keys.onReturnPressed: function(event) {
+                    if (window.lastSelectedItem) {
+                        window.openMediaItem(window.lastSelectedItem)
+                        event.accepted = true
+                    }
+                }
+                Keys.onEnterPressed: function(event) {
+                    if (window.lastSelectedItem) {
+                        window.openMediaItem(window.lastSelectedItem)
+                        event.accepted = true
+                    }
+                }
 
                 property int smoothTargetRow: -1
                 property real smoothElapsed: 0.0
@@ -1766,7 +1966,7 @@ ApplicationWindow {
                                     color: "#0f172a"
                                 }
                                 Label {
-                                    text: model.dateText + "  •  " + model.itemCount + " items"
+                                    text: model.dateText + "  •  " + model.itemCount + qsTr(" items")
                                     font.pixelSize: Math.round(12 * window.fontScale)
                                     color: "#64748b"
                                 }
@@ -1927,7 +2127,7 @@ ApplicationWindow {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                    onDoubleClicked: editOverlay.openItem(modelData)
+                                    onDoubleClicked: window.openMediaItem(modelData)
                                     onClicked: function(mouse) {
                                         galleryView.forceActiveFocus()
                                         if (mouse.button === Qt.RightButton) {
@@ -2101,6 +2301,7 @@ ApplicationWindow {
                 anchors.rightMargin: (window.inspectorVisible && window.inspectorPinned) ? inspectorOverlay.width : 0
                 z: 10
                 onVisibleChanged: if (visible) galleryView.stopAllScrolling()
+                onClosed: galleryView.forceActiveFocus()
             }
 
             // Right Panel: Toggleable Inspector (Properties, Location, People)
@@ -2178,9 +2379,9 @@ ApplicationWindow {
                             currentIndex: window.inspectorTab
                             onCurrentIndexChanged: window.inspectorTab = currentIndex
 
-                            TabButton { text: "Properties" }
-                            TabButton { text: "Location" }
-                            TabButton { text: "People" }
+                            TabButton { text: qsTr("Properties") }
+                            TabButton { text: qsTr("Location") }
+                            TabButton { text: qsTr("People") }
                         }
 
                         ToolButton {
@@ -2209,7 +2410,7 @@ ApplicationWindow {
                             text: "×"
                             font.bold: true
                             font.pixelSize: 15
-                            ToolTip.text: "Close panel"
+                            ToolTip.text: qsTr("Close panel")
                             ToolTip.visible: hovered
                             onClicked: window.inspectorVisible = false
                         }
@@ -2229,7 +2430,7 @@ ApplicationWindow {
                             spacing: 6
 
                             Label {
-                                text: window.activeMediaItem ? window.activeMediaItem.filename : "No item selected"
+                                text: window.activeMediaItem ? window.activeMediaItem.filename : qsTr("No item selected")
                                 font.bold: true
                                 font.pixelSize: 14
                                 color: "#0f172a"
@@ -2239,7 +2440,7 @@ ApplicationWindow {
 
                             Label {
                                 visible: window.activeMediaItem === null
-                                text: "Click a photo or video to view its EXIF and file properties."
+                                text: qsTr("Click a photo or video to view its EXIF and file properties.")
                                 color: "#64748b"
                                 font.pixelSize: 12
                                 wrapMode: Text.Wrap
@@ -2253,49 +2454,49 @@ ApplicationWindow {
                                 rowSpacing: 5
                                 Layout.fillWidth: true
 
-                                Label { text: "Type:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { text: qsTr("Type:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
                                 Label { text: (window.activeMetadata.fileType || "") + (window.activeMetadata.fileExtension ? (" (" + window.activeMetadata.fileExtension + ")") : ""); font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true; wrapMode: Text.Wrap }
 
-                                Label { visible: !!window.activeMetadata.dimensions; text: "Dimensions:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.dimensions; text: qsTr("Dimensions:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
                                 Label { visible: !!window.activeMetadata.dimensions; text: window.activeMetadata.dimensions || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.fileSizeText; text: "File Size:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.fileSizeText; text: qsTr("File Size:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
                                 Label { visible: !!window.activeMetadata.fileSizeText; text: window.activeMetadata.fileSizeText || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.displayDate; text: "Date Taken:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.displayDate; text: qsTr("Date Taken:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
                                 Label { visible: !!window.activeMetadata.displayDate; text: window.activeMetadata.displayDate || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.camera; text: "Camera:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.camera; text: qsTr("Camera:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
                                 Label { visible: !!window.activeMetadata.camera; text: window.activeMetadata.camera || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true; wrapMode: Text.Wrap }
 
-                                Label { visible: !!window.activeMetadata.focalLength; text: "Focal Length:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
-                                Label { visible: !!window.activeMetadata.focalLength; text: (window.activeMetadata.focalLength || "") + (window.activeMetadata.focalLength35mm ? (" (" + window.activeMetadata.focalLength35mm + " eq)") : ""); font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+                                Label { visible: !!window.activeMetadata.focalLength; text: qsTr("Focal Length:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.focalLength; text: (window.activeMetadata.focalLength || "") + (window.activeMetadata.focalLength35mm ? (" (" + window.activeMetadata.focalLength35mm + qsTr(" eq)")) : ""); font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.aperture; text: "Aperture:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.aperture; text: qsTr("Aperture:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
                                 Label { visible: !!window.activeMetadata.aperture; text: window.activeMetadata.aperture || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.shutterSpeed; text: "Exposure:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.shutterSpeed; text: qsTr("Exposure:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
                                 Label { visible: !!window.activeMetadata.shutterSpeed; text: window.activeMetadata.shutterSpeed || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.iso; text: "ISO:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.iso; text: qsTr("ISO:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
                                 Label { visible: !!window.activeMetadata.iso; text: window.activeMetadata.iso || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.videoCodec; text: "Video Codec:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.videoCodec; text: qsTr("Video Codec:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
                                 Label { visible: !!window.activeMetadata.videoCodec; text: window.activeMetadata.videoCodec || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.duration; text: "Duration:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.duration; text: qsTr("Duration:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
                                 Label { visible: !!window.activeMetadata.duration; text: window.activeMetadata.duration || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.hasGps; text: "GPS:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { visible: !!window.activeMetadata.hasGps; text: qsTr("GPS:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
                                 Label { visible: !!window.activeMetadata.hasGps; text: window.activeMetadata.gpsText || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { text: "Folder:"; font.bold: true; font.pixelSize: 11; color: "#475569" }
+                                Label { text: qsTr("Folder:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
                                 Label { text: window.activeMetadata.folderName || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true; wrapMode: Text.Wrap }
                             }
 
                             Label {
                                 visible: window.activeMediaItem !== null
-                                text: window.activeMediaItem ? ("Path: " + window.activeMediaItem.fullPath) : ""
+                                text: window.activeMediaItem ? (qsTr("Path: ") + window.activeMediaItem.fullPath) : ""
                                 color: "#64748b"
                                 font.pixelSize: 10
                                 wrapMode: Text.WrapAnywhere
@@ -2329,7 +2530,7 @@ ApplicationWindow {
                                     anchors.centerIn: parent
                                     width: parent.width - 24
                                     spacing: 8
-                                    Label { text: "📍 Location"; font.bold: true; font.pixelSize: 15; Layout.alignment: Qt.AlignHCenter }
+                                    Label { text: qsTr("📍 Location"); font.bold: true; font.pixelSize: 15; Layout.alignment: Qt.AlignHCenter }
                                     Label {
                                         Layout.fillWidth: true
                                         horizontalAlignment: Text.AlignHCenter
@@ -2365,7 +2566,7 @@ ApplicationWindow {
                                     }
 
                                     Button {
-                                        text: "Open in Browser"
+                                        text: qsTr("Open in Browser")
                                         font.pixelSize: 11
                                         onClicked: {
                                             var lat = window.activeMetadata.gpsLat
@@ -2383,9 +2584,9 @@ ApplicationWindow {
                         ColumnLayout {
                             anchors.centerIn: parent
                             spacing: 8
-                            Label { text: "👤 People"; font.bold: true; font.pixelSize: 15; Layout.alignment: Qt.AlignHCenter }
+                            Label { text: qsTr("👤 People"); font.bold: true; font.pixelSize: 15; Layout.alignment: Qt.AlignHCenter }
                             Label {
-                                text: window.activeMediaItem ? "No faces detected." : "Select a photo or video to view people."
+                                text: window.activeMediaItem ? qsTr("No faces detected.") : qsTr("Select a photo or video to view people.")
                                 color: "#64748b"
                                 font.pixelSize: 12
                             }
@@ -2407,7 +2608,7 @@ ApplicationWindow {
         property int targetItemCount: 0
 
         MenuItem {
-            text: collectionContextMenu.targetColType === "folder" ? "Rename Folder..." : "Rename Album..."
+            text: collectionContextMenu.targetColType === "folder" ? qsTr("Rename Folder...") : qsTr("Rename Album...")
             onTriggered: {
                 renameCollectionDialog.targetColId = collectionContextMenu.targetColId
                 renameCollectionDialog.targetColType = collectionContextMenu.targetColType
@@ -2419,13 +2620,13 @@ ApplicationWindow {
         MenuItem {
             visible: collectionContextMenu.targetColType === "folder" && collectionContextMenu.targetSourcePath.length > 0
             height: visible ? implicitHeight : 0
-            text: "Go to Folder on Disk"
+            text: qsTr("Go to Folder on Disk")
             onTriggered: appController.openCollectionOnDisk(collectionContextMenu.targetSourcePath)
         }
         MenuItem {
             visible: collectionContextMenu.targetColType === "album"
             height: visible ? implicitHeight : 0
-            text: "Delete Album"
+            text: qsTr("Delete Album")
             onTriggered: {
                 if (collectionContextMenu.targetItemCount > 0) {
                     deleteAlbumConfirmDialog.targetColId = collectionContextMenu.targetColId
@@ -2442,7 +2643,7 @@ ApplicationWindow {
         }
         MenuSeparator {}
         MenuItem {
-            text: "Export to HTML File..."
+            text: qsTr("Export to HTML File...")
             onTriggered: exportHtmlDialog.openForCollection(collectionContextMenu.targetColId)
         }
     }
@@ -2452,7 +2653,7 @@ ApplicationWindow {
         property var targetColId: 0
         property string targetColName: ""
         property int targetItemCount: 0
-        title: "Delete Album"
+        title: qsTr("Delete Album")
         modal: true
         anchors.centerIn: parent
         width: 420
@@ -2469,7 +2670,7 @@ ApplicationWindow {
             width: parent.width
             spacing: 8
             Label {
-                text: "Album \"" + deleteAlbumConfirmDialog.targetColName + "\" contains "
+                text: qsTr("Album \"") + deleteAlbumConfirmDialog.targetColName + "\" contains "
                       + deleteAlbumConfirmDialog.targetItemCount
                       + (deleteAlbumConfirmDialog.targetItemCount === 1 ? " item." : " items.")
                 font.bold: true
@@ -2478,7 +2679,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
             }
             Label {
-                text: "Are you sure you want to delete this album? Your original photos and videos on disk will not be deleted."
+                text: qsTr("Are you sure you want to delete this album? Your original photos and videos on disk will not be deleted.")
                 color: "#475569"
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
@@ -2491,9 +2692,9 @@ ApplicationWindow {
         id: contextMenu
         property var targetItem: null
 
-        MenuItem { text: "View and Edit"; onTriggered: if (contextMenu.targetItem) editOverlay.openItem(contextMenu.targetItem) }
+        MenuItem { text: qsTr("View and Edit"); onTriggered: if (contextMenu.targetItem) editOverlay.openItem(contextMenu.targetItem) }
         MenuItem {
-            text: window.selectedItemsList.length > 1 ? ("Add to Selection (" + window.selectedItemsList.length + ")") : "Add to Selection"
+            text: window.selectedItemsList.length > 1 ? (qsTr("Add to Selection (") + window.selectedItemsList.length + ")") : qsTr("Add to Selection")
             onTriggered: {
                 if (window.selectedItemsList.length > 1 && contextMenu.targetItem && window.selectedIds[contextMenu.targetItem.id]) {
                     for (var i = 0; i < window.selectedItemsList.length; ++i) {
@@ -2506,7 +2707,7 @@ ApplicationWindow {
         }
         Menu {
             id: contextAddToAlbumMenu
-            title: window.selectedItemsList.length > 1 ? ("Add to Album (" + window.selectedItemsList.length + ")") : "Add to Album"
+            title: window.selectedItemsList.length > 1 ? (qsTr("Add to Album (") + window.selectedItemsList.length + ")") : qsTr("Add to Album")
 
             Instantiator {
                 model: appController.albums
@@ -2530,7 +2731,7 @@ ApplicationWindow {
 
             MenuSeparator { visible: appController.albums.length > 0 }
             MenuItem {
-                text: "New Album..."
+                text: qsTr("New Album...")
                 onTriggered: {
                     if (window.selectedItemsList.length > 1 && contextMenu.targetItem && window.selectedIds[contextMenu.targetItem.id]) {
                         for (var i = 0; i < window.selectedItemsList.length; ++i) {
@@ -2567,13 +2768,13 @@ ApplicationWindow {
             }
         }
         MenuSeparator {}
-        MenuItem { text: "Rotate Clockwise"; onTriggered: if (contextMenu.targetItem) appController.rotateMedia(contextMenu.targetItem.id, 90) }
-        MenuItem { text: "Rotate Counterclockwise"; onTriggered: if (contextMenu.targetItem) appController.rotateMedia(contextMenu.targetItem.id, -90) }
-        MenuItem { text: "Toggle Star"; onTriggered: if (contextMenu.targetItem) appController.toggleStar(contextMenu.targetItem.id, contextMenu.targetItem.isStarred) }
-        MenuItem { text: "Hide"; onTriggered: if (contextMenu.targetItem) appController.hideMedia(contextMenu.targetItem.id, true) }
+        MenuItem { text: qsTr("Rotate Clockwise"); onTriggered: if (contextMenu.targetItem) appController.rotateMedia(contextMenu.targetItem.id, 90) }
+        MenuItem { text: qsTr("Rotate Counterclockwise"); onTriggered: if (contextMenu.targetItem) appController.rotateMedia(contextMenu.targetItem.id, -90) }
+        MenuItem { text: qsTr("Toggle Star"); onTriggered: if (contextMenu.targetItem) appController.toggleStar(contextMenu.targetItem.id, contextMenu.targetItem.isStarred) }
+        MenuItem { text: qsTr("Hide"); onTriggered: if (contextMenu.targetItem) appController.hideMedia(contextMenu.targetItem.id, true) }
         MenuSeparator {}
-        MenuItem { text: "Locate on Disk"; onTriggered: if (contextMenu.targetItem) appController.locateOnDisk(contextMenu.targetItem.fullPath) }
-        MenuItem { text: "Move to Recycle Bin"; onTriggered: if (contextMenu.targetItem) appController.deleteFromDisk(contextMenu.targetItem.id, contextMenu.targetItem.fullPath) }
+        MenuItem { text: qsTr("Locate on Disk"); onTriggered: if (contextMenu.targetItem) appController.locateOnDisk(contextMenu.targetItem.fullPath) }
+        MenuItem { text: qsTr("Move to Recycle Bin"); onTriggered: if (contextMenu.targetItem) appController.deleteFromDisk(contextMenu.targetItem.id, contextMenu.targetItem.fullPath) }
     }
 
     // Compact Bottom Controls & Status Bar
@@ -2601,7 +2802,7 @@ ApplicationWindow {
                 spacing: 8
 
                 Label {
-                    text: window.selectedItemsList.length > 0 ? (window.selectedItemsList.length + " selected") : ""
+                    text: window.selectedItemsList.length > 0 ? (window.selectedItemsList.length + qsTr(" selected")) : ""
                     color: "#475569"
                     font.pixelSize: Math.round(11 * window.fontScale)
                 }
@@ -2617,7 +2818,7 @@ ApplicationWindow {
 
                 ToolSeparator {}
 
-                Label { text: "Zoom:"; font.pixelSize: Math.round(11 * window.fontScale) }
+                Label { text: qsTr("Zoom:"); font.pixelSize: Math.round(11 * window.fontScale) }
                 Slider {
                     id: thumbSlider
                     from: 110
@@ -2634,7 +2835,7 @@ ApplicationWindow {
 
                 ToolButton {
                     text: "👤"
-                    ToolTip.text: "People"
+                    ToolTip.text: qsTr("People")
                     ToolTip.visible: hovered
                     checkable: true
                     checked: window.inspectorVisible && window.inspectorTab === 2
@@ -2642,7 +2843,7 @@ ApplicationWindow {
                 }
                 ToolButton {
                     text: "📍"
-                    ToolTip.text: "Location"
+                    ToolTip.text: qsTr("Location")
                     ToolTip.visible: hovered
                     checkable: true
                     checked: window.inspectorVisible && window.inspectorTab === 1
@@ -2650,7 +2851,7 @@ ApplicationWindow {
                 }
                 ToolButton {
                     text: "ℹ"
-                    ToolTip.text: "Properties"
+                    ToolTip.text: qsTr("Properties")
                     ToolTip.visible: hovered
                     checkable: true
                     checked: window.inspectorVisible && window.inspectorTab === 0

@@ -58,7 +58,7 @@ jobs:
           if ($rawRef -match '^v([0-9].*)$') {
             $appVersion = $Matches[1]
           } else {
-            $appVersion = '1.1.0'
+            $appVersion = '1.0.0'
           }
 
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)

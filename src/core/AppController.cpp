@@ -20,11 +20,11 @@ AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
     loadSettingsFromDisk();
 
     connect(m_scanner, &FolderScanner::scanStarted, this, [this](const QString& p) {
-        m_statusText = "Scanning: " + p;
+        m_statusText = tr("Scanning: ") + p;
         emit statusTextChanged();
     });
     connect(m_scanner, &FolderScanner::scanFinished, this, [this](int count) {
-        m_statusText = QString("Scan complete (%1 items indexed)").arg(count);
+        m_statusText = tr("Scan complete (%1 items indexed)").arg(count);
         emit statusTextChanged();
         reloadLibrary();
     });
@@ -47,7 +47,7 @@ AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
                 m_androidImportProgress = errorMessage.isEmpty() ? 1.0 : 0.0;
                 if (!errorMessage.isEmpty()) {
                     m_androidImportStatus = "Error: " + errorMessage;
-                    m_statusText = "Android import failed: " + errorMessage;
+                    m_statusText = tr("Android import failed: ") + errorMessage;
                 } else {
                     m_androidImportStatus = QString("Import complete: %1 new file(s) copied, %2 duplicate(s) skipped.")
                                                 .arg(imported).arg(skipped);
@@ -257,7 +257,7 @@ void AppController::relocateWatchedFolder(const QString& oldPath, const QUrl& ne
     if (newPath.isEmpty()) return;
     int moved = m_db->relocateWatchedFolder(oldPath, newPath);
     if (moved >= 0) {
-        m_statusText = QString("Relocated %1 item(s) from %2 to %3 (metadata preserved)")
+        m_statusText = tr("Relocated %1 item(s) from %2 to %3 (metadata preserved)")
                            .arg(moved)
                            .arg(QDir::toNativeSeparators(oldPath), QDir::toNativeSeparators(newPath));
         emit statusTextChanged();
@@ -265,7 +265,7 @@ void AppController::relocateWatchedFolder(const QString& oldPath, const QUrl& ne
         m_scanner->refreshWatchers();
         reloadLibrary();
     } else {
-        m_statusText = "Failed to relocate folder (destination may already exist in library)";
+        m_statusText = tr("Failed to relocate folder (destination may already exist in library)");
         emit statusTextChanged();
     }
 }
@@ -365,7 +365,7 @@ void AppController::createAlbumFromSelection(const QString& name) {
             ++linked;
         }
     }
-    m_statusText = QString("Created album \"%1\" with %2 item(s)").arg(trimmed).arg(linked);
+    m_statusText = tr("Created album \"%1\" with %2 item(s)").arg(trimmed).arg(linked);
     emit statusTextChanged();
     reloadLibrary();
 }
@@ -381,12 +381,12 @@ void AppController::renameCollection(qint64 collectionId, const QString& collect
         QString targetPath = QDir::cleanPath(parentDir.absoluteFilePath(trimmed));
         if (targetPath != QDir::cleanPath(sourcePath)) {
             if (QFileInfo::exists(targetPath)) {
-                m_statusText = "Cannot rename folder: destination already exists";
+                m_statusText = tr("Cannot rename folder: destination already exists");
                 emit statusTextChanged();
                 return;
             }
             if (!parentDir.rename(fi.fileName(), trimmed)) {
-                m_statusText = "Failed to rename folder on disk (check permissions or open files)";
+                m_statusText = tr("Failed to rename folder on disk (check permissions or open files)");
                 emit statusTextChanged();
                 return;
             }
@@ -395,13 +395,13 @@ void AppController::renameCollection(qint64 collectionId, const QString& collect
     }
 
     if (m_db->renameCollection(collectionId, trimmed, newSourcePath)) {
-        m_statusText = QString("Renamed to \"%1\"").arg(trimmed);
+        m_statusText = tr("Renamed to \"%1\"").arg(trimmed);
         emit statusTextChanged();
         emit watchedFoldersChanged();
         m_scanner->refreshWatchers();
         reloadLibrary();
     } else {
-        m_statusText = "Failed to update collection name in database";
+        m_statusText = tr("Failed to update collection name in database");
         emit statusTextChanged();
     }
 }
@@ -409,11 +409,11 @@ void AppController::renameCollection(qint64 collectionId, const QString& collect
 void AppController::deleteAlbum(qint64 albumId, const QString& albumName) {
     if (albumId <= 0 || !m_db) return;
     if (m_db->deleteAlbum(albumId)) {
-        m_statusText = QString("Deleted album \"%1\"").arg(albumName);
+        m_statusText = tr("Deleted album \"%1\"").arg(albumName);
         emit statusTextChanged();
         reloadLibrary();
     } else {
-        m_statusText = "Failed to delete album";
+        m_statusText = tr("Failed to delete album");
         emit statusTextChanged();
     }
 }
@@ -450,7 +450,7 @@ void AppController::addMediaListToAlbum(qint64 albumId, const QVariantList& medi
             ++added;
         }
     }
-    m_statusText = QString("Added %1 item(s) to album").arg(added);
+    m_statusText = tr("Added %1 item(s) to album").arg(added);
     emit statusTextChanged();
     reloadLibrary();
 }
@@ -464,7 +464,7 @@ void AppController::addTrayToAlbum(qint64 albumId) {
             ++added;
         }
     }
-    m_statusText = QString("Added %1 tray item(s) to album").arg(added);
+    m_statusText = tr("Added %1 tray item(s) to album").arg(added);
     emit statusTextChanged();
     reloadLibrary();
 }
@@ -478,7 +478,7 @@ void AppController::removeMediaListFromAlbum(qint64 albumId, const QVariantList&
             ++removed;
         }
     }
-    m_statusText = QString("Removed %1 item(s) from album").arg(removed);
+    m_statusText = tr("Removed %1 item(s) from album").arg(removed);
     emit statusTextChanged();
     reloadLibrary();
 }
@@ -524,14 +524,14 @@ QVariantMap AppController::getMediaMetadata(const QString& fullPath, int mediaTy
 void AppController::deleteFromDisk(qint64 mediaId, const QString& fullPath) {
     if (QFileInfo::exists(fullPath)) {
         if (!QFile::moveToTrash(fullPath)) {
-            m_statusText = QString("Could not move \"%1\" to Recycle Bin / Trash.").arg(QFileInfo(fullPath).fileName());
+            m_statusText = tr("Could not move \"%1\" to Recycle Bin / Trash.").arg(QFileInfo(fullPath).fileName());
             emit statusTextChanged();
             return;
         }
     }
     removeFromTray(mediaId);
     m_db->deleteMediaRecord(mediaId);
-    m_statusText = QString("Moved \"%1\" to Recycle Bin / Trash.").arg(QFileInfo(fullPath).fileName());
+    m_statusText = tr("Moved \"%1\" to Recycle Bin / Trash.").arg(QFileInfo(fullPath).fileName());
     emit statusTextChanged();
     reloadLibrary();
 }
@@ -546,19 +546,19 @@ void AppController::exportSelectionToFolder(const QUrl& destFolderUrl) {
         QString dst = destDir + "/" + QFileInfo(src).fileName();
         if (QFile::copy(src, dst)) ++exported;
     }
-    m_statusText = QString("Exported %1 photo(s) to %2").arg(exported).arg(destDir);
+    m_statusText = tr("Exported %1 photo(s) to %2").arg(exported).arg(destDir);
     emit statusTextChanged();
 }
 
 void AppController::emailSelection() {
     if (m_selectionTray.isEmpty()) return;
 
-    m_statusText = QString("Preparing email draft for %1 item(s)...").arg(m_selectionTray.size());
+    m_statusText = tr("Preparing email draft for %1 item(s)...").arg(m_selectionTray.size());
     emit statusTextChanged();
 
     auto res = EmailDraftBuilder::buildDraftEml(m_selectionTray);
     if (!res.success) {
-        m_statusText = "Failed to prepare email: " + res.errorMessage;
+        m_statusText = tr("Failed to prepare email: ") + res.errorMessage;
         emit statusTextChanged();
         return;
     }

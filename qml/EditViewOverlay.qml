@@ -329,6 +329,14 @@ Rectangle {
         }
     }
 
+    // Swallow clicks/scrolls so pointer events don't leak through to the gallery behind the overlay
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        hoverEnabled: true
+        onWheel: function(wheel) { wheel.accepted = true }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -348,7 +356,7 @@ Rectangle {
                 spacing: 8
 
                 Button {
-                    text: "← Back to Library"
+                    text: qsTr("← Back to Library")
                     onClicked: {
                         videoPlayer.stop()
                         root.visible = false
@@ -359,7 +367,7 @@ Rectangle {
                 /*
                 ToolButton {
                     visible: !root.isVideo
-                    text: "🛠 Basic Fixes"
+                    text: qsTr("🛠 Basic Fixes")
                     checkable: true
                     checked: root.showBasicFixes
                     onToggled: root.showBasicFixes = checked
@@ -367,7 +375,7 @@ Rectangle {
                 */
 
                 Button {
-                    text: "Open External"
+                    text: qsTr("Open External")
                     onClicked: if (currentItem) appController.openInExternalPlayer(currentItem.fullPath)
                 }
 
@@ -376,7 +384,7 @@ Rectangle {
                 ToolButton {
                     text: "◀"
                     enabled: currentIndex > 0
-                    ToolTip.text: "Previous (Left Arrow)"
+                    ToolTip.text: qsTr("Previous (Left Arrow)")
                     ToolTip.visible: hovered
                     onClicked: selectIndex(currentIndex - 1)
                 }
@@ -419,7 +427,7 @@ Rectangle {
                 ToolButton {
                     text: "▶"
                     enabled: currentIndex >= 0 && currentIndex < collectionItems.length - 1
-                    ToolTip.text: "Next (Right Arrow)"
+                    ToolTip.text: qsTr("Next (Right Arrow)")
                     ToolTip.visible: hovered
                     onClicked: selectIndex(currentIndex + 1)
                 }
@@ -455,7 +463,7 @@ Rectangle {
                         Item { height: 4 }
 
                         Label {
-                            text: "Basic Fixes"
+                            text: qsTr("Basic Fixes")
                             font.bold: true
                             font.pixelSize: 13
                             color: "#1e293b"
@@ -473,7 +481,7 @@ Rectangle {
                             Layout.rightMargin: 10
 
                             Button {
-                                text: "✨ Feeling Lucky"
+                                text: qsTr("✨ Feeling Lucky")
                                 font.pixelSize: 11
                                 Layout.fillWidth: true
                                 onClicked: {
@@ -486,7 +494,7 @@ Rectangle {
                             }
 
                             Button {
-                                text: "Auto Contrast"
+                                text: qsTr("Auto Contrast")
                                 font.pixelSize: 11
                                 checkable: true
                                 checked: root.autoContrast
@@ -499,7 +507,7 @@ Rectangle {
                             }
 
                             Button {
-                                text: "Auto Colour"
+                                text: qsTr("Auto Colour")
                                 font.pixelSize: 11
                                 checkable: true
                                 checked: root.autoColor
@@ -512,7 +520,7 @@ Rectangle {
                             }
 
                             Button {
-                                text: "Black & White"
+                                text: qsTr("Black & White")
                                 font.pixelSize: 11
                                 checkable: true
                                 checked: root.grayscale
@@ -525,14 +533,14 @@ Rectangle {
                             }
 
                             Button {
-                                text: "↺ Rotate CCW"
+                                text: qsTr("↺ Rotate CCW")
                                 font.pixelSize: 11
                                 Layout.fillWidth: true
                                 onClicked: rotateCurrent(-90)
                             }
 
                             Button {
-                                text: "↻ Rotate CW"
+                                text: qsTr("↻ Rotate CW")
                                 font.pixelSize: 11
                                 Layout.fillWidth: true
                                 onClicked: rotateCurrent(90)
@@ -546,7 +554,7 @@ Rectangle {
                             Layout.leftMargin: 12
                             Layout.rightMargin: 12
                             RowLayout {
-                                Label { text: "Fill Light"; font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
+                                Label { text: qsTr("Fill Light"); font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
                                 Label { text: Math.round(root.fillLight * 100) + "%"; font.pixelSize: 11; color: "#64748b" }
                             }
                             Slider {
@@ -564,7 +572,7 @@ Rectangle {
                             Layout.leftMargin: 12
                             Layout.rightMargin: 12
                             RowLayout {
-                                Label { text: "Brightness"; font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
+                                Label { text: qsTr("Brightness"); font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
                                 Label { text: Math.round(root.brightness * 100); font.pixelSize: 11; color: "#64748b" }
                             }
                             Slider {
@@ -582,7 +590,7 @@ Rectangle {
                             Layout.leftMargin: 12
                             Layout.rightMargin: 12
                             RowLayout {
-                                Label { text: "Contrast"; font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
+                                Label { text: qsTr("Contrast"); font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
                                 Label { text: Math.round(root.contrast * 100) + "%"; font.pixelSize: 11; color: "#64748b" }
                             }
                             Slider {
@@ -600,7 +608,7 @@ Rectangle {
                             Layout.leftMargin: 12
                             Layout.rightMargin: 12
                             RowLayout {
-                                Label { text: "Warmth"; font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
+                                Label { text: qsTr("Warmth"); font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
                                 Label { text: Math.round(root.warmth * 100); font.pixelSize: 11; color: "#64748b" }
                             }
                             Slider {
@@ -619,14 +627,14 @@ Rectangle {
                             Layout.rightMargin: 10
 
                             Button {
-                                text: "Undo"
+                                text: qsTr("Undo")
                                 font.pixelSize: 11
                                 enabled: root.undoStack.length > 0
                                 Layout.fillWidth: true
                                 onClicked: undoEdit()
                             }
                             Button {
-                                text: "Redo"
+                                text: qsTr("Redo")
                                 font.pixelSize: 11
                                 enabled: root.redoStack.length > 0
                                 Layout.fillWidth: true
@@ -641,7 +649,7 @@ Rectangle {
                             Layout.rightMargin: 10
 
                             Button {
-                                text: "Reset All"
+                                text: qsTr("Reset All")
                                 font.pixelSize: 11
                                 Layout.fillWidth: true
                                 onClicked: {
@@ -658,7 +666,7 @@ Rectangle {
                             }
 
                             Button {
-                                text: "Save Edits"
+                                text: qsTr("Save Edits")
                                 font.pixelSize: 11
                                 highlighted: true
                                 Layout.fillWidth: true
@@ -687,7 +695,7 @@ Rectangle {
                                 spacing: 4
 
                                 Label {
-                                    text: "Camera Information"
+                                    text: qsTr("Camera Information")
                                     font.bold: true
                                     font.pixelSize: 11
                                     color: "#334155"
@@ -702,7 +710,7 @@ Rectangle {
                                 }
                                 Label {
                                     visible: !!root.metadata.focalLength
-                                    text: "Focal Length: " + (root.metadata.focalLength || "")
+                                    text: qsTr("Focal Length: ") + (root.metadata.focalLength || "")
                                           + (root.metadata.focalLength35mm ? (" (" + root.metadata.focalLength35mm + " eq)") : "")
                                     font.pixelSize: 11
                                     color: "#475569"
@@ -725,7 +733,7 @@ Rectangle {
                                 }
                                 Label {
                                     visible: !root.metadata.camera && !root.metadata.focalLength && !root.metadata.shutterSpeed && !root.metadata.videoCodec
-                                    text: "No camera EXIF data"
+                                    text: qsTr("No camera EXIF data")
                                     font.pixelSize: 11
                                     color: "#94a3b8"
                                 }
@@ -1049,7 +1057,7 @@ Rectangle {
 
                         // Fit / 1:1 / Zoom Controls
                         Button {
-                            text: "Fit"
+                            text: qsTr("Fit")
                             font.pixelSize: 11
                             implicitHeight: 24
                             highlighted: root.fitMode

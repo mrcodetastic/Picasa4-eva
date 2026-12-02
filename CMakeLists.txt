@@ -16,6 +16,7 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS
     Concurrent
     Multimedia
     Network
+    LinguistTools
 )
 
 qt_standard_project_setup(REQUIRES 6.5)
@@ -68,6 +69,17 @@ qt_add_resources(Picasa4-eva "app_icons"
         resources/luminaphoto.png
         resources/gps_pin.png
 )
+
+file(GLOB TS_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/l10n/*.ts")
+if(TS_FILES)
+    set_property(SOURCE ${TS_FILES} PROPERTY OUTPUT_LOCATION "${CMAKE_CURRENT_BINARY_DIR}/l10n")
+    qt6_add_translation(QM_FILES ${TS_FILES})
+    qt_add_resources(Picasa4-eva "app_translations"
+        PREFIX "/l10n"
+        BASE "${CMAKE_CURRENT_BINARY_DIR}/l10n"
+        FILES ${QM_FILES}
+    )
+endif()
 
 if(WIN32)
     target_sources(Picasa4-eva PRIVATE resources/luminaphoto.rc)

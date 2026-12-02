@@ -5,7 +5,7 @@ import QtQuick.Dialogs
 
 Dialog {
     id: root
-    title: "Folder Manager"
+    title: qsTr("Folder Manager")
     modal: true
     anchors.centerIn: parent
     width: 840
@@ -24,13 +24,13 @@ Dialog {
 
     FolderDialog {
         id: addFolderDialog
-        title: "Select Folder to Scan"
+        title: qsTr("Select Folder to Scan")
         onAccepted: appController.addWatchedFolder(selectedFolder, 2)
     }
 
     FolderDialog {
         id: relocateFolderDialog
-        title: "Select New Location for: " + root.relocatingOldPath
+        title: qsTr("Select New Location for: ") + root.relocatingOldPath
         onAccepted: {
             if (root.relocatingOldPath.length > 0) {
                 appController.relocateWatchedFolder(root.relocatingOldPath, selectedFolder)
@@ -71,13 +71,13 @@ Dialog {
                         spacing: 2
                         Layout.fillWidth: true
                         Label {
-                            text: "Watched Library Folders"
+                            text: qsTr("Watched Library Folders")
                             font.bold: true
                             font.pixelSize: 15
                             color: "#0f172a"
                         }
                         Label {
-                            text: "Choose scan behavior, relocate moved drives without losing metadata, or pick one Default Import Target."
+                            text: qsTr("Choose scan behavior, relocate moved drives without losing metadata, or pick one Default Import Target.")
                             font.pixelSize: 12
                             color: "#64748b"
                             elide: Text.ElideRight
@@ -86,7 +86,7 @@ Dialog {
                     }
 
                     Button {
-                        text: "+ Add Folder..."
+                        text: qsTr("+ Add Folder...")
                         highlighted: true
                         onClicked: addFolderDialog.open()
                     }
@@ -106,17 +106,19 @@ Dialog {
                 Label {
                     visible: folderListView.count === 0
                     anchors.centerIn: parent
-                    text: "No folders configured yet. Click '+ Add Folder...' to get started."
+                    text: qsTr("No folders configured yet. Click '+ Add Folder...' to get started.")
                     color: "#64748b"
                     font.pixelSize: 13
                 }
 
                 delegate: Rectangle {
+                    id: folderCard
                     width: ListView.view.width
-                    height: 62
-                    radius: 6
-                    color: "#ffffff"
-                    border.color: modelData.isDefaultImport ? "#2563eb" : "#cbd5e1"
+                    height: 66
+                    radius: 8
+                    clip: true
+                    color: modelData.isDefaultImport ? "#f8fbff" : "#ffffff"
+                    border.color: modelData.isDefaultImport ? "#3b82f6" : "#cbd5e1"
                     border.width: modelData.isDefaultImport ? 1.5 : 1
 
                     // Left accent bar for Default Import Target
@@ -126,19 +128,26 @@ Dialog {
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
                         anchors.left: parent.left
-                        radius: 2
                         color: "#2563eb"
                     }
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 14
-                        anchors.rightMargin: 12
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 14
                         spacing: 10
 
-                        Label {
-                            text: "📁"
-                            font.pixelSize: 18
+                        Rectangle {
+                            width: 34
+                            height: 34
+                            radius: 8
+                            color: modelData.isDefaultImport ? "#dbeafe" : "#f1f5f9"
+
+                            Label {
+                                anchors.centerIn: parent
+                                text: "📁"
+                                font.pixelSize: 17
+                            }
                         }
 
                         ColumnLayout {
@@ -155,27 +164,52 @@ Dialog {
                             }
 
                             Label {
-                                visible: !!modelData.isDefaultImport
-                                text: "✓ Active Default Import Target"
+                                text: modelData.isDefaultImport
+                                      ? "✓ Active Default Import Target"
+                                      : "Watched Library Folder"
                                 font.pixelSize: 11
-                                font.bold: true
-                                color: "#2563eb"
+                                font.bold: !!modelData.isDefaultImport
+                                color: modelData.isDefaultImport ? "#2563eb" : "#64748b"
                             }
                         }
 
                         Button {
-                            text: modelData.isDefaultImport ? "✓ Default Import Target" : "Default Import Target"
-                            checkable: true
-                            checked: !!modelData.isDefaultImport
-                            highlighted: !!modelData.isDefaultImport
-                            ToolTip.text: "Use this folder as the destination for Android MTP imports (only one folder can be selected)"
+                            id: importTargetBtn
+                            Layout.preferredWidth: 164
+                            Layout.preferredHeight: 32
+                            text: modelData.isDefaultImport ? qsTr("✓ Default Import Target") : qsTr("Set as Import Target")
+                            ToolTip.text: modelData.isDefaultImport
+                                          ? "This folder is the destination for Android MTP imports"
+                                          : "Use this folder as the destination for Android MTP imports"
                             ToolTip.visible: hovered
                             onClicked: appController.setDefaultImportFolder(modelData.id)
+
+                            contentItem: Label {
+                                text: importTargetBtn.text
+                                font.pixelSize: 12
+                                font.bold: !!modelData.isDefaultImport
+                                color: modelData.isDefaultImport ? "#1d4ed8" : "#334155"
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                            }
+
+                            background: Rectangle {
+                                radius: 6
+                                color: modelData.isDefaultImport
+                                       ? (importTargetBtn.hovered ? "#bfdbfe" : "#dbeafe")
+                                       : (importTargetBtn.pressed ? "#e2e8f0" : (importTargetBtn.hovered ? "#f1f5f9" : "#ffffff"))
+                                border.color: modelData.isDefaultImport
+                                              ? "#60a5fa"
+                                              : (importTargetBtn.hovered ? "#94a3b8" : "#cbd5e1")
+                                border.width: 1
+                            }
                         }
 
                         ComboBox {
-                            Layout.preferredWidth: 145
-                            model: ["Remove from Scan", "Scan Once", "Scan Always"]
+                            Layout.preferredWidth: 142
+                            Layout.preferredHeight: 32
+                            model: [qsTr("Remove from Scan"), qsTr("Scan Once"), qsTr("Scan Always")]
                             currentIndex: modelData.scanMode
                             onActivated: function(idx) {
                                 appController.updateWatchedFolderMode(modelData.path, idx)
@@ -183,18 +217,54 @@ Dialog {
                         }
 
                         Button {
-                            text: "Relocate..."
-                            ToolTip.text: "Update folder path in-place (preserves all stars, albums, edits & metadata)"
+                            id: relocateBtn
+                            Layout.preferredWidth: 88
+                            Layout.preferredHeight: 32
+                            text: qsTr("Relocate...")
+                            ToolTip.text: qsTr("Update folder path in-place (preserves all stars, albums, edits & metadata)")
                             ToolTip.visible: hovered
                             onClicked: {
                                 root.relocatingOldPath = modelData.path
                                 relocateFolderDialog.open()
                             }
+
+                            contentItem: Label {
+                                text: relocateBtn.text
+                                font.pixelSize: 12
+                                color: "#334155"
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+
+                            background: Rectangle {
+                                radius: 6
+                                color: relocateBtn.pressed ? "#e2e8f0" : (relocateBtn.hovered ? "#f1f5f9" : "#ffffff")
+                                border.color: relocateBtn.hovered ? "#94a3b8" : "#cbd5e1"
+                                border.width: 1
+                            }
                         }
 
                         Button {
-                            text: "Delete"
+                            id: deleteBtn
+                            Layout.preferredWidth: 72
+                            Layout.preferredHeight: 32
+                            text: qsTr("Delete")
                             onClicked: appController.removeWatchedFolder(modelData.id)
+
+                            contentItem: Label {
+                                text: deleteBtn.text
+                                font.pixelSize: 12
+                                color: deleteBtn.hovered ? "#b91c1c" : "#475569"
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+
+                            background: Rectangle {
+                                radius: 6
+                                color: deleteBtn.pressed ? "#fee2e2" : (deleteBtn.hovered ? "#fef2f2" : "#ffffff")
+                                border.color: deleteBtn.hovered ? "#fca5a5" : "#cbd5e1"
+                                border.width: 1
+                            }
                         }
                     }
                 }

@@ -150,7 +150,7 @@ Item {
             Button {
                 width: 28; height: 28; padding: 0
                 text: "⌖"
-                ToolTip.text: "Re-center on photo"
+                ToolTip.text: qsTr("Re-center on photo")
                 ToolTip.visible: hovered
                 onClicked: { mapRoot.panOffsetX = 0; mapRoot.panOffsetY = 0 }
             }
@@ -171,7 +171,7 @@ Item {
             Label {
                 id: attrLabel
                 anchors.centerIn: parent
-                text: "© OpenStreetMap contributors"
+                text: qsTr("© OpenStreetMap contributors")
                 font.pixelSize: 9
                 color: "#334155"
             }

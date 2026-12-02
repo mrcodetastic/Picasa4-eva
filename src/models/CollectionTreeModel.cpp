@@ -55,10 +55,10 @@ void CollectionTreeModel::setCollections(const QVector<CollectionRecord>& collec
             TreeRow sec;
             sec.isSectionHeader = true;
             sec.isYearHeader = false;
-            if (c.type == "album") sec.sectionTitle = "Albums";
-            else if (c.type == "person") sec.sectionTitle = "People";
-            else if (c.type == "project") sec.sectionTitle = "Projects";
-            else sec.sectionTitle = "Folders";
+            if (c.type == "album") sec.sectionTitle = tr("Albums");
+            else if (c.type == "person") sec.sectionTitle = tr("People");
+            else if (c.type == "project") sec.sectionTitle = tr("Projects");
+            else sec.sectionTitle = tr("Folders");
             m_rows.push_back(sec);
             lastType = c.type;
             lastYear = -1;
@@ -88,4 +88,31 @@ void CollectionTreeModel::setCollections(const QVector<CollectionRecord>& collec
 
 int CollectionTreeModel::rowIndexForCollection(qint64 collectionId) const {
     return m_collectionRowMap.value(collectionId, -1);
+}
+
+qint64 CollectionTreeModel::firstCollectionId() const {
+    for (const auto& r : m_rows) {
+        if (!r.isSectionHeader && r.collection.id > 0) {
+            return r.collection.id;
+        }
+    }
+    return 0;
+}
+
+qint64 CollectionTreeModel::adjacentCollectionId(qint64 currentCollectionId, int delta) const {
+    if (m_rows.isEmpty()) return 0;
+    int idx = m_collectionRowMap.value(currentCollectionId, -1);
+    if (idx < 0) {
+        return firstCollectionId();
+    }
+    if (delta == 0) {
+        return currentCollectionId;
+    }
+    int step = delta > 0 ? 1 : -1;
+    for (int i = idx + step; i >= 0 && i < m_rows.size(); i += step) {
+        if (!m_rows[i].isSectionHeader && m_rows[i].collection.id > 0) {
+            return m_rows[i].collection.id;
+        }
+    }
+    return currentCollectionId;
 }

@@ -5,7 +5,7 @@ import QtQuick.Dialogs
 
 Dialog {
     id: root
-    title: "Export Album to HTML File"
+    title: qsTr("Export Album to HTML File")
     modal: true
     anchors.centerIn: parent
     width: Math.min(600, parent ? parent.width - 40 : 600)
@@ -51,9 +51,9 @@ Dialog {
 
     FileDialog {
         id: saveHtmlDialog
-        title: "Save HTML Photo Gallery"
+        title: qsTr("Save HTML Photo Gallery")
         fileMode: FileDialog.SaveFile
-        nameFilters: ["HTML Photo Gallery (*.html)", "All Files (*)"]
+        nameFilters: [qsTr("HTML Photo Gallery (*.html)"), qsTr("All Files (*)")]
         defaultSuffix: "html"
         onAccepted: {
             if (!root.selectedCollection) return
@@ -117,13 +117,13 @@ Dialog {
                     Layout.fillWidth: true
 
                     Label {
-                        text: "Export Album to HTML File"
+                        text: qsTr("Export Album to HTML File")
                         color: "#ffffff"
                         font.bold: true
                         font.pixelSize: 16
                     }
                     Label {
-                        text: "Generate a single self-contained, responsive interactive gallery for mobile, tablet & desktop"
+                        text: qsTr("Generate a single self-contained, responsive interactive gallery for mobile, tablet & desktop")
                         color: "#94a3b8"
                         font.pixelSize: 12
                         elide: Text.ElideRight
@@ -163,7 +163,7 @@ Dialog {
                         spacing: 10
 
                         Label {
-                            text: "Album or Folder to Export"
+                            text: qsTr("Album or Folder to Export")
                             font.bold: true
                             font.pixelSize: 12
                             color: "#334155"
@@ -181,7 +181,7 @@ Dialog {
 
                         Label {
                             visible: appController.exportableCollections.length === 0
-                            text: "No albums or folders with photos are available to export."
+                            text: qsTr("No albums or folders with photos are available to export.")
                             color: "#b91c1c"
                             font.pixelSize: 12
                             wrapMode: Text.Wrap
@@ -208,7 +208,7 @@ Dialog {
                         spacing: 10
 
                         Label {
-                            text: "Gallery Title"
+                            text: qsTr("Gallery Title")
                             font.bold: true
                             font.pixelSize: 12
                             color: "#334155"
@@ -227,7 +227,7 @@ Dialog {
                             color: "#0f172a"
                             placeholderTextColor: "#94a3b8"
                             enabled: !appController.htmlExportRunning
-                            placeholderText: "e.g. Summer Holiday 2026"
+                            placeholderText: qsTr("e.g. Summer Holiday 2026")
 
                             background: Rectangle {
                                 radius: 6
@@ -238,7 +238,7 @@ Dialog {
                         }
 
                         Label {
-                            text: "Embedded Image Resolution"
+                            text: qsTr("Embedded Image Resolution")
                             font.bold: true
                             font.pixelSize: 12
                             color: "#334155"
@@ -251,15 +251,15 @@ Dialog {
                             implicitHeight: 38
                             enabled: !appController.htmlExportRunning
                             model: [
-                                "Balanced — Max 1600px (Recommended for sharing)",
-                                "High Quality — Max 2048px",
-                                "Compact — Max 1200px (Smallest file size)",
-                                "Original Resolution (Largest file size)"
+                                qsTr("Balanced — Max 1600px (Recommended for sharing)"),
+                                qsTr("High Quality — Max 2048px"),
+                                qsTr("Compact — Max 1200px (Smallest file size)"),
+                                qsTr("Original Resolution (Largest file size)")
                             ]
                         }
 
                         Label {
-                            text: "Photos are embedded directly inside a single .html file (Base64 JPEG) with dark/light mode, fullscreen lightbox, swipe/zoom, slideshow & photo download."
+                            text: qsTr("Photos are embedded directly inside a single .html file (Base64 JPEG) with dark/light mode, fullscreen lightbox, swipe/zoom, slideshow & photo download.")
                             font.pixelSize: 11
                             color: "#64748b"
                             wrapMode: Text.Wrap
@@ -308,7 +308,7 @@ Dialog {
 
                             Button {
                                 visible: !appController.htmlExportRunning && appController.htmlExportLastPath.length > 0
-                                text: "Open in Browser"
+                                text: qsTr("Open in Browser")
                                 onClicked: appController.openHtmlFileInBrowser(appController.htmlExportLastPath)
                             }
                         }
@@ -336,7 +336,7 @@ Dialog {
                 Item { Layout.fillWidth: true }
 
                 Button {
-                    text: appController.htmlExportRunning ? "Cancel Export" : "Close"
+                    text: appController.htmlExportRunning ? qsTr("Cancel Export") : qsTr("Close")
                     onClicked: {
                         if (appController.htmlExportRunning) {
                             appController.cancelHtmlGalleryExport()
@@ -347,7 +347,7 @@ Dialog {
                 }
 
                 Button {
-                    text: appController.htmlExportRunning ? "Exporting..." : "Choose File & Export..."
+                    text: appController.htmlExportRunning ? qsTr("Exporting...") : qsTr("Choose File & Export...")
                     highlighted: true
                     enabled: !appController.htmlExportRunning && root.selectedCollection !== null
                     onClicked: {

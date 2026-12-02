@@ -381,3 +381,98 @@ int UnifiedGalleryModel::rowIndexForMedia(qint64 mediaId) const {
     }
     return -1;
 }
+
+double UnifiedGalleryModel::rowHeightForRow(int rowIndex) const {
+    if (rowIndex < 0 || rowIndex >= m_rows.size()) return 0.0;
+    return m_rows[rowIndex].rowHeight;
+}
+
+QVariantMap UnifiedGalleryModel::firstItemInCollection(qint64 collectionId) const {
+    if (collectionId <= 0) return {};
+    for (const auto& r : m_rows) {
+        if (!r.isHeader && r.collectionId == collectionId && !r.items.isEmpty()) {
+            return r.items.first().toMap();
+        }
+    }
+    return {};
+}
+
+QVariantMap UnifiedGalleryModel::firstVisibleItem(double currentModelY) const {
+    QVariantMap fallback;
+    for (const auto& r : m_rows) {
+        if (!r.isHeader && !r.items.isEmpty()) {
+            if (fallback.isEmpty()) {
+                fallback = r.items.first().toMap();
+            }
+            if (r.yOffset + r.rowHeight > currentModelY + 4.0) {
+                return r.items.first().toMap();
+            }
+        }
+    }
+    return fallback;
+}
+
+QVariantMap UnifiedGalleryModel::adjacentMediaItem(qint64 currentMediaId, int dx, int dy) const {
+    int foundRow = -1;
+    int foundCol = -1;
+    if (currentMediaId > 0) {
+        for (int i = 0; i < m_rows.size(); ++i) {
+            const auto& r = m_rows[i];
+            if (!r.isHeader) {
+                for (int c = 0; c < r.items.size(); ++c) {
+                    if (r.items[c].toMap().value("id").toLongLong() == currentMediaId) {
+                        foundRow = i;
+                        foundCol = c;
+                        break;
+                    }
+                }
+            }
+            if (foundRow >= 0) break;
+        }
+    }
+
+    if (foundRow < 0) {
+        for (const auto& r : m_rows) {
+            if (!r.isHeader && !r.items.isEmpty()) {
+                return r.items.first().toMap();
+            }
+        }
+        return {};
+    }
+
+    if (dx > 0) {
+        if (foundCol + 1 < m_rows[foundRow].items.size()) {
+            return m_rows[foundRow].items[foundCol + 1].toMap();
+        }
+        for (int i = foundRow + 1; i < m_rows.size(); ++i) {
+            if (!m_rows[i].isHeader && !m_rows[i].items.isEmpty()) {
+                return m_rows[i].items.first().toMap();
+            }
+        }
+        return m_rows[foundRow].items[foundCol].toMap();
+    }
+
+    if (dx < 0) {
+        if (foundCol - 1 >= 0) {
+            return m_rows[foundRow].items[foundCol - 1].toMap();
+        }
+        for (int i = foundRow - 1; i >= 0; --i) {
+            if (!m_rows[i].isHeader && !m_rows[i].items.isEmpty()) {
+                return m_rows[i].items.last().toMap();
+            }
+        }
+        return m_rows[foundRow].items[foundCol].toMap();
+    }
+
+    if (dy != 0) {
+        int step = dy > 0 ? 1 : -1;
+        for (int i = foundRow + step; i >= 0 && i < m_rows.size(); i += step) {
+            if (!m_rows[i].isHeader && !m_rows[i].items.isEmpty()) {
+                int targetCol = qMin(foundCol, static_cast<int>(m_rows[i].items.size()) - 1);
+                return m_rows[i].items[targetCol].toMap();
+            }
+        }
+    }
+
+    return m_rows[foundRow].items[foundCol].toMap();
+}

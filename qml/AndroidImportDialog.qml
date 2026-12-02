@@ -4,7 +4,7 @@ import QtQuick.Layouts
 
 Dialog {
     id: root
-    title: "Import from Android (MTP)"
+    title: qsTr("Import from Android (MTP)")
     modal: true
     anchors.centerIn: parent
     width: 600
@@ -77,14 +77,14 @@ Dialog {
                         spacing: 2
 
                         Label {
-                            text: "Import Photos & Videos from Android"
+                            text: qsTr("Import Photos & Videos from Android")
                             font.bold: true
                             font.pixelSize: 16
                             color: "#0f172a"
                         }
 
                         Label {
-                            text: "Copy new camera photos and videos over USB (MTP) into your library"
+                            text: qsTr("Copy new camera photos and videos over USB (MTP) into your library")
                             font.pixelSize: 12
                             color: "#64748b"
                             elide: Text.ElideRight
@@ -93,7 +93,7 @@ Dialog {
                     }
 
                     Button {
-                        text: "↻ Refresh"
+                        text: qsTr("↻ Refresh")
                         enabled: !appController.androidImportRunning
                         leftPadding: 12
                         rightPadding: 12
@@ -138,7 +138,7 @@ Dialog {
                         spacing: 8
 
                         Label {
-                            text: "Connected Android Device (MTP)"
+                            text: qsTr("Connected Android Device (MTP)")
                             font.bold: true
                             font.pixelSize: 12
                             color: "#334155"
@@ -170,7 +170,7 @@ Dialog {
                                 wrapMode: Text.Wrap
                                 color: "#92400e"
                                 font.pixelSize: 12
-                                text: "No Android devices detected. Connect your phone via USB, unlock it, select 'File Transfer (MTP)', and click Refresh."
+                                text: qsTr("No Android devices detected. Connect your phone via USB, unlock it, select 'File Transfer (MTP)', and click Refresh.")
                             }
                         }
                     }
@@ -194,14 +194,14 @@ Dialog {
                         RowLayout {
                             Layout.fillWidth: true
                             Label {
-                                text: "Default Import Target"
+                                text: qsTr("Default Import Target")
                                 font.bold: true
                                 font.pixelSize: 12
                                 color: "#334155"
                                 Layout.fillWidth: true
                             }
                             Button {
-                                text: "Configure..."
+                                text: qsTr("Configure...")
                                 enabled: !appController.androidImportRunning
                                 leftPadding: 12
                                 rightPadding: 12
@@ -246,7 +246,7 @@ Dialog {
                         spacing: 10
 
                         Label {
-                            text: "New Album / Subfolder Name"
+                            text: qsTr("New Album / Subfolder Name")
                             font.bold: true
                             font.pixelSize: 12
                             color: "#334155"
@@ -265,7 +265,7 @@ Dialog {
                             color: "#0f172a"
                             placeholderTextColor: "#94a3b8"
                             enabled: !appController.androidImportRunning
-                            placeholderText: "e.g. Trip to London 2026"
+                            placeholderText: qsTr("e.g. Trip to London 2026")
                             onTextChanged: root.revalidateAlbumName()
 
                             background: Rectangle {
@@ -284,7 +284,7 @@ Dialog {
                             wrapMode: Text.Wrap
                             font.pixelSize: 12
                             color: "#dc2626"
-                            text: "⚠ An album or subfolder with this name already exists. Please choose a different name."
+                            text: qsTr("⚠ An album or subfolder with this name already exists. Please choose a different name.")
                         }
 
                         Label {
@@ -293,12 +293,12 @@ Dialog {
                             elide: Text.ElideMiddle
                             font.pixelSize: 11
                             color: "#64748b"
-                            text: "Destination: " + appController.defaultImportFolder + "/" + root.trimmedAlbumName
+                            text: qsTr("Destination: ") + appController.defaultImportFolder + "/" + root.trimmedAlbumName
                         }
 
                         CheckBox {
                             id: excludeDupCheck
-                            text: "Exclude duplicates (skip files whose content fingerprint is already indexed)"
+                            text: qsTr("Exclude duplicates (skip files whose content fingerprint is already indexed)")
                             checked: true
                             enabled: !appController.androidImportRunning
                             font.pixelSize: 12
@@ -353,7 +353,7 @@ Dialog {
                     Item { Layout.fillWidth: true }
 
                     Button {
-                        text: appController.androidImportRunning ? "Cancel Import" : "Close"
+                        text: appController.androidImportRunning ? qsTr("Cancel Import") : qsTr("Close")
                         leftPadding: 16
                         rightPadding: 16
                         topPadding: 7
@@ -369,7 +369,7 @@ Dialog {
 
                     Button {
                         id: startImportBtn
-                        text: "Start Import"
+                        text: qsTr("Start Import")
                         leftPadding: 18
                         rightPadding: 18
                         topPadding: 7

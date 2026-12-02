@@ -33,6 +33,8 @@ public:
 
     void setCollections(const QVector<CollectionRecord>& collections, bool groupByYear = true);
     Q_INVOKABLE int rowIndexForCollection(qint64 collectionId) const;
+    Q_INVOKABLE qint64 firstCollectionId() const;
+    Q_INVOKABLE qint64 adjacentCollectionId(qint64 currentCollectionId, int delta) const;
 
 private:
     QVector<TreeRow> m_rows;
