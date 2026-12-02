@@ -52,7 +52,11 @@ Rectangle {
 
     MediaPlayer {
         id: videoPlayer
-        audioOutput: AudioOutput {}
+        audioOutput: AudioOutput {
+            id: videoAudio
+            volume: 1.0
+            muted: false
+        }
         videoOutput: videoSurface
     }
 
@@ -881,15 +885,15 @@ Rectangle {
                             }
                         }
 
-                        // Bottom Video Control Bar (Play/Pause, Stop, and Scrub Slider)
+                        // Bottom Video Control Bar (Play/Pause, Stop, Mute/Volume, and Scrub Slider)
                         Rectangle {
                             anchors.left: parent.left
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
                             anchors.margins: 12
-                            height: 42
-                            radius: 6
-                            color: "#d90f172a"
+                            height: 44
+                            radius: 8
+                            color: "#e00f172a"
                             border.color: "#334155"
                             border.width: 1
 
@@ -899,20 +903,45 @@ Rectangle {
                                 anchors.rightMargin: 12
                                 spacing: 8
 
+                                // Crisp Vector Play / Pause Button
                                 Rectangle {
-                                    width: 28
-                                    height: 28
-                                    radius: 14
-                                    color: bottomPlayArea.containsMouse ? "#2563eb" : "#1e293b"
-                                    border.color: "#64748b"
+                                    width: 30
+                                    height: 30
+                                    radius: 15
+                                    color: bottomPlayArea.pressed
+                                           ? "#1d4ed8"
+                                           : (bottomPlayArea.containsMouse ? "#2563eb" : "#1e293b")
+                                    border.color: bottomPlayArea.containsMouse ? "#60a5fa" : "#475569"
                                     border.width: 1
 
-                                    Label {
+                                    // Play triangle (optically centered)
+                                    Canvas {
+                                        visible: videoPlayer.playbackState !== MediaPlayer.PlayingState
+                                        width: 11
+                                        height: 12
                                         anchors.centerIn: parent
-                                        text: videoPlayer.playbackState === MediaPlayer.PlayingState ? "⏸" : "▶"
-                                        color: "#ffffff"
-                                        font.pixelSize: 13
-                                        font.bold: true
+                                        anchors.horizontalCenterOffset: 1
+                                        antialiasing: true
+                                        onPaint: {
+                                            var ctx = getContext("2d")
+                                            ctx.clearRect(0, 0, width, height)
+                                            ctx.fillStyle = "#ffffff"
+                                            ctx.beginPath()
+                                            ctx.moveTo(1, 1)
+                                            ctx.lineTo(10, 6)
+                                            ctx.lineTo(1, 11)
+                                            ctx.closePath()
+                                            ctx.fill()
+                                        }
+                                    }
+
+                                    // Pause bars
+                                    Row {
+                                        visible: videoPlayer.playbackState === MediaPlayer.PlayingState
+                                        anchors.centerIn: parent
+                                        spacing: 3
+                                        Rectangle { width: 3; height: 11; radius: 1; color: "#ffffff" }
+                                        Rectangle { width: 3; height: 11; radius: 1; color: "#ffffff" }
                                     }
 
                                     MouseArea {
@@ -930,21 +959,24 @@ Rectangle {
                                     }
                                 }
 
+                                // Crisp Vector Stop Button
                                 Rectangle {
-                                    width: 28
-                                    height: 28
-                                    radius: 14
+                                    width: 30
+                                    height: 30
+                                    radius: 15
                                     opacity: videoPlayer.playbackState !== MediaPlayer.StoppedState ? 1.0 : 0.45
-                                    color: bottomStopArea.containsMouse && videoPlayer.playbackState !== MediaPlayer.StoppedState ? "#dc2626" : "#1e293b"
-                                    border.color: "#64748b"
+                                    color: bottomStopArea.pressed && videoPlayer.playbackState !== MediaPlayer.StoppedState
+                                           ? "#b91c1c"
+                                           : (bottomStopArea.containsMouse && videoPlayer.playbackState !== MediaPlayer.StoppedState ? "#dc2626" : "#1e293b")
+                                    border.color: bottomStopArea.containsMouse && videoPlayer.playbackState !== MediaPlayer.StoppedState ? "#f87171" : "#475569"
                                     border.width: 1
 
-                                    Label {
+                                    Rectangle {
+                                        width: 9
+                                        height: 9
+                                        radius: 1.5
                                         anchors.centerIn: parent
-                                        text: "■"
                                         color: "#ffffff"
-                                        font.pixelSize: 12
-                                        font.bold: true
                                     }
 
                                     MouseArea {
@@ -955,6 +987,89 @@ Rectangle {
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: videoPlayer.stop()
                                     }
+                                }
+
+                                // Mute / Unmute Button
+                                Rectangle {
+                                    width: 28
+                                    height: 28
+                                    radius: 14
+                                    color: muteArea.containsMouse ? "#334155" : "transparent"
+                                    border.color: muteArea.containsMouse ? "#475569" : "transparent"
+                                    border.width: 1
+
+                                    Label {
+                                        anchors.centerIn: parent
+                                        text: (videoAudio.muted || videoAudio.volume <= 0.001)
+                                              ? "🔇"
+                                              : (videoAudio.volume < 0.5 ? "🔉" : "🔊")
+                                        color: (videoAudio.muted || videoAudio.volume <= 0.001) ? "#94a3b8" : "#f8fafc"
+                                        font.pixelSize: 13
+                                    }
+
+                                    MouseArea {
+                                        id: muteArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (videoAudio.muted) {
+                                                videoAudio.muted = false
+                                                if (videoAudio.volume <= 0.001) {
+                                                    videoAudio.volume = 0.7
+                                                }
+                                            } else {
+                                                videoAudio.muted = true
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Volume Slider
+                                Slider {
+                                    id: volumeSlider
+                                    Layout.preferredWidth: 74
+                                    Layout.preferredHeight: 24
+                                    from: 0.0
+                                    to: 1.0
+                                    value: videoAudio.muted ? 0.0 : videoAudio.volume
+                                    onMoved: {
+                                        videoAudio.volume = value
+                                        videoAudio.muted = (value <= 0.001)
+                                    }
+
+                                    background: Rectangle {
+                                        x: volumeSlider.leftPadding
+                                        y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
+                                        width: volumeSlider.availableWidth
+                                        height: 4
+                                        radius: 2
+                                        color: "#334155"
+
+                                        Rectangle {
+                                            width: volumeSlider.visualPosition * parent.width
+                                            height: parent.height
+                                            radius: 2
+                                            color: videoAudio.muted ? "#64748b" : "#3b82f6"
+                                        }
+                                    }
+
+                                    handle: Rectangle {
+                                        x: volumeSlider.leftPadding + volumeSlider.visualPosition * (volumeSlider.availableWidth - width)
+                                        y: volumeSlider.topPadding + volumeSlider.availableHeight / 2 - height / 2
+                                        width: 12
+                                        height: 12
+                                        radius: 6
+                                        color: "#ffffff"
+                                        border.color: videoAudio.muted ? "#64748b" : "#2563eb"
+                                        border.width: 1.5
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 1
+                                    height: 18
+                                    color: "#334155"
                                 }
 
                                 Label {
