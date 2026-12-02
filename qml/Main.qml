@@ -1413,6 +1413,7 @@ ApplicationWindow {
                 property real resetRestoreMediaOffset: 80.0
                 property bool ignoreFilterResetRestore: false
                 property bool restoringFromReset: false
+                property bool lockCollectionFromScroll: false
 
                 function clampContentY(y) {
                     var minY = galleryView.originY
@@ -1446,7 +1447,7 @@ ApplicationWindow {
                     if (totalH <= viewH + 1) {
                         galleryView.scrollProgress = 0.0
                         galleryView.currentCollectionThumbRatio = 1.0
-                        if (window.settingsReady && !galleryView.restoringFromReset && totalH > 0) {
+                        if (window.settingsReady && !galleryView.restoringFromReset && !galleryView.lockCollectionFromScroll && !smoothScrollAnim.running && totalH > 0) {
                             var shortColId = appController.galleryModel.collectionIdAtY(Math.min(totalH - 1, 120))
                             if (shortColId > 0 && shortColId !== window.lastCollectionId) {
                                 window.lastCollectionId = shortColId
@@ -1464,7 +1465,7 @@ ApplicationWindow {
                     var colH = appController.galleryModel.collectionHeightAtY(probeModelY)
                     var rawRatio = viewH / Math.max(1, colH)
                     galleryView.currentCollectionThumbRatio = Math.max(0.08, Math.min(0.50, rawRatio))
-                    if (window.settingsReady && !galleryView.restoringFromReset) {
+                    if (window.settingsReady && !galleryView.restoringFromReset && !galleryView.lockCollectionFromScroll && !smoothScrollAnim.running) {
                         var curColId = appController.galleryModel.collectionIdAtY(probeModelY)
                         if (curColId > 0 && curColId !== window.lastCollectionId) {
                             window.lastCollectionId = curColId
@@ -1568,11 +1569,13 @@ ApplicationWindow {
                 function scrollToCollection(collectionId) {
                     var rowIdx = appController.galleryModel.rowIndexForCollection(collectionId)
                     if (rowIdx >= 0) {
+                        lockCollectionFromScroll = true
                         scrollToRow(rowIdx)
                     }
                 }
 
                 function jumpToNextCollection() {
+                    lockCollectionFromScroll = false
                     var rowIdx = (smoothScrollAnim.running && smoothTargetRow >= 0)
                                  ? appController.galleryModel.nextHeaderRowAfterRow(smoothTargetRow)
                                  : appController.galleryModel.nextHeaderRow(currentTrueModelY())
@@ -1582,6 +1585,7 @@ ApplicationWindow {
                 }
 
                 function jumpToPrevCollection() {
+                    lockCollectionFromScroll = false
                     var rowIdx = (smoothScrollAnim.running && smoothTargetRow >= 0)
                                  ? appController.galleryModel.prevHeaderRowBeforeRow(smoothTargetRow)
                                  : appController.galleryModel.prevHeaderRow(currentTrueModelY())
@@ -1807,6 +1811,7 @@ ApplicationWindow {
                         if (!window.settingsReady) {
                             window.cancelPendingRestore()
                         }
+                        galleryView.lockCollectionFromScroll = false
                         galleryView.stopSmoothScroll()
                         galleryView.stopAutoscroll()
                         galleryView.cancelFlick()
@@ -1847,6 +1852,7 @@ ApplicationWindow {
                             return
                         }
                         if (mouse.button === Qt.MiddleButton) {
+                            galleryView.lockCollectionFromScroll = false
                             galleryView.stopSmoothScroll()
                             galleryView.stopWheelScroll()
                             galleryView.cancelFlick()
@@ -2243,10 +2249,12 @@ ApplicationWindow {
                         galleryView.forceActiveFocus()
                         galleryScrollBar.frozenThumbRatio = galleryScrollBar.effectiveThumbRatio
                         if (mouse.y >= scrollThumb.y && mouse.y <= scrollThumb.y + scrollThumb.height) {
+                            galleryView.lockCollectionFromScroll = false
                             galleryScrollBar.dragging = true
                             galleryScrollBar.dragStartMouseY = mouse.y
                             galleryScrollBar.dragStartThumbY = scrollThumb.y
                         } else {
+                            galleryView.lockCollectionFromScroll = false
                             galleryScrollBar.dragging = true
                             var targetTop = mouse.y - galleryScrollBar.thumbHeight / 2
                             applyThumbY(targetTop)
