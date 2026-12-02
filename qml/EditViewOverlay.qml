@@ -858,6 +858,7 @@ Rectangle {
 
                         // Poster thumbnail shown before playback starts
                         Image {
+                            id: videoPoster
                             visible: videoPlayer.playbackState === MediaPlayer.StoppedState
                             anchors.fill: parent
                             anchors.margins: root.fillMode ? 0 : 16
@@ -1096,21 +1097,34 @@ Rectangle {
                         }
                     }
 
-                    // Large subtle floating Prev / Next buttons in the left/right dead space (hidden when image covers the sides)
-                    readonly property real sideDeadSpace: (canvasFlickable.width - canvasFlickable.scaledW) / 2
+                    // Floating Prev / Next buttons: large subtle buttons in the left/right dead space,
+                    // switching to compact translucent overlays when media (image or video) fills the width.
+                    readonly property real videoRenderedW: root.fillMode
+                                                           ? videoContainer.width
+                                                           : (videoSurface.contentRect.width > 0
+                                                              ? videoSurface.contentRect.width
+                                                              : (videoPoster.paintedWidth > 0 ? videoPoster.paintedWidth : videoContainer.width))
+                    readonly property real sideDeadSpace: root.isVideo
+                                                          ? (videoContainer.width - videoRenderedW) / 2
+                                                          : (canvasFlickable.width - canvasFlickable.scaledW) / 2
+                    readonly property bool compactSideNav: sideDeadSpace < 56
 
                     Rectangle {
                         id: prevImageBtn
-                        visible: !root.isVideo && mainImage.status === Image.Ready && parent.sideDeadSpace >= 56 && root.currentIndex > 0
+                        visible: (root.isVideo || mainImage.status === Image.Ready) && root.currentIndex > 0
                         anchors.left: parent.left
-                        anchors.leftMargin: 12
+                        anchors.leftMargin: parent.compactSideNav ? 10 : 12
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(82, Math.max(46, parent.sideDeadSpace - 24))
-                        height: Math.min(260, Math.max(120, parent.height * 0.45))
-                        radius: 12
+                        width: parent.compactSideNav ? 40 : Math.min(82, Math.max(46, parent.sideDeadSpace - 24))
+                        height: parent.compactSideNav ? 64 : Math.min(260, Math.max(120, parent.height * 0.45))
+                        radius: parent.compactSideNav ? 10 : 12
                         z: 5
-                        color: prevImgArea.pressed ? "#3dffffff" : (prevImgArea.containsMouse ? "#28ffffff" : "#14ffffff")
-                        border.color: prevImgArea.containsMouse ? "#45ffffff" : "#22ffffff"
+                        color: parent.compactSideNav
+                               ? (prevImgArea.pressed ? "#cc000000" : (prevImgArea.containsMouse ? "#a6000000" : "#66000000"))
+                               : (prevImgArea.pressed ? "#3dffffff" : (prevImgArea.containsMouse ? "#28ffffff" : "#14ffffff"))
+                        border.color: parent.compactSideNav
+                                      ? (prevImgArea.containsMouse ? "#70ffffff" : "#40ffffff")
+                                      : (prevImgArea.containsMouse ? "#45ffffff" : "#22ffffff")
                         border.width: 1
 
                         Behavior on color { ColorAnimation { duration: 120 } }
@@ -1118,7 +1132,7 @@ Rectangle {
                         Label {
                             anchors.centerIn: parent
                             text: "‹"
-                            font.pixelSize: 44
+                            font.pixelSize: prevImageBtn.parent.compactSideNav ? 30 : 44
                             font.weight: Font.Light
                             color: prevImgArea.containsMouse ? "#ffffff" : "#d9f1f5f9"
                         }
@@ -1134,16 +1148,20 @@ Rectangle {
 
                     Rectangle {
                         id: nextImageBtn
-                        visible: !root.isVideo && mainImage.status === Image.Ready && parent.sideDeadSpace >= 56 && root.currentIndex < root.collectionItems.length - 1
+                        visible: (root.isVideo || mainImage.status === Image.Ready) && root.currentIndex < root.collectionItems.length - 1
                         anchors.right: parent.right
-                        anchors.rightMargin: 12
+                        anchors.rightMargin: parent.compactSideNav ? 10 : 12
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(82, Math.max(46, parent.sideDeadSpace - 24))
-                        height: Math.min(260, Math.max(120, parent.height * 0.45))
-                        radius: 12
+                        width: parent.compactSideNav ? 40 : Math.min(82, Math.max(46, parent.sideDeadSpace - 24))
+                        height: parent.compactSideNav ? 64 : Math.min(260, Math.max(120, parent.height * 0.45))
+                        radius: parent.compactSideNav ? 10 : 12
                         z: 5
-                        color: nextImgArea.pressed ? "#3dffffff" : (nextImgArea.containsMouse ? "#28ffffff" : "#14ffffff")
-                        border.color: nextImgArea.containsMouse ? "#45ffffff" : "#22ffffff"
+                        color: parent.compactSideNav
+                               ? (nextImgArea.pressed ? "#cc000000" : (nextImgArea.containsMouse ? "#a6000000" : "#66000000"))
+                               : (nextImgArea.pressed ? "#3dffffff" : (nextImgArea.containsMouse ? "#28ffffff" : "#14ffffff"))
+                        border.color: parent.compactSideNav
+                                      ? (nextImgArea.containsMouse ? "#70ffffff" : "#40ffffff")
+                                      : (nextImgArea.containsMouse ? "#45ffffff" : "#22ffffff")
                         border.width: 1
 
                         Behavior on color { ColorAnimation { duration: 120 } }
@@ -1151,7 +1169,7 @@ Rectangle {
                         Label {
                             anchors.centerIn: parent
                             text: "›"
-                            font.pixelSize: 44
+                            font.pixelSize: nextImageBtn.parent.compactSideNav ? 30 : 44
                             font.weight: Font.Light
                             color: nextImgArea.containsMouse ? "#ffffff" : "#d9f1f5f9"
                         }

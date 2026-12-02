@@ -2293,7 +2293,24 @@ ApplicationWindow {
                 anchors.rightMargin: (window.inspectorVisible && window.inspectorPinned) ? inspectorOverlay.width : 0
                 z: 10
                 onVisibleChanged: if (visible) galleryView.stopAllScrolling()
-                onClosed: galleryView.forceActiveFocus()
+                onItemChanged: function(item) {
+                    if (item && item.id !== undefined) {
+                        var nextIds = {}
+                        nextIds[item.id] = true
+                        window.selectedIds = nextIds
+                        window.selectedItemsList = [item]
+                        window.lastSelectedItem = item
+                        if (item.collectionId) {
+                            window.lastCollectionId = item.collectionId
+                        }
+                    }
+                }
+                onClosed: {
+                    if (editOverlay.currentItem && editOverlay.currentItem.id !== undefined) {
+                        galleryView.ensureMediaVisible(editOverlay.currentItem.id)
+                    }
+                    galleryView.forceActiveFocus()
+                }
             }
 
             // Right Panel: Toggleable Inspector (Properties, Location, People)
