@@ -1,0 +1,80 @@
+name: Build macOS Release
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Ninja
+        run: brew install ninja
+
+      - name: Install Qt 6.8 (macOS)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          host: 'mac'
+          target: 'desktop'
+          arch: 'clang_64'
+          modules: 'qtimageformats qt5compat qtmultimedia'
+          cache: true
+
+      - name: Configure CMake
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+
+      - name: Build Application
+        run: cmake --build build --config Release --parallel
+
+      - name: Bundle & Package macOS Release (.dmg)
+        run: |
+          APP_BUNDLE="build/Picasa4-eva.app"
+          if [ ! -d "$APP_BUNDLE" ]; then
+            echo "Error: $APP_BUNDLE not found"
+            exit 1
+          fi
+
+          "${{ env.Qt6_DIR }}/bin/macdeployqt" "$APP_BUNDLE" \
+            -qmldir=qml \
+            -always-overwrite
+
+          rm -rf dist/dmg
+          mkdir -p dist/dmg
+          cp -R "$APP_BUNDLE" dist/dmg/
+          ln -s /Applications dist/dmg/Applications
+
+          hdiutil create \
+            -volname "Picasa 4 (ever)" \
+            -srcfolder dist/dmg \
+            -ov \
+            -format UDZO \
+            Picasa4-eva-macOS.dmg
+
+      - name: Upload macOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Picasa4-eva-macOS.dmg
+          path: Picasa4-eva-macOS.dmg
+          retention-days: 30
+
+      - name: Create GitHub Release (on Tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Picasa4-eva-macOS.dmg
+          generate_release_notes: true
