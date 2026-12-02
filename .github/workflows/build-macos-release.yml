@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build-macos:
-    runs-on: macos-latest
+    runs-on: macos-14
 
     steps:
       - name: Checkout repository
@@ -43,7 +43,7 @@ jobs:
 
       - name: Bundle & Package macOS Release (.dmg)
         run: |
-          APP_BUNDLE="build/Picasa4-eva.app"
+          APP_BUNDLE="build/bin/Picasa4-eva.app"
           if [ ! -d "$APP_BUNDLE" ]; then
             echo "Error: $APP_BUNDLE not found"
             exit 1
