@@ -1,0 +1,160 @@
+name: Build Ubuntu Release
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ubuntu:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install System Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl1-mesa-dev libxkbcommon-dev libvulkan-dev libfontconfig1-dev libfreetype-dev libdbus-1-3
+
+      - name: Install Qt 6.8 (GCC 64-bit)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          host: 'linux'
+          target: 'desktop'
+          arch: 'linux_gcc_64'
+          modules: 'qtimageformats qt5compat qtmultimedia'
+          cache: true
+
+      - name: Configure CMake
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+
+      - name: Build Application
+        run: cmake --build build --config Release --parallel
+
+      - name: Package Ubuntu .deb Release
+        run: |
+          PKG_DIR="pkg/picasa4-eva"
+          rm -rf pkg
+          mkdir -p "$PKG_DIR/DEBIAN"
+          mkdir -p "$PKG_DIR/opt/picasa4-eva/lib"
+          mkdir -p "$PKG_DIR/opt/picasa4-eva/plugins"
+          mkdir -p "$PKG_DIR/opt/picasa4-eva/qml"
+          mkdir -p "$PKG_DIR/usr/bin"
+          mkdir -p "$PKG_DIR/usr/share/applications"
+          mkdir -p "$PKG_DIR/usr/share/icons/hicolor/256x256/apps"
+          mkdir -p "$PKG_DIR/usr/share/pixmaps"
+
+          cp build/bin/Picasa4-eva "$PKG_DIR/opt/picasa4-eva/Picasa4-eva"
+          chmod 0755 "$PKG_DIR/opt/picasa4-eva/Picasa4-eva"
+
+          cp -a "${{ env.Qt6_DIR }}/lib/"*.so* "$PKG_DIR/opt/picasa4-eva/lib/" || true
+          cp -a "${{ env.Qt6_DIR }}/plugins/"* "$PKG_DIR/opt/picasa4-eva/plugins/" || true
+          cp -a "${{ env.Qt6_DIR }}/qml/"* "$PKG_DIR/opt/picasa4-eva/qml/" || true
+
+          cat << 'EOF' > "$PKG_DIR/opt/picasa4-eva/qt.conf"
+          [Paths]
+          Prefix = /opt/picasa4-eva
+          Plugins = plugins
+          QmlImports = qml
+          EOF
+          chmod 0644 "$PKG_DIR/opt/picasa4-eva/qt.conf"
+
+          cat << 'EOF' > "$PKG_DIR/usr/bin/picasa4-eva"
+          #!/usr/bin/env bash
+          export LD_LIBRARY_PATH="/opt/picasa4-eva/lib:${LD_LIBRARY_PATH:-}"
+          export QT_PLUGIN_PATH="/opt/picasa4-eva/plugins"
+          export QML_IMPORT_PATH="/opt/picasa4-eva/qml"
+          export QML2_IMPORT_PATH="/opt/picasa4-eva/qml"
+          exec /opt/picasa4-eva/Picasa4-eva "$@"
+          EOF
+          chmod 0755 "$PKG_DIR/usr/bin/picasa4-eva"
+
+          cp resources/luminaphoto.png "$PKG_DIR/usr/share/icons/hicolor/256x256/apps/picasa4-eva.png"
+          cp resources/luminaphoto.png "$PKG_DIR/usr/share/pixmaps/picasa4-eva.png"
+          chmod 0644 "$PKG_DIR/usr/share/icons/hicolor/256x256/apps/picasa4-eva.png"
+          chmod 0644 "$PKG_DIR/usr/share/pixmaps/picasa4-eva.png"
+
+          cat << 'EOF' > "$PKG_DIR/usr/share/applications/picasa4-eva.desktop"
+          [Desktop Entry]
+          Type=Application
+          Name=Picasa 4 (ever)
+          GenericName=Photo Manager
+          Comment=Fast, non-destructive photo and video library manager
+          Exec=/usr/bin/picasa4-eva %F
+          Icon=picasa4-eva
+          Terminal=false
+          Categories=Graphics;Photography;Viewer;
+          StartupWMClass=Picasa4-eva
+          EOF
+          chmod 0644 "$PKG_DIR/usr/share/applications/picasa4-eva.desktop"
+
+          RAW_REF="${GITHUB_REF_NAME:-1.0.0}"
+          if [[ "$RAW_REF" =~ ^v([0-9].*)$ ]]; then
+            DEB_VERSION="${BASH_REMATCH[1]}"
+          else
+            SHORT_SHA="$(git rev-parse --short HEAD)"
+            DEB_VERSION="1.0.0+git${SHORT_SHA}"
+          fi
+          INSTALLED_SIZE="$(du -sk "$PKG_DIR" | awk '{print $1}')"
+
+          cat << EOF > "$PKG_DIR/DEBIAN/control"
+          Package: picasa4-eva
+          Version: ${DEB_VERSION}
+          Section: graphics
+          Priority: optional
+          Architecture: amd64
+          Installed-Size: ${INSTALLED_SIZE}
+          Maintainer: mrcodetastic <mrcodetastic@users.noreply.github.com>
+          Depends: libc6, libstdc++6, libgl1, libxkbcommon0, libxkbcommon-x11-0, libxcb-cursor0, libxcb-icccm4, libxcb-keysyms1, libxcb-shape0, libxcb-render-util0, libfontconfig1, libfreetype6, libdbus-1-3, libegl1, libwayland-client0
+          Description: Picasa 4 (ever) photo and video library manager
+           Fast, non-destructive photo and video library manager inspired by Google Picasa.
+          EOF
+          chmod 0644 "$PKG_DIR/DEBIAN/control"
+
+          cat << 'EOF' > "$PKG_DIR/DEBIAN/postinst"
+          #!/bin/sh
+          set -e
+          if command -v update-desktop-database >/dev/null 2>&1; then
+            update-desktop-database -q /usr/share/applications || true
+          fi
+          if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+            gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+          fi
+          EOF
+          chmod 0755 "$PKG_DIR/DEBIAN/postinst"
+
+          dpkg-deb --build --root-owner-group "$PKG_DIR" Picasa4-eva-Ubuntu-x64.deb
+          dpkg-deb --info Picasa4-eva-Ubuntu-x64.deb
+
+      - name: Verify .deb Installation
+        run: |
+          sudo apt-get install -y ./Picasa4-eva-Ubuntu-x64.deb
+          test -x /usr/bin/picasa4-eva
+          test -x /opt/picasa4-eva/Picasa4-eva
+          LD_LIBRARY_PATH="/opt/picasa4-eva/lib" ldd /opt/picasa4-eva/Picasa4-eva | grep -q "not found" && exit 1 || true
+
+      - name: Upload Ubuntu Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Picasa4-eva-Ubuntu-x64.deb
+          path: Picasa4-eva-Ubuntu-x64.deb
+          retention-days: 30
+
+      - name: Create GitHub Release (on Tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Picasa4-eva-Ubuntu-x64.deb
+          generate_release_notes: true

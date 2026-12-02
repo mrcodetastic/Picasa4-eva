@@ -1,0 +1,93 @@
+name: Build Windows Release
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt 6.8 (MSVC 2022 64-bit)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_msvc2022_64'
+          modules: 'qtimageformats qt5compat qtmultimedia'
+          cache: true
+
+      - name: Setup MSVC Developer Command Prompt
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Ninja
+        run: choco install ninja -y
+
+      - name: Configure CMake
+        run: |
+          cmake -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+
+      - name: Build Application
+        run: cmake --build build --config Release --parallel
+
+      - name: Package Portable Windows Release (.zip) & Installer (.exe)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/Picasa4-eva
+          Copy-Item build/Picasa4-eva.exe dist/Picasa4-eva/
+          windeployqt --release --qmldir qml --no-translations --compiler-runtime dist/Picasa4-eva/Picasa4-eva.exe
+          Compress-Archive -Path dist/Picasa4-eva/* -DestinationPath Picasa4-eva-Windows-x64.zip -Force
+
+          $rawRef = $env:GITHUB_REF_NAME
+          if ($rawRef -match '^v([0-9].*)$') {
+            $appVersion = $Matches[1]
+          } else {
+            $appVersion = '1.1.0'
+          }
+
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not $iscc) {
+            choco install innosetup -y
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc "/DAppVersion=$appVersion" installer/LuminaPhoto.iss
+          if (-not (Test-Path "Picasa4-eva-Windows-x64-Setup.exe")) {
+            throw "Failed to generate Picasa4-eva-Windows-x64-Setup.exe"
+          }
+
+      - name: Upload Windows Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Picasa4-eva-Windows-x64
+          path: |
+            Picasa4-eva-Windows-x64.zip
+            Picasa4-eva-Windows-x64-Setup.exe
+          retention-days: 30
+
+      - name: Create GitHub Release (on Tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            Picasa4-eva-Windows-x64.zip
+            Picasa4-eva-Windows-x64-Setup.exe
+          generate_release_notes: true
