@@ -214,6 +214,179 @@ void UnifiedGalleryModel::recalculateLayout() {
     endResetModel();
 }
 
+void UnifiedGalleryModel::rebuildOffsetsOnly() {
+    m_headerYOffsets.clear();
+    m_headerRows.clear();
+    m_collectionHeights.clear();
+    m_collectionYMap.clear();
+    m_collectionRowMap.clear();
+
+    double currentY = 0.0;
+    double colStartY = 0.0;
+    bool inCol = false;
+
+    for (int i = 0; i < m_rows.size(); ++i) {
+        auto& r = m_rows[i];
+        r.yOffset = currentY;
+        if (r.isHeader) {
+            if (inCol) {
+                m_collectionHeights.push_back(currentY - colStartY);
+            }
+            colStartY = currentY;
+            inCol = true;
+            m_headerYOffsets.push_back(currentY);
+            m_headerRows.push_back(i);
+            m_collectionYMap.insert(r.collectionId, currentY);
+            m_collectionRowMap.insert(r.collectionId, i);
+        }
+        currentY += r.rowHeight;
+    }
+    if (inCol) {
+        m_collectionHeights.push_back(currentY - colStartY);
+    }
+    m_totalHeight = currentY;
+}
+
+bool UnifiedGalleryModel::updateMediaProperty(qint64 mediaId, const QString& key, const QVariant& value) {
+    if (mediaId <= 0) return false;
+    bool updated = false;
+
+    // 1) Keep m_source in sync so future grid resizes preserve the updated value
+    for (auto& entry : m_source) {
+        for (auto& m : entry.media) {
+            if (m.id == mediaId) {
+                if (key == "rotation") m.rotation = value.toInt();
+                else if (key == "isStarred") m.isStarred = value.toBool();
+                else if (key == "isHidden") m.isHidden = value.toBool();
+                else if (key == "editStackJson") m.editStackJson = value.toString();
+            }
+        }
+    }
+
+    // 2) Update only the specific row(s) containing mediaId via dataChanged (no model reset)
+    for (int i = 0; i < m_rows.size(); ++i) {
+        auto& r = m_rows[i];
+        if (r.isHeader) continue;
+        bool rowModified = false;
+        for (int c = 0; c < r.items.size(); ++c) {
+            QVariantMap map = r.items[c].toMap();
+            if (map.value("id").toLongLong() == mediaId) {
+                map[key] = value;
+                r.items[c] = map;
+                rowModified = true;
+                updated = true;
+            }
+        }
+        if (rowModified) {
+            QModelIndex idx = index(i);
+            emit dataChanged(idx, idx, {ItemsRole});
+        }
+    }
+    return updated;
+}
+
+QHash<qint64, int> UnifiedGalleryModel::removeMediaById(qint64 mediaId) {
+    QHash<qint64, int> affectedCounts;
+    if (mediaId <= 0) return affectedCounts;
+
+    // Helper to build item map matching recalculateLayout()
+    auto makeItemMap = [](const CollectionRecord& col, const MediaRecord& m) {
+        QString encodedPath = QString::fromUtf8(QUrl::toPercentEncoding(m.fullPath));
+        QVariantMap map;
+        map["id"] = m.id;
+        map["collectionId"] = col.id;
+        map["collectionType"] = col.type;
+        map["collectionName"] = col.name;
+        map["filename"] = m.filename;
+        map["fullPath"] = m.fullPath;
+        map["thumbUrl"] = "image://thumb/" + encodedPath;
+        map["mediaUrlBase"] = "image://media/" + encodedPath;
+        map["fileSize"] = m.fileSize;
+        map["width"] = m.width;
+        map["height"] = m.height;
+        map["rotation"] = m.rotation;
+        map["isStarred"] = m.isStarred;
+        map["isHidden"] = m.isHidden;
+        map["hasGps"] = m.hasGps;
+        map["mediaType"] = m.mediaType;
+        map["editStackJson"] = m.editStackJson;
+        return map;
+    };
+
+    for (int sIdx = m_source.size() - 1; sIdx >= 0; --sIdx) {
+        auto& entry = m_source[sIdx];
+        int firstRemovedPos = -1;
+        for (int mIdx = entry.media.size() - 1; mIdx >= 0; --mIdx) {
+            if (entry.media[mIdx].id == mediaId) {
+                entry.media.removeAt(mIdx);
+                firstRemovedPos = mIdx;
+            }
+        }
+        if (firstRemovedPos < 0) continue;
+
+        entry.col.itemCount = entry.media.size();
+        affectedCounts.insert(entry.col.id, entry.col.itemCount);
+
+        const int headerIdx = m_collectionRowMap.value(entry.col.id, -1);
+        if (headerIdx < 0 || headerIdx >= m_rows.size()) continue;
+
+        int lastRowIdx = headerIdx;
+        while (lastRowIdx + 1 < m_rows.size() && !m_rows[lastRowIdx + 1].isHeader) {
+            ++lastRowIdx;
+        }
+        const int oldThumbRowCount = lastRowIdx - headerIdx;
+
+        // If a folder becomes empty, remove its header and thumbnail rows cleanly
+        if (entry.media.isEmpty() && entry.col.type != "album") {
+            beginRemoveRows(QModelIndex(), headerIdx, lastRowIdx);
+            m_rows.remove(headerIdx, lastRowIdx - headerIdx + 1);
+            endRemoveRows();
+            m_source.removeAt(sIdx);
+            rebuildOffsetsOnly();
+            continue;
+        }
+
+        // Update header item count in-place
+        m_rows[headerIdx].itemCount = entry.media.size();
+        emit dataChanged(index(headerIdx), index(headerIdx), {ItemCountRole});
+
+        const int newThumbRowCount = (entry.media.size() + m_columns - 1) / m_columns;
+        const int firstAffectedThumbRow = firstRemovedPos / m_columns;
+
+        // Update only thumbnail rows from the deleted item's row onward
+        for (int tr = firstAffectedThumbRow; tr < newThumbRowCount; ++tr) {
+            const int rowIdx = headerIdx + 1 + tr;
+            QVariantList rowItems;
+            const int startM = tr * m_columns;
+            const int endM = qMin(startM + m_columns, entry.media.size());
+            rowItems.reserve(endM - startM);
+            for (int j = startM; j < endM; ++j) {
+                rowItems.push_back(makeItemMap(entry.col, entry.media[j]));
+            }
+            m_rows[rowIdx].items = rowItems;
+        }
+
+        if (firstAffectedThumbRow < newThumbRowCount) {
+            emit dataChanged(index(headerIdx + 1 + firstAffectedThumbRow),
+                             index(headerIdx + newThumbRowCount),
+                             {ItemsRole});
+        }
+
+        // If the collection shrank by one or more trailing rows, remove only those trailing rows
+        if (newThumbRowCount < oldThumbRowCount) {
+            const int remStart = headerIdx + 1 + newThumbRowCount;
+            const int remEnd = lastRowIdx;
+            beginRemoveRows(QModelIndex(), remStart, remEnd);
+            m_rows.remove(remStart, remEnd - remStart + 1);
+            endRemoveRows();
+        }
+
+        rebuildOffsetsOnly();
+    }
+
+    return affectedCounts;
+}
+
 double UnifiedGalleryModel::yOffsetForCollection(qint64 collectionId) const {
     return m_collectionYMap.value(collectionId, 0.0);
 }

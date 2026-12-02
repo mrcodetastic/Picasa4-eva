@@ -485,23 +485,39 @@ void AppController::removeMediaListFromAlbum(qint64 albumId, const QVariantList&
 
 void AppController::rotateMedia(qint64 mediaId, int deltaDegrees) {
     auto rec = m_db->getMediaById(mediaId);
-    m_db->setMediaRotation(mediaId, rec.rotation + deltaDegrees);
-    reloadLibrary();
+    const int nextRot = (((rec.rotation + deltaDegrees) % 360) + 360) % 360;
+    m_db->setMediaRotation(mediaId, nextRot);
+    m_galleryModel.updateMediaProperty(mediaId, "rotation", nextRot);
 }
 
 void AppController::toggleStar(qint64 mediaId, bool currentStarred) {
-    m_db->setMediaStarred(mediaId, !currentStarred);
-    reloadLibrary();
+    const bool nextStarred = !currentStarred;
+    m_db->setMediaStarred(mediaId, nextStarred);
+    if (m_starredOnly && !nextStarred) {
+        auto affected = m_galleryModel.removeMediaById(mediaId);
+        for (auto it = affected.cbegin(); it != affected.cend(); ++it) {
+            m_collectionModel.updateCollectionItemCount(it.key(), it.value());
+        }
+    } else {
+        m_galleryModel.updateMediaProperty(mediaId, "isStarred", nextStarred);
+    }
 }
 
 void AppController::hideMedia(qint64 mediaId, bool hidden) {
     m_db->setMediaHidden(mediaId, hidden);
-    reloadLibrary();
+    if (hidden && !m_showHidden) {
+        auto affected = m_galleryModel.removeMediaById(mediaId);
+        for (auto it = affected.cbegin(); it != affected.cend(); ++it) {
+            m_collectionModel.updateCollectionItemCount(it.key(), it.value());
+        }
+    } else {
+        m_galleryModel.updateMediaProperty(mediaId, "isHidden", hidden);
+    }
 }
 
 void AppController::saveEditStack(qint64 mediaId, const QString& editJson) {
     m_db->setMediaEditStack(mediaId, editJson);
-    reloadLibrary();
+    m_galleryModel.updateMediaProperty(mediaId, "editStackJson", editJson);
 }
 
 void AppController::locateOnDisk(const QString& fullPath) {
@@ -533,7 +549,11 @@ void AppController::deleteFromDisk(qint64 mediaId, const QString& fullPath) {
     m_db->deleteMediaRecord(mediaId);
     m_statusText = tr("Moved \"%1\" to Recycle Bin / Trash.").arg(QFileInfo(fullPath).fileName());
     emit statusTextChanged();
-    reloadLibrary();
+    auto affected = m_galleryModel.removeMediaById(mediaId);
+    for (auto it = affected.cbegin(); it != affected.cend(); ++it) {
+        m_collectionModel.updateCollectionItemCount(it.key(), it.value());
+    }
+    emit albumsChanged();
 }
 
 void AppController::exportSelectionToFolder(const QUrl& destFolderUrl) {

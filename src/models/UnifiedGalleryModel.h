@@ -78,11 +78,15 @@ public:
     Q_INVOKABLE QVariantMap firstVisibleItem(double currentModelY) const;
     Q_INVOKABLE QVariantMap adjacentMediaItem(qint64 currentMediaId, int dx, int dy) const;
 
+    bool updateMediaProperty(qint64 mediaId, const QString& key, const QVariant& value);
+    QHash<qint64, int> removeMediaById(qint64 mediaId);
+
 signals:
     void layoutChanged();
 
 private:
     void recalculateLayout();
+    void rebuildOffsetsOnly();
 
     struct CachedCollection {
         CollectionRecord col;

@@ -1707,6 +1707,7 @@ ApplicationWindow {
                         }
                     }
                     function onLayoutChanged() { Qt.callLater(galleryView.updateScrollMetrics) }
+                    function onRowsRemoved() { Qt.callLater(galleryView.updateScrollMetrics) }
                 }
 
                 Timer {

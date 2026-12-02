@@ -35,6 +35,7 @@ public:
     Q_INVOKABLE int rowIndexForCollection(qint64 collectionId) const;
     Q_INVOKABLE qint64 firstCollectionId() const;
     Q_INVOKABLE qint64 adjacentCollectionId(qint64 currentCollectionId, int delta) const;
+    void updateCollectionItemCount(qint64 collectionId, int newCount);
 
 private:
     QVector<TreeRow> m_rows;

@@ -116,3 +116,23 @@ qint64 CollectionTreeModel::adjacentCollectionId(qint64 currentCollectionId, int
     }
     return currentCollectionId;
 }
+
+void CollectionTreeModel::updateCollectionItemCount(qint64 collectionId, int newCount) {
+    int idx = m_collectionRowMap.value(collectionId, -1);
+    if (idx < 0 || idx >= m_rows.size()) return;
+    if (newCount <= 0 && m_rows[idx].collection.type != "album") {
+        beginRemoveRows(QModelIndex(), idx, idx);
+        m_rows.removeAt(idx);
+        endRemoveRows();
+        m_collectionRowMap.clear();
+        for (int i = 0; i < m_rows.size(); ++i) {
+            if (!m_rows[i].isSectionHeader) {
+                m_collectionRowMap.insert(m_rows[i].collection.id, i);
+            }
+        }
+        return;
+    }
+    m_rows[idx].collection.itemCount = newCount;
+    QModelIndex mIdx = index(idx);
+    emit dataChanged(mIdx, mIdx, {ItemCountRole});
+}
