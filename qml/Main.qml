@@ -31,7 +31,6 @@ ApplicationWindow {
     property bool settingsReady: false
     property var lastCollectionId: 0
     property var pendingRestoreCollectionId: 0
-    property var pendingRestoreMediaId: 0
     property bool eKeyPressed: false
 
     onActiveChanged: {
@@ -69,8 +68,7 @@ ApplicationWindow {
             fontScale: window.fontScale,
             showCaptions: window.showCaptions,
             windowMaximized: isMax,
-            lastCollectionId: window.lastCollectionId ? Number(window.lastCollectionId) : 0,
-            lastMediaId: window.lastSelectedItem ? Number(window.lastSelectedItem.id) : 0
+            lastCollectionId: window.lastCollectionId ? Number(window.lastCollectionId) : 0
         }
         if (!isMax && window.width >= 600 && window.height >= 400) {
             patch.windowWidth = Math.round(window.width)
@@ -82,31 +80,9 @@ ApplicationWindow {
     function restoreLastSessionSelection() {
         galleryView.applyGridLayout(false)
 
-        var restoredItem = null
-        if (pendingRestoreMediaId > 0) {
-            var found = appController.galleryModel.itemById(pendingRestoreMediaId)
-            if (found && found.id) {
-                var nextIds = {}
-                nextIds[found.id] = true
-                selectedIds = nextIds
-                selectedItemsList = [found]
-                lastSelectedItem = found
-                restoredItem = found
-            }
-        }
-
         var targetRow = -1
         var targetY = -1
-        if (restoredItem) {
-            targetRow = appController.galleryModel.rowIndexForMedia(restoredItem.id)
-            if (targetRow >= 0) {
-                targetY = Math.max(0, appController.galleryModel.yOffsetForRow(targetRow) - 80)
-            }
-            if (restoredItem.collectionId && restoredItem.collectionId > 0) {
-                window.lastCollectionId = restoredItem.collectionId
-            }
-        }
-        if (targetRow < 0 && pendingRestoreCollectionId > 0) {
+        if (pendingRestoreCollectionId > 0) {
             targetRow = appController.galleryModel.rowIndexForCollection(pendingRestoreCollectionId)
             if (targetRow >= 0) {
                 targetY = appController.galleryModel.yOffsetForRow(targetRow)
@@ -115,7 +91,6 @@ ApplicationWindow {
         }
 
         pendingRestoreCollectionId = 0
-        pendingRestoreMediaId = 0
         window.settingsReady = true
 
         if (targetY >= 0) {
@@ -133,7 +108,6 @@ ApplicationWindow {
             restoreSessionTimer.stop()
         }
         pendingRestoreCollectionId = 0
-        pendingRestoreMediaId = 0
         window.settingsReady = true
     }
 
@@ -195,11 +169,8 @@ ApplicationWindow {
                 window.lastCollectionId = s.lastCollectionId
                 window.pendingRestoreCollectionId = s.lastCollectionId
             }
-            if (s.lastMediaId !== undefined && s.lastMediaId > 0) {
-                window.pendingRestoreMediaId = s.lastMediaId
-            }
         }
-        if (window.pendingRestoreMediaId > 0 || window.pendingRestoreCollectionId > 0) {
+        if (window.pendingRestoreCollectionId > 0) {
             restoreSessionTimer.start()
         } else {
             Qt.callLater(function() {
@@ -910,20 +881,16 @@ ApplicationWindow {
             }
 
             Button {
+                Layout.preferredHeight: 40
                 text: qsTr("✉ Email Selection")
                 enabled: appController.selectionTray.length > 0
                 onClicked: appController.emailSelection()
             }
 
             Button {
-                text: qsTr("Clear")
-                enabled: appController.selectionTray.length > 0
-                onClicked: appController.clearTray()
-            }
-
-            Button {
                 id: addToAlbumBtn
-                text: qsTr("+ Add to Album ▾")
+                Layout.preferredHeight: 40
+                text: qsTr("Add to Album ▾")
                 enabled: appController.selectionTray.length > 0
                 onClicked: trayAlbumMenu.popup(addToAlbumBtn, 0, addToAlbumBtn.height)
 
@@ -947,6 +914,13 @@ ApplicationWindow {
                         }
                     }
                 }
+            }
+
+            Button {
+                Layout.preferredHeight: 40
+                text: qsTr("Clear")
+                enabled: appController.selectionTray.length > 0
+                onClicked: appController.clearTray()
             }
 
             ToolSeparator {}
