@@ -31,7 +31,13 @@ ApplicationWindow {
     property bool settingsReady: false
     property var lastCollectionId: 0
     property var pendingRestoreCollectionId: 0
+    property real thumbZoomValue: 180
     property bool eKeyPressed: false
+
+    onThumbZoomValueChanged: {
+        galleryView.applyGridLayout(true)
+        window.scheduleSaveSettings()
+    }
 
     onActiveChanged: {
         if (!active) {
@@ -64,7 +70,7 @@ ApplicationWindow {
             inspectorTab: window.inspectorTab,
             inspectorPinned: window.inspectorPinned,
             inspectorVisible: window.inspectorVisible,
-            thumbSize: Math.round(thumbSlider.value),
+            thumbSize: Math.round(window.thumbZoomValue),
             fontScale: window.fontScale,
             showCaptions: window.showCaptions,
             windowMaximized: isMax,
@@ -164,7 +170,7 @@ ApplicationWindow {
             if (s.showCaptions !== undefined)
                 window.showCaptions = !!s.showCaptions
             if (s.thumbSize !== undefined)
-                thumbSlider.value = Math.max(110, Math.min(320, s.thumbSize))
+                window.thumbZoomValue = Math.max(110, Math.min(320, s.thumbSize))
             if (s.lastCollectionId !== undefined && s.lastCollectionId > 0) {
                 window.lastCollectionId = s.lastCollectionId
                 window.pendingRestoreCollectionId = s.lastCollectionId
@@ -590,8 +596,8 @@ ApplicationWindow {
         }
         Menu {
             title: "&View"
-            Action { text: qsTr("Small Thumbnails"); shortcut: "Ctrl+1"; onTriggered: thumbSlider.value = 130 }
-            Action { text: qsTr("Normal Thumbnails"); shortcut: "Ctrl+2"; onTriggered: thumbSlider.value = 180 }
+            Action { text: qsTr("Small Thumbnails"); shortcut: "Ctrl+1"; onTriggered: window.thumbZoomValue = 130 }
+            Action { text: qsTr("Normal Thumbnails"); shortcut: "Ctrl+2"; onTriggered: window.thumbZoomValue = 180 }
             Action {
                 text: qsTr("Edit View")
                 shortcut: "Ctrl+3"
@@ -1596,7 +1602,7 @@ ApplicationWindow {
 
                 function applyGridLayout(preserveScroll) {
                     if (width <= 0) return
-                    var grid = computeGridLayout(width, thumbSlider.value)
+                    var grid = computeGridLayout(width, window.thumbZoomValue)
                     if (appController.galleryModel.columns !== grid.columns
                             || Math.abs(appController.galleryModel.thumbSize - grid.thumbSize) > 0.5) {
                         if (preserveScroll) {
@@ -2778,7 +2784,9 @@ ApplicationWindow {
                 Label {
                     text: window.selectedItemsList.length > 0 ? (window.selectedItemsList.length + qsTr(" selected")) : ""
                     color: "#475569"
-                    font.pixelSize: Math.round(11 * window.fontScale)
+                    font.pixelSize: Math.round(12 * window.fontScale)
+                    verticalAlignment: Text.AlignVCenter
+                    Layout.alignment: Qt.AlignVCenter
                 }
 
                 Item { Layout.fillWidth: true }
@@ -2786,26 +2794,187 @@ ApplicationWindow {
                 Label {
                     text: appController.statusText
                     color: "#334155"
-                    font.pixelSize: Math.round(11 * window.fontScale)
+                    font.pixelSize: Math.round(12 * window.fontScale)
                     elide: Text.ElideRight
+                    verticalAlignment: Text.AlignVCenter
+                    Layout.alignment: Qt.AlignVCenter
                 }
 
-                ToolSeparator {}
+                ToolSeparator {
+                    Layout.alignment: Qt.AlignVCenter
+                }
 
-                Label { text: qsTr("Zoom:"); font.pixelSize: Math.round(11 * window.fontScale) }
-                Slider {
-                    id: thumbSlider
-                    from: 110
-                    to: 320
-                    value: 180
-                    Layout.preferredWidth: 110
-                    onValueChanged: {
-                        galleryView.applyGridLayout(true)
-                        window.scheduleSaveSettings()
+                // Segmented Fit / Fill / 1:1 controls (shown when viewing a media item)
+                Rectangle {
+                    visible: editOverlay.visible
+                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: zoomModeRow.implicitWidth + 4
+                    implicitHeight: 24
+                    radius: 5
+                    color: "#e2e8f0"
+                    border.color: "#cbd5e1"
+                    border.width: 1
+
+                    RowLayout {
+                        id: zoomModeRow
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        spacing: 2
+
+                        // Fit
+                        Rectangle {
+                            property bool active: editOverlay.fitMode
+                            implicitWidth: fitBtnLabel.implicitWidth + 14
+                            Layout.fillHeight: true
+                            radius: 3
+                            color: active ? "#ffffff" : (fitBtnArea.containsMouse ? "#f1f5f9" : "transparent")
+                            border.color: active ? "#94a3b8" : "transparent"
+                            border.width: active ? 1 : 0
+
+                            Label {
+                                id: fitBtnLabel
+                                anchors.centerIn: parent
+                                text: qsTr("Fit")
+                                font.pixelSize: Math.round(11 * window.fontScale)
+                                font.bold: parent.active
+                                color: parent.active ? "#1d4ed8" : "#334155"
+                            }
+                            MouseArea {
+                                id: fitBtnArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: editOverlay.setFitMode()
+                            }
+                        }
+
+                        // Fill (fills width of screen, cropping top/bottom if needed)
+                        Rectangle {
+                            property bool active: editOverlay.fillMode
+                            implicitWidth: fillBtnLabel.implicitWidth + 14
+                            Layout.fillHeight: true
+                            radius: 3
+                            color: active ? "#ffffff" : (fillBtnArea.containsMouse ? "#f1f5f9" : "transparent")
+                            border.color: active ? "#94a3b8" : "transparent"
+                            border.width: active ? 1 : 0
+
+                            Label {
+                                id: fillBtnLabel
+                                anchors.centerIn: parent
+                                text: qsTr("Fill")
+                                font.pixelSize: Math.round(11 * window.fontScale)
+                                font.bold: parent.active
+                                color: parent.active ? "#1d4ed8" : "#334155"
+                            }
+                            MouseArea {
+                                id: fillBtnArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: editOverlay.setFillMode()
+                            }
+                        }
+
+                        // 1:1 (photos only)
+                        Rectangle {
+                            visible: !editOverlay.isVideo
+                            property bool active: !editOverlay.fitMode && !editOverlay.fillMode && Math.abs(editOverlay.zoomFactor - 1.0) < 0.02
+                            implicitWidth: oneToOneLabel.implicitWidth + 14
+                            Layout.fillHeight: true
+                            radius: 3
+                            color: active ? "#ffffff" : (oneToOneArea.containsMouse ? "#f1f5f9" : "transparent")
+                            border.color: active ? "#94a3b8" : "transparent"
+                            border.width: active ? 1 : 0
+
+                            Label {
+                                id: oneToOneLabel
+                                anchors.centerIn: parent
+                                text: "1:1"
+                                font.pixelSize: Math.round(11 * window.fontScale)
+                                font.bold: parent.active
+                                color: parent.active ? "#1d4ed8" : "#334155"
+                            }
+                            MouseArea {
+                                id: oneToOneArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: editOverlay.setOneToOne()
+                            }
+                        }
                     }
                 }
 
-                ToolSeparator {}
+                Label {
+                    text: qsTr("Zoom:")
+                    color: "#334155"
+                    font.pixelSize: Math.round(12 * window.fontScale)
+                    verticalAlignment: Text.AlignVCenter
+                    Layout.alignment: Qt.AlignVCenter
+                }
+
+                Slider {
+                    id: zoomSlider
+                    Layout.preferredWidth: 118
+                    Layout.preferredHeight: 24
+                    Layout.alignment: Qt.AlignVCenter
+                    enabled: !editOverlay.visible || !editOverlay.isVideo
+                    opacity: enabled ? 1.0 : 0.45
+                    from: editOverlay.visible ? 0.1 : 110
+                    to: editOverlay.visible ? 4.0 : 320
+                    value: editOverlay.visible ? editOverlay.effectiveScale() : window.thumbZoomValue
+                    onMoved: {
+                        if (editOverlay.visible) {
+                            if (!editOverlay.isVideo) {
+                                editOverlay.applyZoom(value, false, 0, 0)
+                            }
+                        } else {
+                            window.thumbZoomValue = value
+                        }
+                    }
+
+                    background: Rectangle {
+                        x: zoomSlider.leftPadding
+                        y: zoomSlider.topPadding + zoomSlider.availableHeight / 2 - height / 2
+                        width: zoomSlider.availableWidth
+                        height: 4
+                        radius: 2
+                        color: "#cbd5e1"
+
+                        Rectangle {
+                            width: zoomSlider.visualPosition * parent.width
+                            height: parent.height
+                            radius: 2
+                            color: "#2563eb"
+                        }
+                    }
+
+                    handle: Rectangle {
+                        x: zoomSlider.leftPadding + zoomSlider.visualPosition * (zoomSlider.availableWidth - width)
+                        y: zoomSlider.topPadding + zoomSlider.availableHeight / 2 - height / 2
+                        width: 14
+                        height: 14
+                        radius: 7
+                        color: zoomSlider.pressed ? "#eff6ff" : "#ffffff"
+                        border.color: zoomSlider.pressed ? "#1d4ed8" : "#2563eb"
+                        border.width: 2
+                    }
+                }
+
+                Label {
+                    visible: editOverlay.visible && !editOverlay.isVideo
+                    color: "#475569"
+                    font.pixelSize: Math.round(12 * window.fontScale)
+                    Layout.preferredWidth: 38
+                    horizontalAlignment: Text.AlignRight
+                    verticalAlignment: Text.AlignVCenter
+                    Layout.alignment: Qt.AlignVCenter
+                    text: Math.round(editOverlay.effectiveScale() * 100) + "%"
+                }
+
+                ToolSeparator {
+                    Layout.alignment: Qt.AlignVCenter
+                }
 
                 ToolButton {
                     text: "👤"

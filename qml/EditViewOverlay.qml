@@ -32,6 +32,7 @@ Rectangle {
 
     // Zoom state
     property bool fitMode: true
+    property bool fillMode: false
     property real zoomFactor: 1.0
     property bool hasUserPanned: false
     property bool hasUserZoomed: false
@@ -149,8 +150,39 @@ Rectangle {
         return Math.min(availW / mainImage.sourceSize.width, availH / mainImage.sourceSize.height)
     }
 
+    function computeFillScale() {
+        if (mainImage.sourceSize.width <= 0 || canvasFlickable.width <= 0) return 1.0
+        return Math.max(64, canvasFlickable.width) / mainImage.sourceSize.width
+    }
+
     function effectiveScale() {
-        return fitMode ? computeFitScale() : zoomFactor
+        if (fitMode) return computeFitScale()
+        if (fillMode) return computeFillScale()
+        return zoomFactor
+    }
+
+    function setFitMode() {
+        fitMode = true
+        fillMode = false
+        hasUserPanned = false
+        hasUserZoomed = false
+        canvasFlickable.contentX = 0
+        canvasFlickable.contentY = 0
+    }
+
+    function setFillMode() {
+        fitMode = false
+        fillMode = true
+        hasUserPanned = false
+        hasUserZoomed = false
+        Qt.callLater(function() {
+            canvasFlickable.contentX = Math.max(0, (canvasFlickable.contentWidth - canvasFlickable.width) / 2.0)
+            canvasFlickable.contentY = Math.max(0, (canvasFlickable.contentHeight - canvasFlickable.height) / 2.0)
+        })
+    }
+
+    function setOneToOne() {
+        applyZoom(1.0, false, 0, 0)
     }
 
     // Zoom to newScale while anchoring a specific image point (u, v) to viewport point (viewX, viewY).
@@ -166,6 +198,7 @@ Rectangle {
 
         if (srcW <= 0 || srcH <= 0 || viewW <= 0 || viewH <= 0) {
             fitMode = false
+            fillMode = false
             zoomFactor = clampedScale
             return
         }
@@ -173,8 +206,9 @@ Rectangle {
         var oldScale = effectiveScale()
         var oldScaledW = srcW * oldScale
         var oldScaledH = srcH * oldScale
-        var oldContentW = Math.max(viewW, oldScaledW + 36)
-        var oldContentH = Math.max(viewH, oldScaledH + 36)
+        var oldPad = fillMode ? 0 : 36
+        var oldContentW = Math.max(viewW, oldScaledW + oldPad)
+        var oldContentH = Math.max(viewH, oldScaledH + oldPad)
         var oldImgLeft = (oldContentW - oldScaledW) / 2.0
         var oldImgTop = (oldContentH - oldScaledH) / 2.0
 
@@ -199,6 +233,7 @@ Rectangle {
         }
 
         fitMode = false
+        fillMode = false
         zoomFactor = clampedScale
 
         var newScaledW = srcW * clampedScale
@@ -263,6 +298,7 @@ Rectangle {
         undoStack = []
         redoStack = []
         fitMode = true
+        fillMode = false
         zoomFactor = 1.0
         hasUserPanned = false
         hasUserZoomed = false
@@ -762,8 +798,8 @@ Rectangle {
                         anchors.fill: parent
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
-                        contentWidth: Math.max(width, scaledW + 36)
-                        contentHeight: Math.max(height, scaledH + 36)
+                        contentWidth: Math.max(width, root.fillMode ? scaledW : (scaledW + 36))
+                        contentHeight: Math.max(height, root.fillMode ? scaledH : (scaledH + 36))
 
                         property real currentScale: root.effectiveScale()
                         property real scaledW: mainImage.sourceSize.width > 0 ? mainImage.sourceSize.width * currentScale : 0
@@ -820,16 +856,16 @@ Rectangle {
                         Image {
                             visible: videoPlayer.playbackState === MediaPlayer.StoppedState
                             anchors.fill: parent
-                            anchors.margins: 16
+                            anchors.margins: root.fillMode ? 0 : 16
                             source: root.currentItem ? root.currentItem.thumbUrl : ""
-                            fillMode: Image.PreserveAspectFit
+                            fillMode: root.fillMode ? Image.PreserveAspectCrop : Image.PreserveAspectFit
                             asynchronous: true
                         }
 
                         VideoOutput {
                             id: videoSurface
                             anchors.fill: parent
-                            fillMode: VideoOutput.PreserveAspectFit
+                            fillMode: root.fillMode ? VideoOutput.PreserveAspectCrop : VideoOutput.PreserveAspectFit
                         }
 
                         MouseArea {
@@ -1020,11 +1056,19 @@ Rectangle {
                     }
                 }
 
-                // Blue Photo/Video Info & Zoom Bar (Picasa-style)
+                // Subtle Photo/Video Info Bar
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 32
-                    color: "#2b78b8"
+                    Layout.preferredHeight: 28
+                    color: "#e2e8f0"
+
+                    Rectangle {
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        height: 1
+                        color: "#cbd5e1"
+                    }
 
                     RowLayout {
                         anchors.fill: parent
@@ -1033,11 +1077,12 @@ Rectangle {
                         spacing: 12
 
                         Label {
-                            color: "#ffffff"
+                            color: "#334155"
                             font.pixelSize: 12
-                            font.bold: true
+                            font.bold: false
                             elide: Text.ElideRight
                             Layout.fillWidth: true
+                            verticalAlignment: Text.AlignVCenter
                             text: {
                                 if (!root.currentItem) return ""
                                 var parts = []
@@ -1053,45 +1098,6 @@ Rectangle {
                                 }
                                 return parts.join("   •   ")
                             }
-                        }
-
-                        // Fit / 1:1 / Zoom Controls
-                        Button {
-                            text: qsTr("Fit")
-                            font.pixelSize: 11
-                            implicitHeight: 24
-                            highlighted: root.fitMode
-                            onClicked: {
-                                root.fitMode = true
-                                root.hasUserPanned = false
-                                root.hasUserZoomed = false
-                                canvasFlickable.contentX = 0
-                                canvasFlickable.contentY = 0
-                            }
-                        }
-
-                        Button {
-                            text: "1:1"
-                            font.pixelSize: 11
-                            implicitHeight: 24
-                            highlighted: !root.fitMode && Math.abs(root.zoomFactor - 1.0) < 0.02
-                            onClicked: root.applyZoom(1.0, false, 0, 0)
-                        }
-
-                        Slider {
-                            id: viewerZoomSlider
-                            from: 0.1
-                            to: 4.0
-                            value: root.effectiveScale()
-                            Layout.preferredWidth: 110
-                            onMoved: root.applyZoom(value, false, 0, 0)
-                        }
-
-                        Label {
-                            color: "#e2e8f0"
-                            font.pixelSize: 11
-                            Layout.preferredWidth: 40
-                            text: Math.round(root.effectiveScale() * 100) + "%"
                         }
                     }
                 }
