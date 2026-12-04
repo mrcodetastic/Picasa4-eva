@@ -369,12 +369,28 @@ Rectangle {
         }
     }
 
+    function handleCtrlWheel(event) {
+        if (event.modifiers & Qt.ControlModifier) {
+            if (event.angleDelta.y > 0) {
+                selectIndex(currentIndex + 1)
+            } else if (event.angleDelta.y < 0) {
+                selectIndex(currentIndex - 1)
+            }
+            event.accepted = true
+            return true
+        }
+        return false
+    }
+
     // Swallow clicks/scrolls so pointer events don't leak through to the gallery behind the overlay
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.AllButtons
         hoverEnabled: true
-        onWheel: function(wheel) { wheel.accepted = true }
+        onWheel: function(wheel) {
+            root.handleCtrlWheel(wheel)
+            wheel.accepted = true
+        }
     }
 
     ColumnLayout {
@@ -870,9 +886,10 @@ Rectangle {
                             }
                         }
 
-                        // Mouse wheel zoom centered on pointer position
+                        // Mouse wheel zoom centered on pointer position (Ctrl+wheel navigates prev/next media)
                         WheelHandler {
                             onWheel: function(event) {
+                                if (root.handleCtrlWheel(event)) return
                                 var cur = root.effectiveScale()
                                 var factor = event.angleDelta.y > 0 ? 1.15 : (1.0 / 1.15)
                                 root.applyZoom(cur * factor, true, event.x, event.y)
