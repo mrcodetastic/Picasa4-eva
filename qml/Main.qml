@@ -665,6 +665,24 @@ ApplicationWindow {
         onActivated: galleryView.stopAutoscroll()
     }
 
+    Shortcut {
+        sequence: "Ctrl+D"
+        context: Qt.WindowShortcut
+        enabled: !editOverlay.visible && !searchBox.activeFocus
+                 && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !folderManagerDialog.opened && !androidImportDialog.opened
+                 && !helpGuideDialog.opened && !aboutDialog.opened
+                 && window.selectedItemsList.length > 0
+        onActivated: {
+            var items = window.selectedItemsList.slice()
+            for (var i = 0; i < items.length; ++i) {
+                appController.deleteFromDisk(items[i].id, items[i].fullPath)
+            }
+            window.selectedIds = ({})
+            window.selectedItemsList = []
+        }
+    }
+
     menuBar: MenuBar {
         Menu {
             title: "&File"
