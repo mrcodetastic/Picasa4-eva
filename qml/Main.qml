@@ -507,8 +507,8 @@ ApplicationWindow {
         title: qsTr("Picasa 4 (ever) Help Guide")
         modal: true
         anchors.centerIn: parent
-        width: 680
-        height: 540
+        width: 720
+        height: 600
         standardButtons: Dialog.Close
 
         ScrollView {
@@ -521,7 +521,7 @@ ApplicationWindow {
                 spacing: 10
 
                 Label {
-                    text: qsTr("Quick Start & Features")
+                    text: qsTr("Quick Start, Shortcuts & Features")
                     font.bold: true
                     font.pointSize: Math.round(15 * window.fontScale)
                     color: "#0f172a"
@@ -537,18 +537,28 @@ ApplicationWindow {
                         qsTr("<b>1. Browsing &amp; Selecting Thumbnails</b><br/>") +
                         "• <b>Click</b> a thumbnail to select it (speculatively pre-decodes it in the background for instant viewing).<br/>" +
                         "• <b>Ctrl + Click</b> to toggle individual items; <b>Shift + Click</b> to select a contiguous range.<br/>" +
-                        "• Hover over any thumbnail and click the rounded <b>+ Add</b> pill to lift it into the bottom Selection Tray.<br/>" +
-                        "• Press <b>Page Up / Page Down</b> to jump smoothly between folders.<br/><br/>" +
-                        "<b>2. Viewing &amp; Non-Destructive Editing</b><br/>" +
-                        "• <b>Double-click</b> any photo/video (or press <b>Ctrl+3</b>) to open the viewer while keeping the left folder pane visible.<br/>" +
-                        "• Use <b>Left / Right</b> arrows or the top filmstrip to navigate (neighboring images are pre-decoded automatically). Press <b>Esc</b> to return.<br/>" +
-                        "• Apply non-destructive fixes (I'm Feeling Lucky, Auto Contrast, Auto Colour, Black &amp; White, Fill Light, Brightness, Contrast, Warmth, Rotate) and click <b>Save Edits</b>.<br/>" +
-                        "• Use <b>Fit</b>, <b>1:1</b>, the zoom slider, or mouse wheel to zoom and pan.<br/><br/>" +
-                        "<b>3. Search, Filters &amp; Sorting</b><br/>" +
-                        "• The top-right search bar filters both <b>collection/album titles</b> and filenames.<br/>" +
-                        "• Use the quick filter buttons next to search for <b>Videos</b>, <b>Starred</b>, and <b>Location (GPS)</b>.<br/>" +
-                        "• Open <b>View → Sort Collections</b> or <b>View → Sort Thumbnails</b> to sort by Date, Recent Changes, Size, Name, or Reverse Sort.<br/><br/>" +
-                        "<b>4. Moving Libraries Without Losing Metadata</b><br/>" +
+                        "• <b>Arrow Keys</b> move between thumbnails; <b>Tab</b> switches focus between the folder sidebar and gallery.<br/>" +
+                        "• <b>Page Up / Page Down</b> jump smoothly between folders; <b>Esc</b> stops middle-click autoscroll.<br/>" +
+                        "• Hover over any thumbnail and click <b>+ Add</b> to lift it into the Selection Tray (hold <b>E</b> while hovering in the tray for a large preview).<br/><br/>" +
+                        "<b>2. Organizing &amp; Moving Files on Disk</b><br/>" +
+                        "• <b>Ctrl+M</b>: Open <b>Move to Folder</b> (type-to-filter folders, pinned Recent folders, and inline <b>+ New Folder</b>).<br/>" +
+                        "• <b>Ctrl+Shift+M</b>: <b>Move to New Folder</b> directly on disk (with optional <b>+ Date</b> prefix).<br/>" +
+                        "• <b>Shift+M</b>: Quick-repeat move to the last destination folder.<br/>" +
+                        "• <b>Drag &amp; Drop</b>: Drag selected thumbnail(s) onto any folder in the left sidebar.<br/>" +
+                        "• <b>Ctrl+D</b>: Move selected item(s) to the Recycle Bin / Trash.<br/>" +
+                        "• <b>Ctrl+Z</b>: Undo the last disk move (including <b>Organize by Date</b>).<br/>" +
+                        "• <b>Right-click any folder</b> for <i>Rename</i>, <i>New Subfolder</i>, <i>Merge into Folder</i>, <i>Organize by Date</i>, <i>Go to Folder on Disk</i>, or <i>Delete Folder</i>.<br/><br/>" +
+                        "<b>3. Edit View (Photo &amp; Video Viewer)</b><br/>" +
+                        "• <b>Double-click</b>, <b>Enter</b>, or <b>Ctrl+3</b> to open Edit View; <b>Esc</b> to return to the library.<br/>" +
+                        "• <b>Left / Right Arrows</b> or <b>Ctrl + Mouse Wheel</b> (up = next, down = previous) to step through photos and videos.<br/>" +
+                        "• <b>Mouse Wheel</b> zooms at the cursor; <b>Ctrl+R</b> rotates 90° clockwise.<br/>" +
+                        "• <b>Ctrl+M</b> (Move), <b>Shift+M</b> (Repeat Last Move), and <b>Ctrl+D</b> (Recycle Bin) act on the current item and auto-advance.<br/>" +
+                        "• <b>Ctrl+Z</b> undoes the last image edit (or last disk move).<br/><br/>" +
+                        "<b>4. Albums, View &amp; App Shortcuts</b><br/>" +
+                        "• <b>Ctrl+N</b>: New Album &nbsp;&nbsp;• <b>Ctrl+Shift+S</b>: Export Selection &nbsp;&nbsp;• <b>F1</b>: Help Guide<br/>" +
+                        "• <b>Ctrl+1 / Ctrl+2</b>: Small / Normal thumbnails &nbsp;&nbsp;• <b>Ctrl++ / Ctrl+-</b>: Increase / Decrease UI font size<br/>" +
+                        "• The top-right search bar filters both <b>collection/album titles</b> and filenames, alongside quick filters for <b>Videos</b>, <b>Starred</b>, and <b>Location (GPS)</b>.<br/><br/>" +
+                        "<b>5. Moving Libraries Without Losing Metadata</b><br/>" +
                         "• Open <b>Tools → Folder Manager</b> and click <b>Relocate...</b> to move a watched folder (e.g. C:\\photos → D:\\photos2) instantaneously with zero re-scan.<br/>" +
                         "• Ad-hoc file moves and renames are automatically re-attached via fast content fingerprinting."
                 }
