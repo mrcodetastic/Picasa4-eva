@@ -112,23 +112,25 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath) {
         QDir dir(dirPath);
         QFileInfoList entries = dir.entryInfoList(QDir::Files | QDir::Readable, QDir::Name);
         QVector<QFileInfo> mediaFiles;
-        qint64 newestTime = 0;
+        qint64 newestMtime = 0;
 
         for (const QFileInfo& fi : entries) {
             int mediaType = 0;
             if (isSupportedMedia(fi, mediaType)) {
                 mediaFiles.push_back(fi);
                 qint64 mt = fi.lastModified().toSecsSinceEpoch();
-                if (mt > newestTime) newestTime = mt;
+                if (mt > newestMtime) newestMtime = mt;
             }
         }
 
         if (mediaFiles.isEmpty()) continue;
 
-        qint64 colId = m_db->upsertFolderCollection(dirPath, dir.dirName(), newestTime);
+        qint64 colId = m_db->upsertFolderCollection(dirPath, dir.dirName(), newestMtime);
         if (colId < 0) continue;
 
         QSet<QString> existingNames;
+        double sumCaptureDate = 0.0;
+        int captureDateCount = 0;
         for (const QFileInfo& fi : mediaFiles) {
             int mediaType = 0;
             isSupportedMedia(fi, mediaType);
@@ -141,7 +143,16 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath) {
             rec.fileSize = fi.size();
             rec.fileMtime = fi.lastModified().toSecsSinceEpoch();
             rec.mediaType = mediaType;
-            rec.dateTaken = rec.fileMtime;
+
+            const QDateTime birthDt = fi.birthTime();
+            const qint64 fallbackDate = birthDt.isValid() ? birthDt.toSecsSinceEpoch() : rec.fileMtime;
+            const auto scanMeta = MediaMetadataReader::readScanMetadata(rec.fullPath, mediaType, fallbackDate);
+            rec.dateTaken = scanMeta.dateTaken;
+            rec.hasGps = scanMeta.hasGps;
+            if (rec.dateTaken > 0) {
+                sumCaptureDate += static_cast<double>(rec.dateTaken);
+                ++captureDateCount;
+            }
 
             if (mediaType == 0) {
                 QImageReader reader(rec.fullPath);
@@ -151,10 +162,13 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath) {
                     rec.height = sz.height();
                 }
             }
-            rec.hasGps = MediaMetadataReader::hasEmbeddedGps(rec.fullPath, mediaType);
             rec.fileFingerprint = computeFileFingerprint(rec.fullPath, rec.fileSize);
             m_db->upsertMediaItem(rec);
             ++processed;
+        }
+        if (captureDateCount > 0) {
+            const qint64 avgCaptureDate = static_cast<qint64>(qRound64(sumCaptureDate / captureDateCount));
+            m_db->upsertFolderCollection(dirPath, dir.dirName(), avgCaptureDate);
         }
         m_db->removeMissingMediaInFolder(colId, existingNames);
     }

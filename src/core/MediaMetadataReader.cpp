@@ -9,6 +9,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QRegularExpression>
+#include <QVector>
 #include <QtEndian>
 #include <cmath>
 
@@ -71,12 +73,31 @@ void parseIfd(const QByteArray& data, int tiffStart, int ifdRelOffset, bool litt
                 if (type == 3) out["orientation"] = static_cast<int>(readU16(data, entry + 8, littleEndian));
                 break;
             case 0x0132: // DateTime
-                if (type == 2 && !out.contains("dateTaken")) {
-                    out["dateTaken"] = readAscii(data, tiffStart, entry, numVals, littleEndian);
+                if (type == 2) {
+                    const QString val = readAscii(data, tiffStart, entry, numVals, littleEndian);
+                    if (!val.isEmpty()) {
+                        out["exifDateTime"] = val;
+                        if (!out.contains("dateTaken")) out["dateTaken"] = val;
+                    }
                 }
                 break;
             case 0x9003: // DateTimeOriginal
-                if (type == 2) out["dateTaken"] = readAscii(data, tiffStart, entry, numVals, littleEndian);
+                if (type == 2) {
+                    const QString val = readAscii(data, tiffStart, entry, numVals, littleEndian);
+                    if (!val.isEmpty()) {
+                        out["exifDateTimeOriginal"] = val;
+                        out["dateTaken"] = val;
+                    }
+                }
+                break;
+            case 0x9004: // DateTimeDigitized
+                if (type == 2) {
+                    const QString val = readAscii(data, tiffStart, entry, numVals, littleEndian);
+                    if (!val.isEmpty()) {
+                        out["exifDateTimeDigitized"] = val;
+                        if (!out.contains("exifDateTimeOriginal")) out["dateTaken"] = val;
+                    }
+                }
                 break;
             case 0x829A: // ExposureTime
                 if (type == 5) {
@@ -191,46 +212,320 @@ void parseGpsIfd(const QByteArray& data, int tiffStart, int gpsRelOffset, bool l
     }
 }
 
+bool parseTiffBuffer(const QByteArray& data, int tiffStart, QVariantMap& out) {
+    if (tiffStart < 0 || tiffStart + 8 > data.size()) return false;
+
+    bool littleEndian = false;
+    if (data[tiffStart] == 'I' && data[tiffStart + 1] == 'I') {
+        littleEndian = true;
+    } else if (data[tiffStart] == 'M' && data[tiffStart + 1] == 'M') {
+        littleEndian = false;
+    } else {
+        return false;
+    }
+
+    if (readU16(data, tiffStart + 2, littleEndian) != 42) return false;
+    int firstIfd = static_cast<int>(readU32(data, tiffStart + 4, littleEndian));
+
+    int exifIfdRel = -1;
+    int gpsIfdRel = -1;
+    parseIfd(data, tiffStart, firstIfd, littleEndian, out, exifIfdRel, gpsIfdRel);
+    if (exifIfdRel > 0) {
+        int dummy1 = -1, dummy2 = -1;
+        parseIfd(data, tiffStart, exifIfdRel, littleEndian, out, dummy1, dummy2);
+    }
+    if (gpsIfdRel > 0) {
+        parseGpsIfd(data, tiffStart, gpsIfdRel, littleEndian, out);
+    }
+    return true;
+}
+
+quint64 readUintNBE(const QByteArray& data, int offset, int numBytes) {
+    if (numBytes <= 0 || offset < 0 || offset + numBytes > data.size()) return 0;
+    quint64 val = 0;
+    for (int i = 0; i < numBytes; ++i) {
+        val = (val << 8) | static_cast<uchar>(data[offset + i]);
+    }
+    return val;
+}
+
+// Parse ISO BMFF (HEIC/HEIF) meta -> iinf (Exif item_id) -> iloc (offset, length) -> TIFF payload
+bool extractHeifExifTiff(QFile& file, QByteArray& outTiff) {
+    const qint64 fileSize = file.size();
+    qint64 pos = 0;
+    QByteArray metaBuf;
+
+    while (pos + 8 <= fileSize) {
+        if (!file.seek(pos)) break;
+        QByteArray hdr = file.read(16);
+        if (hdr.size() < 8) break;
+        quint64 boxSize = readU32(hdr, 0, false);
+        QByteArray boxType = hdr.mid(4, 4);
+        int headerLen = 8;
+        if (boxSize == 1) {
+            if (hdr.size() < 16) break;
+            boxSize = readUintNBE(hdr, 8, 8);
+            headerLen = 16;
+        } else if (boxSize == 0) {
+            boxSize = static_cast<quint64>(fileSize - pos);
+        }
+        if (boxSize < static_cast<quint64>(headerLen) || pos + static_cast<qint64>(boxSize) > fileSize) break;
+
+        if (boxType == "meta") {
+            const qint64 payloadSize = static_cast<qint64>(boxSize) - headerLen;
+            if (payloadSize > 4 && payloadSize <= 4 * 1024 * 1024) {
+                file.seek(pos + headerLen);
+                metaBuf = file.read(payloadSize);
+            }
+            break;
+        }
+        pos += static_cast<qint64>(boxSize);
+    }
+
+    if (metaBuf.size() < 12) return false;
+
+    // meta is a FullBox: skip 4-byte version/flags
+    quint32 exifItemId = 0;
+    bool foundExifId = false;
+    QByteArray ilocPayload;
+
+    int mpos = 4;
+    while (mpos + 8 <= metaBuf.size()) {
+        quint32 sz = readU32(metaBuf, mpos, false);
+        QByteArray type = metaBuf.mid(mpos + 4, 4);
+        if (sz < 8 || mpos + static_cast<int>(sz) > metaBuf.size()) break;
+
+        if (type == "iinf" && sz > 14) {
+            int p = mpos + 8;
+            int version = static_cast<uchar>(metaBuf[p]);
+            p += 4; // version + flags
+            quint32 entryCount = (version == 0) ? readU16(metaBuf, p, false) : readU32(metaBuf, p, false);
+            p += (version == 0) ? 2 : 4;
+            int iinfEnd = mpos + static_cast<int>(sz);
+            for (quint32 i = 0; i < entryCount && p + 8 <= iinfEnd; ++i) {
+                quint32 esz = readU32(metaBuf, p, false);
+                QByteArray etype = metaBuf.mid(p + 4, 4);
+                if (esz < 8 || p + static_cast<int>(esz) > iinfEnd) break;
+                if (etype == "infe" && esz >= 20) {
+                    int ep = p + 8;
+                    int ev = static_cast<uchar>(metaBuf[ep]);
+                    ep += 4;
+                    if (ev == 2 && ep + 8 <= p + static_cast<int>(esz)) {
+                        quint16 id = readU16(metaBuf, ep, false);
+                        QByteArray itemType = metaBuf.mid(ep + 4, 4);
+                        if (itemType == "Exif") { exifItemId = id; foundExifId = true; }
+                    } else if (ev >= 3 && ep + 10 <= p + static_cast<int>(esz)) {
+                        quint32 id = readU32(metaBuf, ep, false);
+                        QByteArray itemType = metaBuf.mid(ep + 6, 4);
+                        if (itemType == "Exif") { exifItemId = id; foundExifId = true; }
+                    }
+                }
+                p += static_cast<int>(esz);
+            }
+        } else if (type == "iloc" && sz > 16) {
+            ilocPayload = metaBuf.mid(mpos + 8, static_cast<int>(sz) - 8);
+        }
+        mpos += static_cast<int>(sz);
+    }
+
+    if (!foundExifId || ilocPayload.size() < 8) return false;
+
+    int ip = 0;
+    int version = static_cast<uchar>(ilocPayload[ip]);
+    ip += 4; // version + flags
+    int offsetSize = (static_cast<uchar>(ilocPayload[ip]) >> 4) & 0x0F;
+    int lengthSize = static_cast<uchar>(ilocPayload[ip]) & 0x0F;
+    int baseOffsetSize = (static_cast<uchar>(ilocPayload[ip + 1]) >> 4) & 0x0F;
+    int indexSize = (version == 1 || version == 2) ? (static_cast<uchar>(ilocPayload[ip + 1]) & 0x0F) : 0;
+    ip += 2;
+
+    quint32 itemCount = (version < 2) ? readU16(ilocPayload, ip, false) : readU32(ilocPayload, ip, false);
+    ip += (version < 2) ? 2 : 4;
+
+    for (quint32 i = 0; i < itemCount && ip < ilocPayload.size(); ++i) {
+        quint32 itemId = (version < 2) ? readU16(ilocPayload, ip, false) : readU32(ilocPayload, ip, false);
+        ip += (version < 2) ? 2 : 4;
+        if (version == 1 || version == 2) ip += 2; // construction_method
+        ip += 2; // data_reference_index
+        quint64 baseOffset = readUintNBE(ilocPayload, ip, baseOffsetSize);
+        ip += baseOffsetSize;
+        if (ip + 2 > ilocPayload.size()) break;
+        quint16 extentCount = readU16(ilocPayload, ip, false);
+        ip += 2;
+
+        for (quint16 e = 0; e < extentCount; ++e) {
+            if (version == 1 || version == 2) ip += indexSize;
+            quint64 extOffset = readUintNBE(ilocPayload, ip, offsetSize);
+            ip += offsetSize;
+            quint64 extLen = readUintNBE(ilocPayload, ip, lengthSize);
+            ip += lengthSize;
+
+            if (itemId == exifItemId && extLen > 8 && extLen <= 2 * 1024 * 1024) {
+                const qint64 absOff = static_cast<qint64>(baseOffset + extOffset);
+                if (absOff >= 0 && absOff + static_cast<qint64>(extLen) <= fileSize) {
+                    if (!file.seek(absOff)) return false;
+                    QByteArray rawExif = file.read(static_cast<qint64>(extLen));
+                    if (rawExif.size() < 8) return false;
+                    // HEIF Exif item starts with 4-byte exif_tiff_header_offset
+                    quint32 tiffRel = readU32(rawExif, 0, false);
+                    int tiffOff = 4 + static_cast<int>(tiffRel);
+                    if (tiffOff >= 4 && tiffOff + 8 <= rawExif.size()) {
+                        outTiff = rawExif.mid(tiffOff);
+                        return true;
+                    }
+                    int exifMagic = rawExif.indexOf(QByteArray("Exif\0\0", 6));
+                    if (exifMagic >= 0 && exifMagic + 6 < rawExif.size()) {
+                        outTiff = rawExif.mid(exifMagic + 6);
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+
 void parseExifFromFile(const QString& fullPath, QVariantMap& out) {
     QFile file(fullPath);
     if (!file.open(QIODevice::ReadOnly)) return;
 
-    // Read up to 256 KB from the beginning (covers JPEG APP1 and HEIC/HEIF Exif boxes)
+    // Read up to 256 KB from the beginning (covers JPEG APP1 and header-first files)
     QByteArray header = file.read(262144);
     int exifPos = header.indexOf(QByteArray("Exif\0\0", 6));
-    int tiffStart = -1;
-
-    if (exifPos >= 0) {
-        tiffStart = exifPos + 6;
-    } else if (header.size() >= 8 && ((header[0] == 'I' && header[1] == 'I') || (header[0] == 'M' && header[1] == 'M'))) {
-        // Raw TIFF file
-        tiffStart = 0;
-    }
-
-    if (tiffStart < 0 || tiffStart + 8 > header.size()) return;
-
-    bool littleEndian = false;
-    if (header[tiffStart] == 'I' && header[tiffStart + 1] == 'I') {
-        littleEndian = true;
-    } else if (header[tiffStart] == 'M' && header[tiffStart + 1] == 'M') {
-        littleEndian = false;
-    } else {
+    if (exifPos >= 0 && parseTiffBuffer(header, exifPos + 6, out)) {
         return;
     }
 
-    if (readU16(header, tiffStart + 2, littleEndian) != 42) return;
-    int firstIfd = static_cast<int>(readU32(header, tiffStart + 4, littleEndian));
+    // Raw TIFF file
+    if (header.size() >= 8 && ((header[0] == 'I' && header[1] == 'I') || (header[0] == 'M' && header[1] == 'M'))) {
+        if (parseTiffBuffer(header, 0, out)) return;
+    }
 
-    int exifIfdRel = -1;
-    int gpsIfdRel = -1;
-    parseIfd(header, tiffStart, firstIfd, littleEndian, out, exifIfdRel, gpsIfdRel);
-    if (exifIfdRel > 0) {
-        int dummy1 = -1, dummy2 = -1;
-        parseIfd(header, tiffStart, exifIfdRel, littleEndian, out, dummy1, dummy2);
+    // ISO BMFF (HEIC/HEIF): locate Exif item via meta -> iinf/iloc (handles Exif stored after mdat)
+    if (header.size() >= 12 && header.mid(4, 4) == "ftyp") {
+        QByteArray tiffBuf;
+        if (extractHeifExifTiff(file, tiffBuf) && parseTiffBuffer(tiffBuf, 0, out)) {
+            return;
+        }
     }
-    if (gpsIfdRel > 0) {
-        parseGpsIfd(header, tiffStart, gpsIfdRel, littleEndian, out);
+
+    // Fallback: check tail 256 KB for trailing Exif blocks
+    const qint64 sz = file.size();
+    if (sz > 262144) {
+        file.seek(qMax<qint64>(0, sz - 262144));
+        QByteArray tail = file.read(262144);
+        int tailExif = tail.indexOf(QByteArray("Exif\0\0", 6));
+        if (tailExif >= 0) {
+            parseTiffBuffer(tail, tailExif + 6, out);
+        }
     }
+}
+
+QDateTime parseIsoLikeDateTime(const QString& raw) {
+    const QString s = raw.trimmed();
+    if (s.isEmpty()) return {};
+    QDateTime dt = QDateTime::fromString(s, Qt::ISODate);
+    if (!dt.isValid()) dt = QDateTime::fromString(s, Qt::ISODateWithMs);
+    if (!dt.isValid() && s.size() >= 19) {
+        dt = QDateTime::fromString(s.left(19), "yyyy-MM-ddTHH:mm:ss");
+    }
+    if (!dt.isValid() && s.size() >= 19) {
+        dt = QDateTime::fromString(s.left(19), "yyyy-MM-dd HH:mm:ss");
+    }
+    if (dt.isValid() && dt.date().year() >= 1970 && dt.date().year() <= 2100) {
+        return dt;
+    }
+    return {};
+}
+
+// Fast native MP4/MOV/M4V/3GP capture date extractor (walks top-level boxes, skips mdat)
+QDateTime parseVideoDateFromFile(const QString& fullPath) {
+    QFile file(fullPath);
+    if (!file.open(QIODevice::ReadOnly)) return {};
+
+    const qint64 fileSize = file.size();
+    qint64 pos = 0;
+    QByteArray moovBuf;
+
+    while (pos + 8 <= fileSize) {
+        if (!file.seek(pos)) break;
+        QByteArray hdr = file.read(16);
+        if (hdr.size() < 8) break;
+        quint64 boxSize = readU32(hdr, 0, false);
+        QByteArray boxType = hdr.mid(4, 4);
+        int headerLen = 8;
+        if (boxSize == 1) {
+            if (hdr.size() < 16) break;
+            boxSize = readUintNBE(hdr, 8, 8);
+            headerLen = 16;
+        } else if (boxSize == 0) {
+            boxSize = static_cast<quint64>(fileSize - pos);
+        }
+        if (boxSize < static_cast<quint64>(headerLen) || pos + static_cast<qint64>(boxSize) > fileSize) break;
+
+        if (boxType == "moov") {
+            const qint64 payloadSize = static_cast<qint64>(boxSize) - headerLen;
+            if (payloadSize > 0 && payloadSize <= 16 * 1024 * 1024) {
+                file.seek(pos + headerLen);
+                moovBuf = file.read(payloadSize);
+            }
+            break;
+        }
+        pos += static_cast<qint64>(boxSize);
+    }
+
+    if (moovBuf.isEmpty()) return {};
+
+    // 1. Check QuickTime "©day" or "com.apple.quicktime.creationdate" in moov
+    QDateTime bestDt;
+    const int dayIdx = moovBuf.indexOf(QByteArray("\xA9""day", 4));
+    if (dayIdx >= 4 && dayIdx + 8 <= moovBuf.size()) {
+        const quint32 atomSz = readU32(moovBuf, dayIdx - 4, false);
+        if (atomSz > 12 && dayIdx - 4 + static_cast<int>(atomSz) <= moovBuf.size()) {
+            const QByteArray payload = moovBuf.mid(dayIdx + 4, static_cast<int>(atomSz) - 8);
+            // QuickTime string atom: 2-byte length + 2-byte lang + text, or "data" sub-atom
+            int dataPos = payload.indexOf("data");
+            if (dataPos >= 0 && dataPos + 12 < payload.size()) {
+                bestDt = parseIsoLikeDateTime(QString::fromUtf8(payload.mid(dataPos + 12)));
+            } else if (payload.size() > 4) {
+                const quint16 strLen = readU16(payload, 0, false);
+                if (strLen > 0 && 4 + strLen <= payload.size()) {
+                    bestDt = parseIsoLikeDateTime(QString::fromUtf8(payload.mid(4, strLen)));
+                }
+            }
+        }
+    }
+    if (bestDt.isValid()) return bestDt;
+
+    // 2. Fallback to mvhd (Movie Header Box) creation_time (seconds since 1904-01-01 UTC)
+    int mpos = 0;
+    while (mpos + 8 <= moovBuf.size()) {
+        quint32 sz = readU32(moovBuf, mpos, false);
+        QByteArray type = moovBuf.mid(mpos + 4, 4);
+        if (sz < 8 || mpos + static_cast<int>(sz) > moovBuf.size()) break;
+        if (type == "mvhd" && sz >= 24) {
+            int version = static_cast<uchar>(moovBuf[mpos + 8]);
+            quint64 qtSecs = 0;
+            if (version == 0 && sz >= 20) {
+                qtSecs = readU32(moovBuf, mpos + 12, false);
+            } else if (version == 1 && sz >= 28) {
+                qtSecs = readUintNBE(moovBuf, mpos + 12, 8);
+            }
+            // Seconds between 1904-01-01 and 1970-01-01
+            constexpr quint64 kQtEpochOffset = 2082844800ULL;
+            if (qtSecs > kQtEpochOffset) {
+                const qint64 unixSecs = static_cast<qint64>(qtSecs - kQtEpochOffset);
+                QDateTime dt = QDateTime::fromSecsSinceEpoch(unixSecs);
+                if (dt.isValid() && dt.date().year() >= 1970 && dt.date().year() <= 2100) {
+                    return dt;
+                }
+            }
+            break;
+        }
+        mpos += static_cast<int>(sz);
+    }
+
+    return {};
 }
 
 void probeVideoMetadata(const QString& fullPath, QVariantMap& out) {
@@ -252,6 +547,12 @@ void probeVideoMetadata(const QString& fullPath, QVariantMap& out) {
             out["duration"] = QString("%1:%2").arg(mins).arg(secs, 2, 10, QChar('0'));
         }
     }
+    const QJsonObject tags = fmt.value("tags").toObject();
+    QString videoDate = tags.value("com.apple.quicktime.creationdate").toString();
+    if (videoDate.isEmpty()) videoDate = tags.value("creation_time").toString();
+    if (!videoDate.isEmpty()) {
+        out["videoCreationTime"] = videoDate;
+    }
 
     QJsonArray streams = root.value("streams").toArray();
     for (const QJsonValue& v : streams) {
@@ -270,7 +571,103 @@ void probeVideoMetadata(const QString& fullPath, QVariantMap& out) {
     }
 }
 
+QDateTime parseExifDateString(const QString& raw) {
+    if (raw.size() < 19) return {};
+    // Standard EXIF format: "YYYY:MM:DD HH:MM:SS"
+    QDateTime dt = QDateTime::fromString(raw.left(19), "yyyy:MM:dd HH:mm:ss");
+    if (dt.isValid() && dt.date().year() >= 1970 && dt.date().year() <= 2100) {
+        return dt;
+    }
+    return {};
+}
+
+QDateTime extractExifDateTime(const QVariantMap& exif) {
+    static const char* const keys[] = {
+        "exifDateTimeOriginal",
+        "exifDateTimeDigitized",
+        "exifDateTime",
+        "dateTaken"
+    };
+    for (const char* key : keys) {
+        QDateTime dt = parseExifDateString(exif.value(QLatin1String(key)).toString());
+        if (dt.isValid()) return dt;
+    }
+    return {};
+}
+
 } // namespace
+
+QDateTime MediaMetadataReader::extractDateFromFilename(const QString& filename) {
+    struct FilenameDatePattern {
+        QRegularExpression regex;
+        // Capture group indices: year, month, day, hour, minute, second (-1 if omitted)
+        int yearGroup;
+        int monthGroup;
+        int dayGroup;
+        int hourGroup;
+        int minuteGroup;
+        int secondGroup;
+    };
+
+    // Extensible list of filename date regexes tried in order when EXIF capture date is unavailable.
+    // New patterns can be appended here over time.
+    static const QVector<FilenameDatePattern> patterns = {
+        // YYYYMMDD_HHMMSS... (ignores any trailing sub-second digits, counters, or suffixes)
+        // e.g., "20260205_065042.jpg", "IMG_20251225_123151225_HDR.jpg", "PXL_20260205_065042123456.jpg"
+        {
+            QRegularExpression(QStringLiteral("(?:^|[^0-9])(\\d{4})(\\d{2})(\\d{2})_(\\d{2})(\\d{2})(\\d{2})")),
+            1, 2, 3, 4, 5, 6
+        }
+    };
+
+    const QString baseName = QFileInfo(filename).completeBaseName();
+    for (const auto& pat : patterns) {
+        const QRegularExpressionMatch m = pat.regex.match(baseName);
+        if (!m.hasMatch()) continue;
+
+        const int year = m.captured(pat.yearGroup).toInt();
+        const int month = m.captured(pat.monthGroup).toInt();
+        const int day = m.captured(pat.dayGroup).toInt();
+        const int hour = pat.hourGroup >= 0 ? m.captured(pat.hourGroup).toInt() : 0;
+        const int minute = pat.minuteGroup >= 0 ? m.captured(pat.minuteGroup).toInt() : 0;
+        const int second = pat.secondGroup >= 0 ? m.captured(pat.secondGroup).toInt() : 0;
+
+        if (year < 1970 || year > 2100) continue;
+        const QDate d(year, month, day);
+        const QTime t(hour, minute, second);
+        if (d.isValid() && t.isValid()) {
+            const QDateTime dt(d, t);
+            if (dt.isValid()) return dt;
+        }
+    }
+    return {};
+}
+
+MediaMetadataReader::ScanMetadata MediaMetadataReader::readScanMetadata(const QString& fullPath, int mediaType, qint64 fallbackMtime) {
+    ScanMetadata result;
+    QDateTime captureDt;
+
+    if (mediaType == 0) {
+        QVariantMap exif;
+        parseExifFromFile(fullPath, exif);
+        result.hasGps = exif.value("hasGps", false).toBool();
+        captureDt = extractExifDateTime(exif);
+    } else {
+        result.hasGps = hasEmbeddedGps(fullPath, mediaType);
+        captureDt = parseVideoDateFromFile(fullPath);
+    }
+
+    if (!captureDt.isValid()) {
+        captureDt = extractDateFromFilename(QFileInfo(fullPath).fileName());
+    }
+
+    if (captureDt.isValid()) {
+        result.dateTaken = captureDt.toSecsSinceEpoch();
+    } else {
+        result.dateTaken = fallbackMtime;
+    }
+    return result;
+}
 
 bool MediaMetadataReader::hasEmbeddedGps(const QString& fullPath, int mediaType) {
     if (mediaType == 0) {
@@ -333,15 +730,23 @@ QVariantMap MediaMetadataReader::readMetadata(const QString& fullPath, int media
         out["dimensions"] = QString("%1x%2 pixels").arg(w).arg(h);
     }
 
-    QString dateTaken = out.value("dateTaken").toString();
-    if (dateTaken.size() >= 19 && dateTaken[4] == ':') {
-        // Convert EXIF "YYYY:MM:DD HH:MM:SS" -> "DD/MM/YYYY HH:MM:SS"
-        QDateTime dt = QDateTime::fromString(dateTaken.left(19), "yyyy:MM:dd HH:mm:ss");
-        if (dt.isValid()) {
-            out["displayDate"] = dt.toString("dd/MM/yyyy HH:mm:ss");
+    QDateTime captureDt;
+    if (mediaType == 0) {
+        captureDt = extractExifDateTime(out);
+    } else {
+        captureDt = parseIsoLikeDateTime(out.value("videoCreationTime").toString());
+        if (!captureDt.isValid()) {
+            captureDt = parseVideoDateFromFile(fullPath);
         }
     }
-    if (!out.contains("displayDate")) {
+    if (!captureDt.isValid()) {
+        captureDt = extractDateFromFilename(fi.fileName());
+    }
+    if (captureDt.isValid()) {
+        out["displayDate"] = captureDt.toString("dd/MM/yyyy HH:mm:ss");
+    } else if (fi.birthTime().isValid()) {
+        out["displayDate"] = fi.birthTime().toString("dd/MM/yyyy HH:mm:ss");
+    } else {
         out["displayDate"] = out["modifiedDate"];
     }
 

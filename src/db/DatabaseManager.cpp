@@ -277,7 +277,7 @@ qint64 DatabaseManager::upsertFolderCollection(const QString& folderPath, const 
     if (q.exec() && q.next()) {
         qint64 id = q.value(0).toLongLong();
         QSqlQuery u(db);
-        u.prepare("UPDATE collections SET name = :n, display_date = CASE WHEN display_date = 0 THEN :d ELSE display_date END WHERE id = :id");
+        u.prepare("UPDATE collections SET name = :n, display_date = CASE WHEN :d > 0 THEN :d ELSE display_date END WHERE id = :id");
         u.bindValue(":n", name);
         u.bindValue(":d", displayDate);
         u.bindValue(":id", id);
@@ -342,7 +342,11 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
                CASE
                    WHEN c.type = 'folder' THEN COALESCE((SELECT MAX(m.date_taken) FROM media_items m WHERE m.folder_collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0 AND m.date_taken > 0), c.display_date)
                    ELSE COALESCE((SELECT MAX(m.date_taken) FROM collection_members cm JOIN media_items m ON m.id = cm.media_id WHERE cm.collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0 AND m.date_taken > 0), c.display_date)
-               END AS max_date
+               END AS max_date,
+               CASE
+                   WHEN c.type = 'folder' THEN COALESCE((SELECT CAST(ROUND(AVG(m.date_taken)) AS INTEGER) FROM media_items m WHERE m.folder_collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0 AND m.date_taken > 0), c.display_date)
+                   ELSE COALESCE((SELECT CAST(ROUND(AVG(m.date_taken)) AS INTEGER) FROM collection_members cm JOIN media_items m ON m.id = cm.media_id WHERE cm.collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0 AND m.date_taken > 0), c.display_date)
+               END AS avg_date
         FROM collections c
     )";
     if (!includeHidden) {
@@ -358,11 +362,11 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
             orderClause = QString("total_size %1, item_count %1, c.name COLLATE NOCASE ASC").arg(reverseSort ? "ASC" : "DESC");
             break;
         case 3: // Name (A-Z by default)
-            orderClause = QString("c.name COLLATE NOCASE %1, c.display_date DESC").arg(reverseSort ? "DESC" : "ASC");
+            orderClause = QString("c.name COLLATE NOCASE %1, avg_date DESC").arg(reverseSort ? "DESC" : "ASC");
             break;
-        case 0: // Date (newest first by default)
+        case 0: // Date (newest average capture date first by default)
         default:
-            orderClause = QString("c.display_date %1, c.name COLLATE NOCASE ASC").arg(reverseSort ? "ASC" : "DESC");
+            orderClause = QString("avg_date %1, c.name COLLATE NOCASE ASC").arg(reverseSort ? "ASC" : "DESC");
             break;
     }
 
@@ -383,6 +387,10 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
         r.itemCount = q.value(10).toInt();
         r.minDate = q.value(13).toLongLong();
         r.maxDate = q.value(14).toLongLong();
+        const qint64 avgDate = q.value(15).toLongLong();
+        if (avgDate > 0) {
+            r.displayDate = avgDate;
+        }
         res.push_back(r);
     }
     return res;
@@ -529,6 +537,7 @@ qint64 DatabaseManager::upsertMediaItem(const MediaRecord& item) {
                     filename = :fn,
                     file_size = :fs,
                     file_mtime = :fm,
+                    date_taken = CASE WHEN :dt > 0 THEN :dt ELSE date_taken END,
                     width = CASE WHEN :w > 0 THEN :w ELSE width END,
                     height = CASE WHEN :h > 0 THEN :h ELSE height END,
                     has_gps = :gps,
@@ -540,6 +549,7 @@ qint64 DatabaseManager::upsertMediaItem(const MediaRecord& item) {
             upd.bindValue(":fn", item.filename);
             upd.bindValue(":fs", item.fileSize);
             upd.bindValue(":fm", item.fileMtime);
+            upd.bindValue(":dt", item.dateTaken);
             upd.bindValue(":w", item.width);
             upd.bindValue(":h", item.height);
             upd.bindValue(":gps", item.hasGps ? 1 : 0);
@@ -569,6 +579,7 @@ qint64 DatabaseManager::upsertMediaItem(const MediaRecord& item) {
                     filename = :fn,
                     full_path = :fp,
                     file_mtime = :fm,
+                    date_taken = CASE WHEN :dt > 0 THEN :dt ELSE date_taken END,
                     width = CASE WHEN :w > 0 THEN :w ELSE width END,
                     height = CASE WHEN :h > 0 THEN :h ELSE height END,
                     has_gps = :gps,
@@ -579,6 +590,7 @@ qint64 DatabaseManager::upsertMediaItem(const MediaRecord& item) {
             reattach.bindValue(":fn", item.filename);
             reattach.bindValue(":fp", item.fullPath);
             reattach.bindValue(":fm", item.fileMtime);
+            reattach.bindValue(":dt", item.dateTaken);
             reattach.bindValue(":w", item.width);
             reattach.bindValue(":h", item.height);
             reattach.bindValue(":gps", item.hasGps ? 1 : 0);
@@ -706,7 +718,7 @@ QVector<MediaRecord> DatabaseManager::getMediaForCollection(qint64 collectionId,
         orderCol = "filename COLLATE NOCASE";
         defaultDir = sortDesc ? "DESC" : "ASC";
     }
-    sql += QString(" ORDER BY %1 %2, id ASC").arg(orderCol, defaultDir);
+    sql += QString(" ORDER BY %1 %2, filename COLLATE NOCASE ASC, id ASC").arg(orderCol, defaultDir);
 
     q.prepare(sql);
     q.bindValue(":cid", collectionId);

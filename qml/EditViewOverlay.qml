@@ -1108,15 +1108,53 @@ Rectangle {
                                                           ? (videoContainer.width - videoRenderedW) / 2
                                                           : (canvasFlickable.width - canvasFlickable.scaledW) / 2
                     readonly property bool compactSideNav: sideDeadSpace < 56
+                    property bool sideNavOverlayActive: true
+
+                    function revealSideNav() {
+                        sideNavOverlayActive = true
+                        if (compactSideNav) {
+                            sideNavHideTimer.restart()
+                        } else {
+                            sideNavHideTimer.stop()
+                        }
+                    }
+
+                    onCompactSideNavChanged: revealSideNav()
+
+                    Connections {
+                        target: root
+                        function onCurrentIndexChanged() { revealSideNav() }
+                    }
+
+                    Timer {
+                        id: sideNavHideTimer
+                        interval: 5000
+                        repeat: false
+                        running: parent.compactSideNav
+                        onTriggered: {
+                            if (!prevImgArea.containsMouse && !nextImgArea.containsMouse) {
+                                parent.sideNavOverlayActive = false
+                            }
+                        }
+                    }
+
+                    HoverHandler {
+                        id: viewportHoverHandler
+                        onPointChanged: parent.revealSideNav()
+                        onHoveredChanged: {
+                            if (hovered) parent.revealSideNav()
+                        }
+                    }
 
                     Rectangle {
                         id: prevImageBtn
                         visible: (root.isVideo || mainImage.status === Image.Ready) && root.currentIndex > 0
+                        opacity: (!parent.compactSideNav || parent.sideNavOverlayActive || prevImgArea.containsMouse || nextImgArea.containsMouse) ? 1.0 : 0.0
                         anchors.left: parent.left
                         anchors.leftMargin: parent.compactSideNav ? 10 : 12
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.compactSideNav ? 40 : Math.min(82, Math.max(46, parent.sideDeadSpace - 24))
-                        height: parent.compactSideNav ? 64 : Math.min(260, Math.max(120, parent.height * 0.45))
+                        width: parent.compactSideNav ? 44 : Math.min(82, Math.max(46, parent.sideDeadSpace - 24))
+                        height: parent.compactSideNav ? 68 : Math.min(260, Math.max(120, parent.height * 0.45))
                         radius: parent.compactSideNav ? 10 : 12
                         z: 5
                         color: parent.compactSideNav
@@ -1128,11 +1166,12 @@ Rectangle {
                         border.width: 1
 
                         Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on opacity { NumberAnimation { duration: 350; easing.type: Easing.InOutQuad } }
 
                         Label {
                             anchors.centerIn: parent
                             text: "‹"
-                            font.pixelSize: prevImageBtn.parent.compactSideNav ? 30 : 44
+                            font.pixelSize: prevImageBtn.parent.compactSideNav ? 38 : 52
                             font.weight: Font.Light
                             color: prevImgArea.containsMouse ? "#ffffff" : "#d9f1f5f9"
                         }
@@ -1142,6 +1181,10 @@ Rectangle {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
+                            onContainsMouseChanged: {
+                                if (containsMouse) prevImageBtn.parent.revealSideNav()
+                                else if (prevImageBtn.parent.compactSideNav) sideNavHideTimer.restart()
+                            }
                             onClicked: root.selectIndex(root.currentIndex - 1)
                         }
                     }
@@ -1149,11 +1192,12 @@ Rectangle {
                     Rectangle {
                         id: nextImageBtn
                         visible: (root.isVideo || mainImage.status === Image.Ready) && root.currentIndex < root.collectionItems.length - 1
+                        opacity: (!parent.compactSideNav || parent.sideNavOverlayActive || prevImgArea.containsMouse || nextImgArea.containsMouse) ? 1.0 : 0.0
                         anchors.right: parent.right
                         anchors.rightMargin: parent.compactSideNav ? 10 : 12
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.compactSideNav ? 40 : Math.min(82, Math.max(46, parent.sideDeadSpace - 24))
-                        height: parent.compactSideNav ? 64 : Math.min(260, Math.max(120, parent.height * 0.45))
+                        width: parent.compactSideNav ? 44 : Math.min(82, Math.max(46, parent.sideDeadSpace - 24))
+                        height: parent.compactSideNav ? 68 : Math.min(260, Math.max(120, parent.height * 0.45))
                         radius: parent.compactSideNav ? 10 : 12
                         z: 5
                         color: parent.compactSideNav
@@ -1165,11 +1209,12 @@ Rectangle {
                         border.width: 1
 
                         Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on opacity { NumberAnimation { duration: 350; easing.type: Easing.InOutQuad } }
 
                         Label {
                             anchors.centerIn: parent
                             text: "›"
-                            font.pixelSize: nextImageBtn.parent.compactSideNav ? 30 : 44
+                            font.pixelSize: nextImageBtn.parent.compactSideNav ? 38 : 52
                             font.weight: Font.Light
                             color: nextImgArea.containsMouse ? "#ffffff" : "#d9f1f5f9"
                         }
@@ -1179,6 +1224,10 @@ Rectangle {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
+                            onContainsMouseChanged: {
+                                if (containsMouse) nextImageBtn.parent.revealSideNav()
+                                else if (nextImageBtn.parent.compactSideNav) sideNavHideTimer.restart()
+                            }
                             onClicked: root.selectIndex(root.currentIndex + 1)
                         }
                     }
