@@ -918,13 +918,23 @@ ApplicationWindow {
                     model: appController.selectionTray
 
                     delegate: Rectangle {
+                        id: trayDelegate
+                        readonly property bool itemHovered: trayItemArea.containsMouse || trayRemoveArea.containsMouse
                         width: 34
                         height: 34
                         radius: 2
                         color: "#e2e8f0"
-                        border.color: trayItemArea.containsMouse ? "#ef4444" : "#cbd5e1"
-                        border.width: 1
+                        border.color: trayRemoveArea.containsMouse ? "#ef4444" : (itemHovered ? "#2563eb" : "#cbd5e1")
+                        border.width: itemHovered ? 1.5 : 1
                         clip: true
+
+                        onItemHoveredChanged: {
+                            if (itemHovered) {
+                                trayHoverCallout.showFor(trayDelegate, modelData)
+                            } else {
+                                trayHoverCallout.hideFor(modelData.id)
+                            }
+                        }
 
                         Image {
                             anchors.fill: parent
@@ -935,15 +945,30 @@ ApplicationWindow {
                             rotation: modelData.rotation ? modelData.rotation : 0
                         }
 
+                        MouseArea {
+                            id: trayItemArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                window.handleThumbnailClick(modelData, 0)
+                                galleryView.ensureMediaVisible(modelData.id)
+                                if (modelData.collectionId && modelData.collectionId > 0) {
+                                    collectionList.ensureCollectionVisible(modelData.collectionId)
+                                }
+                            }
+                        }
+
                         Rectangle {
-                            visible: trayItemArea.containsMouse
+                            visible: trayDelegate.itemHovered
                             width: 14
                             height: 14
                             radius: 7
-                            color: "#dc2626"
+                            color: trayRemoveArea.containsMouse ? "#b91c1c" : "#dc2626"
                             anchors.top: parent.top
                             anchors.right: parent.right
                             anchors.margins: 1
+                            z: 2
 
                             Label {
                                 anchors.centerIn: parent
@@ -952,14 +977,18 @@ ApplicationWindow {
                                 font.pixelSize: 10
                                 font.bold: true
                             }
-                        }
 
-                        MouseArea {
-                            id: trayItemArea
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: appController.removeFromTray(modelData.id)
+                            MouseArea {
+                                id: trayRemoveArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: function(mouse) {
+                                    mouse.accepted = true
+                                    trayHoverCallout.hideFor(modelData.id)
+                                    appController.removeFromTray(modelData.id)
+                                }
+                            }
                         }
                     }
                 }
@@ -3114,6 +3143,175 @@ ApplicationWindow {
                     checkable: true
                     checked: window.inspectorVisible && window.inspectorTab === 0
                     onClicked: window.toggleInspector(0)
+                }
+            }
+        }
+    }
+
+    // Floating callout preview overlay shown below a hovered selection tray item
+    Item {
+        id: trayHoverCallout
+        parent: window.contentItem
+        z: 9999
+        visible: activeItem !== null && !editOverlay.visible
+        width: 248
+        height: calloutArrow.height + calloutCard.implicitHeight
+
+        property var activeItem: null
+        property var itemMeta: ({})
+        property real arrowCenterX: width / 2
+
+        function showFor(anchorItem, mediaData) {
+            if (!anchorItem || !mediaData) return
+            activeItem = mediaData
+            itemMeta = appController.getMediaMetadata(mediaData.fullPath, mediaData.mediaType)
+            var pt = anchorItem.mapToItem(window.contentItem, anchorItem.width / 2, anchorItem.height)
+            var desiredX = pt.x - width / 2
+            var clampedX = Math.max(8, Math.min(desiredX, window.width - width - 8))
+            x = clampedX
+            y = pt.y + 4
+            arrowCenterX = Math.max(18, Math.min(pt.x - clampedX, width - 18))
+            calloutArrow.requestPaint()
+        }
+
+        function hideFor(mediaId) {
+            if (activeItem && activeItem.id === mediaId) {
+                activeItem = null
+                itemMeta = ({})
+            }
+        }
+
+        // Upward callout pointer triangle
+        Canvas {
+            id: calloutArrow
+            x: Math.round(trayHoverCallout.arrowCenterX - width / 2)
+            y: 0
+            width: 18
+            height: 10
+            z: 2
+            antialiasing: true
+            onPaint: {
+                var ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                ctx.beginPath()
+                ctx.moveTo(1, height)
+                ctx.lineTo(width / 2, 1)
+                ctx.lineTo(width - 1, height)
+                ctx.closePath()
+                ctx.fillStyle = "#ffffff"
+                ctx.fill()
+                ctx.beginPath()
+                ctx.moveTo(1, height)
+                ctx.lineTo(width / 2, 1)
+                ctx.lineTo(width - 1, height)
+                ctx.strokeStyle = "#94a3b8"
+                ctx.lineWidth = 1.2
+                ctx.stroke()
+            }
+        }
+
+        // Callout card body
+        Rectangle {
+            id: calloutCard
+            anchors.top: calloutArrow.bottom
+            anchors.topMargin: -1
+            width: parent.width
+            implicitHeight: calloutContent.implicitHeight + 18
+            height: implicitHeight
+            radius: 8
+            color: "#ffffff"
+            border.color: "#94a3b8"
+            border.width: 1
+
+            ColumnLayout {
+                id: calloutContent
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 9
+                spacing: 6
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 168
+                    radius: 5
+                    color: "#0f172a"
+                    clip: true
+
+                    Image {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        source: trayHoverCallout.activeItem ? trayHoverCallout.activeItem.thumbUrl : ""
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true
+                        rotation: (trayHoverCallout.activeItem && trayHoverCallout.activeItem.rotation)
+                                  ? trayHoverCallout.activeItem.rotation : 0
+                    }
+
+                    Rectangle {
+                        visible: !!(trayHoverCallout.activeItem && trayHoverCallout.activeItem.mediaType === 1)
+                        anchors.left: parent.left
+                        anchors.bottom: parent.bottom
+                        anchors.margins: 6
+                        radius: 4
+                        color: "#cc0f172a"
+                        width: calloutVidLbl.implicitWidth + 10
+                        height: 18
+
+                        Label {
+                            id: calloutVidLbl
+                            anchors.centerIn: parent
+                            text: trayHoverCallout.itemMeta.duration
+                                  ? ("▶ " + trayHoverCallout.itemMeta.duration)
+                                  : qsTr("▶ Video")
+                            color: "#ffffff"
+                            font.pixelSize: 10
+                            font.bold: true
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: trayHoverCallout.activeItem ? (trayHoverCallout.activeItem.filename || "") : ""
+                    font.bold: true
+                    font.pixelSize: 12
+                    color: "#0f172a"
+                    elide: Text.ElideMiddle
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: !!text
+                    text: trayHoverCallout.itemMeta.displayDate || ""
+                    font.pixelSize: 11
+                    color: "#475569"
+                    elide: Text.ElideRight
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: !!text
+                    text: {
+                        var parts = []
+                        if (trayHoverCallout.itemMeta.dimensions) parts.push(trayHoverCallout.itemMeta.dimensions)
+                        if (trayHoverCallout.itemMeta.fileSizeText) parts.push(trayHoverCallout.itemMeta.fileSizeText)
+                        return parts.join("  •  ")
+                    }
+                    font.pixelSize: 11
+                    color: "#64748b"
+                    elide: Text.ElideRight
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: !!text
+                    text: (trayHoverCallout.activeItem && trayHoverCallout.activeItem.collectionName)
+                          ? ("📁 " + trayHoverCallout.activeItem.collectionName)
+                          : (trayHoverCallout.itemMeta.folderName ? ("📁 " + trayHoverCallout.itemMeta.folderName) : "")
+                    font.pixelSize: 11
+                    color: "#64748b"
+                    elide: Text.ElideRight
                 }
             }
         }
