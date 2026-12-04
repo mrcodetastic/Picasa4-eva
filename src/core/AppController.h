@@ -204,4 +204,5 @@ private:
     int m_mediaSortMode = 0;           // 0=Date, 1=Recent Changes, 2=Size, 3=Name
     bool m_mediaSortReversed = false;
     QVariantMap m_uiSettings;
+    QTimer m_scanReloadTimer;
 };

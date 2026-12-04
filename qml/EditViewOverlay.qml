@@ -1101,9 +1101,9 @@ Rectangle {
                     // switching to compact translucent overlays when media (image or video) fills the width.
                     readonly property real videoRenderedW: root.fillMode
                                                            ? videoContainer.width
-                                                           : (videoSurface.contentRect.width > 0
-                                                              ? videoSurface.contentRect.width
-                                                              : (videoPoster.paintedWidth > 0 ? videoPoster.paintedWidth : videoContainer.width))
+                                                           : (videoPoster.paintedWidth > 0
+                                                              ? videoPoster.paintedWidth
+                                                              : (videoSurface.contentRect.width > 0 ? videoSurface.contentRect.width : videoContainer.width))
                     readonly property real sideDeadSpace: root.isVideo
                                                           ? (videoContainer.width - videoRenderedW) / 2
                                                           : (canvasFlickable.width - canvasFlickable.scaledW) / 2
@@ -1132,24 +1132,19 @@ Rectangle {
                         repeat: false
                         running: parent.compactSideNav
                         onTriggered: {
-                            if (!prevImgArea.containsMouse && !nextImgArea.containsMouse) {
-                                parent.sideNavOverlayActive = false
-                            }
+                            parent.sideNavOverlayActive = false
                         }
                     }
 
                     HoverHandler {
                         id: viewportHoverHandler
                         onPointChanged: parent.revealSideNav()
-                        onHoveredChanged: {
-                            if (hovered) parent.revealSideNav()
-                        }
                     }
 
                     Rectangle {
                         id: prevImageBtn
                         visible: (root.isVideo || mainImage.status === Image.Ready) && root.currentIndex > 0
-                        opacity: (!parent.compactSideNav || parent.sideNavOverlayActive || prevImgArea.containsMouse || nextImgArea.containsMouse) ? 1.0 : 0.0
+                        opacity: (!parent.compactSideNav || parent.sideNavOverlayActive || prevImgArea.containsMouse) ? 1.0 : 0.0
                         anchors.left: parent.left
                         anchors.leftMargin: parent.compactSideNav ? 10 : 12
                         anchors.verticalCenter: parent.verticalCenter
@@ -1170,6 +1165,8 @@ Rectangle {
 
                         Label {
                             anchors.centerIn: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
                             text: "‹"
                             font.pixelSize: prevImageBtn.parent.compactSideNav ? 38 : 52
                             font.weight: Font.Light
@@ -1192,7 +1189,7 @@ Rectangle {
                     Rectangle {
                         id: nextImageBtn
                         visible: (root.isVideo || mainImage.status === Image.Ready) && root.currentIndex < root.collectionItems.length - 1
-                        opacity: (!parent.compactSideNav || parent.sideNavOverlayActive || prevImgArea.containsMouse || nextImgArea.containsMouse) ? 1.0 : 0.0
+                        opacity: (!parent.compactSideNav || parent.sideNavOverlayActive || nextImgArea.containsMouse) ? 1.0 : 0.0
                         anchors.right: parent.right
                         anchors.rightMargin: parent.compactSideNav ? 10 : 12
                         anchors.verticalCenter: parent.verticalCenter
@@ -1213,6 +1210,8 @@ Rectangle {
 
                         Label {
                             anchors.centerIn: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
                             text: "›"
                             font.pixelSize: nextImageBtn.parent.compactSideNav ? 38 : 52
                             font.weight: Font.Light
@@ -1264,6 +1263,7 @@ Rectangle {
                             font.bold: false
                             elide: Text.ElideRight
                             Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             text: {
                                 if (!root.currentItem) return ""

@@ -25,7 +25,7 @@ QSqlDatabase DatabaseManager::openConnection(const QString& connectionName) {
         return db;
     }
     QSqlQuery q(db);
-    q.exec("PRAGMA journal_mode = WAL;");
+    q.exec("PRAGMA busy_timeout = 5000;");
     q.exec("PRAGMA synchronous = NORMAL;");
     q.exec("PRAGMA temp_store = MEMORY;");
     q.exec("PRAGMA mmap_size = 268435456;");
@@ -39,6 +39,8 @@ bool DatabaseManager::initialize(const QString& dbPath) {
     QDir().mkpath(fi.absolutePath());
     QSqlDatabase db = openConnection("init");
     if (!db.isOpen()) return false;
+    QSqlQuery q(db);
+    q.exec("PRAGMA journal_mode = WAL;");
     return runMigrations(db);
 }
 

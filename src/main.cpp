@@ -45,6 +45,7 @@ int main(int argc, char* argv[]) {
     engine.addImageProvider("media", mediaProvider);
     engine.addImageProvider("osm", osmProvider);
     engine.rootContext()->setContextProperty("appController", &controller);
+    engine.rootContext()->setContextProperty("appBuildTimestamp", QStringLiteral(__DATE__ " " __TIME__));
 
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed,
                      &app, []() { QCoreApplication::exit(-1); }, Qt::QueuedConnection);

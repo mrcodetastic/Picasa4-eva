@@ -68,7 +68,12 @@ QImage hbitmapToQImage(HBITMAP hbmp) {
 
 } // namespace
 
+#include <QMutex>
+#include <QMutexLocker>
+
 QImage WinImageDecoder::loadShellThumbnail(const QString& filePath, int targetSize) {
+    static QMutex shellThumbMutex;
+    QMutexLocker lock(&shellThumbMutex);
     ScopedCom com;
     std::wstring wpath = QDir::toNativeSeparators(filePath).toStdWString();
 

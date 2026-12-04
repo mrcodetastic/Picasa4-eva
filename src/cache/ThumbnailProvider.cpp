@@ -114,16 +114,26 @@ QImage ThumbnailProvider::loadOrGenerateThumbnail(const QString& filePath, int t
             QMimeType mime = mimeDb.mimeTypeForFile(filePath, QMimeDatabase::MatchExtension);
             if (mime.isValid() && mime.name().startsWith(QLatin1String("video/"))) {
                 QDir().mkpath(QFileInfo(diskPath).absolutePath());
+                const QString tmpVidPath = diskPath + QString(".%1.tmp.jpg")
+                    .arg(reinterpret_cast<quintptr>(QThread::currentThreadId()));
                 auto tryFfmpeg = [&](const QStringList& extraArgs) -> bool {
                     QProcess proc;
                     QStringList args = {"-y"};
                     args << extraArgs;
                     args << "-vframes" << "1"
-                         << "-f" << "image2" << "-vcodec" << "mjpeg" << diskPath;
+                         << "-f" << "image2" << "-vcodec" << "mjpeg" << tmpVidPath;
                     proc.start("ffmpeg", args);
-                    if (proc.waitForFinished(4000) && proc.exitCode() == 0 && QFileInfo::exists(diskPath)) {
-                        return img.load(diskPath);
+                    if (proc.waitForFinished(4000) && proc.exitCode() == 0 && QFileInfo::exists(tmpVidPath)) {
+                        bool ok = img.load(tmpVidPath);
+                        if (ok) {
+                            if (!QFile::exists(diskPath)) {
+                                QFile::rename(tmpVidPath, diskPath);
+                            }
+                        }
+                        QFile::remove(tmpVidPath);
+                        return ok;
                     }
+                    QFile::remove(tmpVidPath);
                     return false;
                 };
 
@@ -153,9 +163,17 @@ QImage ThumbnailProvider::loadOrGenerateThumbnail(const QString& filePath, int t
             }
         }
 
-        if (!img.isNull()) {
+        if (!img.isNull() && !QFileInfo::exists(diskPath)) {
             QDir().mkpath(QFileInfo(diskPath).absolutePath());
-            img.save(diskPath, "JPEG", 82);
+            const QString tmpSavePath = diskPath + QString(".%1.tmp.jpg")
+                .arg(reinterpret_cast<quintptr>(QThread::currentThreadId()));
+            if (img.save(tmpSavePath, "JPEG", 82)) {
+                if (!QFile::rename(tmpSavePath, diskPath)) {
+                    QFile::remove(tmpSavePath);
+                }
+            } else {
+                QFile::remove(tmpSavePath);
+            }
         }
     }
 

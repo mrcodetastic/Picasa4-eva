@@ -34,8 +34,15 @@ ApplicationWindow {
     property real thumbZoomValue: 180
     property bool eKeyPressed: false
 
+    Timer {
+        id: thumbZoomApplyTimer
+        interval: 40
+        repeat: false
+        onTriggered: galleryView.applyGridLayout(true)
+    }
+
     onThumbZoomValueChanged: {
-        galleryView.applyGridLayout(true)
+        thumbZoomApplyTimer.restart()
         window.scheduleSaveSettings()
     }
 
@@ -506,39 +513,77 @@ ApplicationWindow {
 
     Dialog {
         id: aboutDialog
-        title: qsTr("About Picasa 4 (ever)")
+        title: qsTr("About")
         modal: true
         anchors.centerIn: parent
-        width: 460
+        width: 480
         standardButtons: Dialog.Close
 
         ColumnLayout {
             width: parent.width
-            spacing: 10
+            spacing: 14
 
-            Label {
-                text: qsTr("Picasa 4 (ever)")
-                font.bold: true
-                font.pixelSize: 18
-                color: "#0f172a"
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 14
+
+                Image {
+                    source: "qrc:/resources/luminaphoto.png"
+                    Layout.preferredWidth: 52
+                    Layout.preferredHeight: 52
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 3
+
+                    Label {
+                        text: qsTr("Picasa 4 (ever)")
+                        font.bold: true
+                        font.pixelSize: 18
+                        color: "#0f172a"
+                    }
+
+                    Label {
+                        text: qsTr("Fast, non-destructive photo and video library manager inspired by Google Picasa.")
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 12
+                        color: "#475569"
+                        Layout.fillWidth: true
+                    }
+                }
             }
 
-            Label {
-                text: qsTr("Fast, non-destructive photo and video library manager inspired by Google Picasa.")
-                wrapMode: Text.Wrap
-                color: "#334155"
+            Rectangle {
                 Layout.fillWidth: true
+                height: 1
+                color: "#e2e8f0"
             }
 
-            Label {
-                text: qsTr("Database: ") + appController.databasePath
-                wrapMode: Text.WrapAnywhere
-                font.pixelSize: 11
-                color: "#64748b"
+            GridLayout {
                 Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 12
+                rowSpacing: 6
+
+                Label {
+                    text: qsTr("Built:")
+                    font.bold: true
+                    font.pixelSize: 11
+                    color: "#475569"
+                }
+                Label {
+                    text: appBuildTimestamp
+                    font.pixelSize: 11
+                    color: "#0f172a"
+                    Layout.fillWidth: true
+                }
             }
 
             RowLayout {
+                Layout.fillWidth: true
                 spacing: 8
                 Button {
                     text: qsTr("Open GitHub Repo")

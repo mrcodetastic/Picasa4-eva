@@ -19,6 +19,10 @@ AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
     : QObject(parent), m_db(db), m_scanner(scanner), m_thumbs(thumbs), m_mediaProvider(mediaProvider) {
     loadSettingsFromDisk();
 
+    m_scanReloadTimer.setSingleShot(true);
+    m_scanReloadTimer.setInterval(250);
+    connect(&m_scanReloadTimer, &QTimer::timeout, this, &AppController::reloadLibrary);
+
     connect(m_scanner, &FolderScanner::scanStarted, this, [this](const QString& p) {
         m_statusText = tr("Scanning: ") + p;
         emit statusTextChanged();
@@ -26,7 +30,7 @@ AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
     connect(m_scanner, &FolderScanner::scanFinished, this, [this](int count) {
         m_statusText = tr("Scan complete (%1 items indexed)").arg(count);
         emit statusTextChanged();
-        reloadLibrary();
+        m_scanReloadTimer.start();
     });
 
     connect(&m_androidImporter, &AndroidMtpImporter::importProgress, this,
@@ -673,8 +677,8 @@ void AppController::startHtmlGalleryExport(qint64 collectionId, const QString& c
     }
 
     auto media = m_db->getMediaForCollection(collectionId, collectionType, QString(), false,
-                                             m_showHidden, false, false,
-                                             m_mediaSortMode, m_mediaSortReversed);
+                                             m_showHidden, m_mediaSortMode, m_mediaSortReversed,
+                                             false, false);
     m_htmlExportRunning = true;
     m_htmlExportProgress = 0.0;
     m_htmlExportLastPath.clear();

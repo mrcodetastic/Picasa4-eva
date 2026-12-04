@@ -12,10 +12,17 @@
 
 FolderScanner::FolderScanner(DatabaseManager* db, QObject* parent)
     : QObject(parent), m_db(db) {
+    m_scanPool.setMaxThreadCount(1);
     m_debounceTimer.setSingleShot(true);
     m_debounceTimer.setInterval(500);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, &FolderScanner::onDirectoryChanged);
     connect(&m_debounceTimer, &QTimer::timeout, this, &FolderScanner::processPendingWatchEvents);
+}
+
+FolderScanner::~FolderScanner() {
+    m_cancelRequested.store(true, std::memory_order_release);
+    m_scanPool.clear();
+    m_scanPool.waitForDone();
 }
 
 bool FolderScanner::isSupportedMedia(const QFileInfo& fi, int& mediaTypeOut) const {
@@ -68,12 +75,23 @@ void FolderScanner::scanAllWatchedFolders() {
 }
 
 void FolderScanner::scanFolderAsync(const QString& rootPath, bool watchAlways) {
+    if (m_cancelRequested.load(std::memory_order_acquire)) return;
     if (watchAlways) {
         refreshWatchers();
     }
-    emit scanStarted(rootPath);
-    (void)QtConcurrent::run([this, rootPath]() {
-        scanDirectoryTree(rootPath);
+    const QString cleanRoot = QDir::cleanPath(rootPath);
+    {
+        QMutexLocker lock(&m_queueMutex);
+        if (m_queuedRoots.contains(cleanRoot)) return;
+        m_queuedRoots.insert(cleanRoot);
+    }
+    emit scanStarted(cleanRoot);
+    m_scanPool.start([this, cleanRoot]() {
+        if (!m_cancelRequested.load(std::memory_order_acquire)) {
+            scanDirectoryTree(cleanRoot);
+        }
+        QMutexLocker lock(&m_queueMutex);
+        m_queuedRoots.remove(cleanRoot);
     });
 }
 
@@ -103,12 +121,14 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath) {
 
     QDirIterator dirIt(rootPath, QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
     while (dirIt.hasNext()) {
+        if (m_cancelRequested.load(std::memory_order_acquire)) return;
         QString d = QDir::cleanPath(dirIt.next());
         dirsToScan << d;
         existingDirSet.insert(d);
     }
 
     for (const QString& dirPath : dirsToScan) {
+        if (m_cancelRequested.load(std::memory_order_acquire)) return;
         QDir dir(dirPath);
         QFileInfoList entries = dir.entryInfoList(QDir::Files | QDir::Readable, QDir::Name);
         QVector<QFileInfo> mediaFiles;
@@ -132,6 +152,7 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath) {
         double sumCaptureDate = 0.0;
         int captureDateCount = 0;
         for (const QFileInfo& fi : mediaFiles) {
+            if (m_cancelRequested.load(std::memory_order_acquire)) return;
             int mediaType = 0;
             isSupportedMedia(fi, mediaType);
             existingNames.insert(fi.fileName());
@@ -173,6 +194,7 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath) {
         m_db->removeMissingMediaInFolder(colId, existingNames);
     }
 
+    if (m_cancelRequested.load(std::memory_order_acquire)) return;
     m_db->markMissingFoldersUnderRoot(cleanRoot, existingDirSet);
     emit scanFinished(processed);
 }

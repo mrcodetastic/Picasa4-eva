@@ -5,12 +5,16 @@
 #include <QTimer>
 #include <QSet>
 #include <QFileInfo>
+#include <QMutex>
+#include <QThreadPool>
+#include <atomic>
 #include "db/DatabaseManager.h"
 
 class FolderScanner : public QObject {
     Q_OBJECT
 public:
     explicit FolderScanner(DatabaseManager* db, QObject* parent = nullptr);
+    ~FolderScanner() override;
 
     void scanAllWatchedFolders();
     void scanFolderAsync(const QString& rootPath, bool watchAlways);
@@ -32,4 +36,8 @@ private:
     QFileSystemWatcher m_watcher;
     QTimer m_debounceTimer;
     QSet<QString> m_pendingDirs;
+    QThreadPool m_scanPool;
+    QMutex m_queueMutex;
+    QSet<QString> m_queuedRoots;
+    std::atomic<bool> m_cancelRequested{false};
 };
