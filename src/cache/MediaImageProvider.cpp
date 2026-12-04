@@ -252,3 +252,10 @@ QQuickImageResponse* MediaImageProvider::requestImageResponse(const QString& id,
     m_pool.start(response, 10);
     return response;
 }
+
+void MediaImageProvider::cacheStats(qint64& usedKb, qint64& maxKb, int& itemCount) const {
+    QMutexLocker lock(&m_cacheMutex);
+    usedKb = m_baseCache.totalCost();
+    maxKb = m_baseCache.maxCost();
+    itemCount = m_baseCache.count();
+}

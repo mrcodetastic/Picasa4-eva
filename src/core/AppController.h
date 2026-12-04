@@ -147,6 +147,7 @@ public:
     Q_INVOKABLE void openDatabaseFolder();
     Q_INVOKABLE void openExternalUrl(const QString& url);
     Q_INVOKABLE void reloadLibrary();
+    Q_INVOKABLE QVariantMap getMemoryStats() const;
 
     // HTML Gallery Export
     Q_INVOKABLE void startHtmlGalleryExport(qint64 collectionId, const QString& collectionType,

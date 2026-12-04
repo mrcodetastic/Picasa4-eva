@@ -28,6 +28,7 @@ public:
     QQuickImageResponse* requestImageResponse(const QString& id, const QSize& requestedSize) override;
     QImage renderImage(const QString& filePath, const MediaEditParams& params);
     void preloadImages(const QStringList& filePaths);
+    void cacheStats(qint64& usedKb, qint64& maxKb, int& itemCount) const;
 
 private:
     QImage loadBaseImage(const QString& filePath);
@@ -35,5 +36,5 @@ private:
     QThreadPool m_pool;
     QCache<QString, QImage> m_baseCache;
     QSet<QString> m_inFlight;
-    QMutex m_cacheMutex;
+    mutable QMutex m_cacheMutex;
 };

@@ -518,6 +518,8 @@ ApplicationWindow {
         anchors.centerIn: parent
         width: 480
         standardButtons: Dialog.Close
+        property var memStats: ({})
+        onOpened: memStats = appController.getMemoryStats()
 
         ColumnLayout {
             width: parent.width
@@ -576,6 +578,45 @@ ApplicationWindow {
                 }
                 Label {
                     text: appBuildTimestamp
+                    font.pixelSize: 11
+                    color: "#0f172a"
+                    Layout.fillWidth: true
+                }
+
+                Label {
+                    text: qsTr("Process RAM:")
+                    font.bold: true
+                    font.pixelSize: 11
+                    color: "#475569"
+                }
+                Label {
+                    text: aboutDialog.memStats.processRam || ""
+                    font.pixelSize: 11
+                    color: "#0f172a"
+                    Layout.fillWidth: true
+                }
+
+                Label {
+                    text: qsTr("Thumbnail Cache:")
+                    font.bold: true
+                    font.pixelSize: 11
+                    color: "#475569"
+                }
+                Label {
+                    text: aboutDialog.memStats.thumbCache || ""
+                    font.pixelSize: 11
+                    color: "#0f172a"
+                    Layout.fillWidth: true
+                }
+
+                Label {
+                    text: qsTr("Edit Image Cache:")
+                    font.bold: true
+                    font.pixelSize: 11
+                    color: "#475569"
+                }
+                Label {
+                    text: aboutDialog.memStats.editCache || ""
                     font.pixelSize: 11
                     color: "#0f172a"
                     Layout.fillWidth: true

@@ -13,6 +13,18 @@
 #include "MediaMetadataReader.h"
 #include "EmailDraftBuilder.h"
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <psapi.h>
+#elif defined(Q_OS_MACOS)
+#include <mach/mach.h>
+#elif defined(Q_OS_LINUX)
+#include <unistd.h>
+#endif
+
 AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
                              ThumbnailProvider* thumbs, MediaImageProvider* mediaProvider,
                              QObject* parent)
@@ -709,6 +721,61 @@ void AppController::reloadLibrary() {
     const bool groupByYear = m_groupByYear && (m_collectionSortMode == 0 || m_collectionSortMode == 1);
     m_collectionModel.setCollections(hasFilter ? matchedCols : cols, groupByYear);
     emit albumsChanged();
+}
+
+QVariantMap AppController::getMemoryStats() const {
+    auto fmtMb = [](qint64 kb) -> QString {
+        if (kb < 1024) return QString("%1 KB").arg(kb);
+        return QString("%1 MB").arg(static_cast<double>(kb) / 1024.0, 0, 'f', 1);
+    };
+
+    qint64 rssKb = 0;
+#ifdef Q_OS_WIN
+    PROCESS_MEMORY_COUNTERS pmc{};
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) {
+        rssKb = static_cast<qint64>(pmc.WorkingSetSize / 1024);
+    }
+#elif defined(Q_OS_MACOS)
+    mach_task_basic_info info{};
+    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+    if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS) {
+        rssKb = static_cast<qint64>(info.resident_size / 1024);
+    }
+#elif defined(Q_OS_LINUX)
+    QFile f("/proc/self/statm");
+    if (f.open(QIODevice::ReadOnly)) {
+        const QList<QByteArray> parts = f.readAll().simplified().split(' ');
+        if (parts.size() >= 2) {
+            const qint64 pages = parts[1].toLongLong();
+            const qint64 pageSize = static_cast<qint64>(sysconf(_SC_PAGESIZE));
+            if (pages > 0 && pageSize > 0) {
+                rssKb = (pages * pageSize) / 1024;
+            }
+        }
+    }
+#endif
+
+    qint64 thumbUsedKb = 0, thumbMaxKb = 0;
+    int thumbCount = 0;
+    if (m_thumbs) {
+        m_thumbs->cacheStats(thumbUsedKb, thumbMaxKb, thumbCount);
+    }
+
+    qint64 mediaUsedKb = 0, mediaMaxKb = 0;
+    int mediaCount = 0;
+    if (m_mediaProvider) {
+        m_mediaProvider->cacheStats(mediaUsedKb, mediaMaxKb, mediaCount);
+    }
+
+    QVariantMap out;
+    out["processRam"] = rssKb > 0 ? fmtMb(rssKb) : QStringLiteral("N/A");
+    out["thumbCache"] = QString("%1 / %2 (%3 items)")
+                            .arg(fmtMb(thumbUsedKb), fmtMb(thumbMaxKb))
+                            .arg(thumbCount);
+    out["editCache"] = QString("%1 / %2 (%3 items)")
+                           .arg(fmtMb(mediaUsedKb), fmtMb(mediaMaxKb))
+                           .arg(mediaCount);
+    return out;
 }
 
 QString AppController::settingsFilePath() const {

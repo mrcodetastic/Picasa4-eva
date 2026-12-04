@@ -217,3 +217,10 @@ void ThumbnailProvider::clearCache() {
     QMutexLocker lock(&m_cacheMutex);
     m_l1Cache.clear();
 }
+
+void ThumbnailProvider::cacheStats(qint64& usedKb, qint64& maxKb, int& itemCount) const {
+    QMutexLocker lock(&m_cacheMutex);
+    usedKb = m_l1Cache.totalCost();
+    maxKb = m_l1Cache.maxCost();
+    itemCount = m_l1Cache.count();
+}

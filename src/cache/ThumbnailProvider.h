@@ -15,6 +15,7 @@ public:
     QQuickImageResponse* requestImageResponse(const QString& id, const QSize& requestedSize) override;
     void preloadPaths(const QStringList& filePaths, int targetSize = 320);
     void clearCache();
+    void cacheStats(qint64& usedKb, qint64& maxKb, int& itemCount) const;
 
     QImage loadOrGenerateThumbnail(const QString& filePath, int targetSize);
 
@@ -25,5 +26,5 @@ private:
     QThreadPool m_pool;
     QThreadPool m_preloadPool;
     QCache<QString, QImage> m_l1Cache;
-    QMutex m_cacheMutex;
+    mutable QMutex m_cacheMutex;
 };
