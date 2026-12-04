@@ -17,7 +17,11 @@ class AppController : public QObject {
     Q_PROPERTY(UnifiedGalleryModel* galleryModel READ galleryModel CONSTANT)
     Q_PROPERTY(QVariantList watchedFolders READ watchedFolders NOTIFY watchedFoldersChanged)
     Q_PROPERTY(QVariantList albums READ albums NOTIFY albumsChanged)
+    Q_PROPERTY(QVariantList diskFolders READ diskFolders NOTIFY albumsChanged)
     Q_PROPERTY(QVariantList exportableCollections READ exportableCollections NOTIFY albumsChanged)
+    Q_PROPERTY(QStringList recentMoveFolders READ recentMoveFolders NOTIFY moveHistoryChanged)
+    Q_PROPERTY(bool canUndoMove READ canUndoMove NOTIFY moveHistoryChanged)
+    Q_PROPERTY(QString lastMoveDestFolder READ lastMoveDestFolder NOTIFY moveHistoryChanged)
     Q_PROPERTY(QString defaultImportFolder READ defaultImportFolder NOTIFY watchedFoldersChanged)
     Q_PROPERTY(bool defaultImportWritable READ defaultImportWritable NOTIFY watchedFoldersChanged)
     Q_PROPERTY(QVariantList androidDevices READ androidDevices NOTIFY androidDevicesChanged)
@@ -51,7 +55,11 @@ public:
     UnifiedGalleryModel* galleryModel() { return &m_galleryModel; }
     QVariantList watchedFolders() const;
     QVariantList albums() const;
+    QVariantList diskFolders() const;
     QVariantList exportableCollections() const;
+    QStringList recentMoveFolders() const { return m_recentMoveFolders; }
+    bool canUndoMove() const { return !m_moveUndoStack.isEmpty(); }
+    QString lastMoveDestFolder() const { return m_recentMoveFolders.isEmpty() ? QString() : m_recentMoveFolders.first(); }
     QString defaultImportFolder() const;
     bool defaultImportWritable() const;
     QVariantList androidDevices() const { return m_androidDevices; }
@@ -131,6 +139,15 @@ public:
     Q_INVOKABLE void locateOnDisk(const QString& fullPath);
     Q_INVOKABLE void openInExternalPlayer(const QString& fullPath);
     Q_INVOKABLE void deleteFromDisk(qint64 mediaId, const QString& fullPath);
+    Q_INVOKABLE QVariantMap moveMediaToFolder(const QVariantList& mediaIds, const QString& destFolderPath, bool createIfMissing = false);
+    Q_INVOKABLE QVariantMap moveMediaToNewSubfolder(const QVariantList& mediaIds, const QString& parentDirPath, const QString& newFolderName);
+    Q_INVOKABLE void undoLastMove();
+    Q_INVOKABLE QVariantMap createSubfolder(const QString& parentDirPath, const QString& newFolderName);
+    Q_INVOKABLE QVariantMap mergeFolderInto(qint64 sourceCollectionId, const QString& sourceFolderPath, const QString& destFolderPath, bool trashEmptySource = true);
+    Q_INVOKABLE bool deleteFolderOnDisk(qint64 collectionId, const QString& folderPath);
+    Q_INVOKABLE QVariantMap previewOrganizeFolderByDate(qint64 collectionId, const QString& granularity) const;
+    Q_INVOKABLE QVariantMap organizeFolderByDate(qint64 collectionId, const QString& sourceFolderPath, const QString& granularity);
+    Q_INVOKABLE QString parentDirectoryOf(const QString& path) const;
     Q_INVOKABLE void exportSelectionToFolder(const QUrl& destFolderUrl);
     Q_INVOKABLE void emailSelection();
     Q_INVOKABLE QVariantMap getMediaMetadata(const QString& fullPath, int mediaType) const;
@@ -170,8 +187,20 @@ signals:
     void androidDevicesChanged();
     void androidImportChanged();
     void htmlExportChanged();
+    void moveHistoryChanged();
 
 private:
+    struct MoveUndoEntry {
+        qint64 mediaId = 0;
+        qint64 oldFolderCollectionId = 0;
+        qint64 newFolderCollectionId = 0;
+        QString oldFullPath;
+        QString newFullPath;
+        QString oldFilename;
+        QString newFilename;
+    };
+
+    void recordRecentMoveFolder(const QString& folderPath);
     QString settingsFilePath() const;
     void loadSettingsFromDisk();
     void writeSettingsToDisk() const;
@@ -205,5 +234,7 @@ private:
     int m_mediaSortMode = 0;           // 0=Date, 1=Recent Changes, 2=Size, 3=Name
     bool m_mediaSortReversed = false;
     QVariantMap m_uiSettings;
+    QStringList m_recentMoveFolders;
+    QVector<QVector<MoveUndoEntry>> m_moveUndoStack;
     QTimer m_scanReloadTimer;
 };

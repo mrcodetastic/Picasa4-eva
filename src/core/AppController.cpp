@@ -10,6 +10,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QDateTime>
+#include <QMap>
+#include <algorithm>
 #include "MediaMetadataReader.h"
 #include "EmailDraftBuilder.h"
 
@@ -138,6 +141,22 @@ QVariantList AppController::exportableCollections() const {
         m["itemCount"] = c.itemCount;
         m["label"] = (c.type == "album" ? QStringLiteral("🖼 ") : QStringLiteral("📁 "))
                      + c.name + QString(" (%1)").arg(c.itemCount);
+        list.push_back(m);
+    }
+    return list;
+}
+
+QVariantList AppController::diskFolders() const {
+    QVariantList list;
+    auto cols = m_db->getCollections(false, 3, false); // Sort by name A-Z
+    for (const auto& c : cols) {
+        if (c.type != "folder" || c.sourcePath.isEmpty()) continue;
+        QVariantMap m;
+        m["id"] = c.id;
+        m["name"] = c.name;
+        m["sourcePath"] = QDir::cleanPath(c.sourcePath);
+        m["parentPath"] = QDir::cleanPath(QFileInfo(c.sourcePath).absolutePath());
+        m["itemCount"] = c.itemCount;
         list.push_back(m);
     }
     return list;
@@ -572,6 +591,590 @@ void AppController::deleteFromDisk(qint64 mediaId, const QString& fullPath) {
     emit albumsChanged();
 }
 
+namespace {
+bool isValidSingleFolderName(const QString& name) {
+    if (name.isEmpty() || name == "." || name == "..") return false;
+    static const QString invalidChars = QStringLiteral("/\\:*?\"<>|");
+    for (QChar ch : name) {
+        if (invalidChars.contains(ch)) return false;
+    }
+    return true;
+}
+
+QString uniqueDestFilePath(const QString& destDirPath, const QString& desiredFilename) {
+    QDir destDir(destDirPath);
+    QString candidate = QDir::cleanPath(destDir.absoluteFilePath(desiredFilename));
+    if (!QFileInfo::exists(candidate)) {
+        return candidate;
+    }
+    QFileInfo fi(desiredFilename);
+    QString base = fi.completeBaseName();
+    QString ext = fi.suffix();
+    for (int i = 2; i < 10000; ++i) {
+        QString nextName = ext.isEmpty()
+            ? QString("%1 (%2)").arg(base).arg(i)
+            : QString("%1 (%2).%3").arg(base).arg(i).arg(ext);
+        QString nextPath = QDir::cleanPath(destDir.absoluteFilePath(nextName));
+        if (!QFileInfo::exists(nextPath)) {
+            return nextPath;
+        }
+    }
+    return candidate;
+}
+
+bool moveFileSafely(const QString& srcPath, const QString& dstPath) {
+    if (QDir::cleanPath(srcPath) == QDir::cleanPath(dstPath)) return true;
+    if (QFile::rename(srcPath, dstPath)) {
+        return true;
+    }
+    // Cross-volume fallback: copy, verify size, then remove original
+    const qint64 srcSize = QFileInfo(srcPath).size();
+    if (!QFile::copy(srcPath, dstPath)) {
+        return false;
+    }
+    if (QFileInfo(dstPath).size() != srcSize) {
+        QFile::remove(dstPath);
+        return false;
+    }
+    if (!QFile::remove(srcPath)) {
+        QFile::remove(dstPath);
+        return false;
+    }
+    return true;
+}
+
+QString dateBucketName(qint64 dateTaken, qint64 fileMtime, const QString& granularity) {
+    qint64 ts = dateTaken > 0 ? dateTaken : fileMtime;
+    if (ts <= 0) return QStringLiteral("Undated");
+    QDateTime dt = QDateTime::fromSecsSinceEpoch(ts);
+    if (!dt.isValid()) return QStringLiteral("Undated");
+    if (granularity == QLatin1String("year")) {
+        return dt.toString(QStringLiteral("yyyy"));
+    }
+    if (granularity == QLatin1String("day")) {
+        return dt.toString(QStringLiteral("yyyy-MM-dd"));
+    }
+    return dt.toString(QStringLiteral("yyyy-MM"));
+}
+} // namespace
+
+void AppController::recordRecentMoveFolder(const QString& folderPath) {
+    QString clean = QDir::cleanPath(folderPath);
+    if (clean.isEmpty()) return;
+    m_recentMoveFolders.removeAll(clean);
+    m_recentMoveFolders.prepend(clean);
+    while (m_recentMoveFolders.size() > 8) {
+        m_recentMoveFolders.removeLast();
+    }
+    m_uiSettings["recentMoveFolders"] = m_recentMoveFolders;
+    writeSettingsToDisk();
+}
+
+QString AppController::parentDirectoryOf(const QString& path) const {
+    if (path.isEmpty()) return {};
+    return QDir::cleanPath(QFileInfo(path).absolutePath());
+}
+
+QVariantMap AppController::moveMediaToFolder(const QVariantList& mediaIds, const QString& destFolderPath, bool createIfMissing) {
+    QVariantMap result;
+    result["moved"] = 0;
+    result["skipped"] = 0;
+    result["failed"] = 0;
+    result["destFolder"] = QString();
+    result["destCollectionId"] = qint64(0);
+
+    QString destClean = QDir::cleanPath(destFolderPath.trimmed());
+    if (mediaIds.isEmpty() || destClean.isEmpty()) return result;
+
+    bool createdNewDir = false;
+    QDir destDir(destClean);
+    if (!destDir.exists()) {
+        if (!createIfMissing || !QDir().mkpath(destClean)) {
+            m_statusText = tr("Destination folder does not exist or could not be created.");
+            emit statusTextChanged();
+            result["error"] = m_statusText;
+            return result;
+        }
+        createdNewDir = true;
+    }
+
+    if (m_scanner) m_scanner->setWatchSuppressed(true);
+
+    qint64 destColId = m_db->upsertFolderCollection(destClean, destDir.dirName(), QDateTime::currentSecsSinceEpoch());
+    if (destColId <= 0) {
+        if (m_scanner) m_scanner->setWatchSuppressed(false);
+        m_statusText = tr("Failed to register destination folder in database.");
+        emit statusTextChanged();
+        result["error"] = m_statusText;
+        return result;
+    }
+
+    QVector<MoveUndoEntry> batch;
+    int moved = 0;
+    int skipped = 0;
+    int failed = 0;
+    bool trayUpdated = false;
+
+    for (const auto& v : mediaIds) {
+        const qint64 id = v.toLongLong();
+        if (id <= 0) continue;
+        MediaRecord rec = m_db->getMediaById(id);
+        if (rec.id <= 0 || rec.fullPath.isEmpty()) {
+            ++failed;
+            continue;
+        }
+
+        const QString srcClean = QDir::cleanPath(rec.fullPath);
+        const QString srcParent = QDir::cleanPath(QFileInfo(srcClean).absolutePath());
+        if (srcParent == destClean) {
+            ++skipped;
+            continue;
+        }
+
+        if (!QFileInfo::exists(srcClean)) {
+            ++failed;
+            continue;
+        }
+
+        const QString dstPath = uniqueDestFilePath(destClean, rec.filename);
+        const QString dstFilename = QFileInfo(dstPath).fileName();
+
+        if (!moveFileSafely(srcClean, dstPath)) {
+            ++failed;
+            continue;
+        }
+
+        if (!m_db->moveMediaItem(rec.id, destColId, dstPath, dstFilename)) {
+            // Roll back disk move if DB update failed
+            moveFileSafely(dstPath, srcClean);
+            ++failed;
+            continue;
+        }
+
+        MoveUndoEntry entry;
+        entry.mediaId = rec.id;
+        entry.oldFolderCollectionId = rec.folderCollectionId;
+        entry.newFolderCollectionId = destColId;
+        entry.oldFullPath = srcClean;
+        entry.newFullPath = dstPath;
+        entry.oldFilename = rec.filename;
+        entry.newFilename = dstFilename;
+        batch.push_back(entry);
+        ++moved;
+
+        // Keep selection tray paths in sync if the moved item is in the tray
+        for (int i = 0; i < m_selectionTray.size(); ++i) {
+            QVariantMap tm = m_selectionTray[i].toMap();
+            if (tm["id"].toLongLong() == rec.id) {
+                tm["fullPath"] = dstPath;
+                tm["filename"] = dstFilename;
+                tm["collectionId"] = destColId;
+                tm["collectionName"] = destDir.dirName();
+                m_selectionTray[i] = tm;
+                trayUpdated = true;
+            }
+        }
+    }
+
+    if (m_scanner) {
+        if (createdNewDir) {
+            m_scanner->refreshWatchers();
+        }
+        m_scanner->setWatchSuppressed(false);
+    }
+
+    if (trayUpdated) {
+        emit selectionTrayChanged();
+    }
+
+    if (moved > 0) {
+        m_moveUndoStack.push_back(batch);
+        while (m_moveUndoStack.size() > 20) {
+            m_moveUndoStack.removeFirst();
+        }
+        recordRecentMoveFolder(destClean);
+        if (failed > 0) {
+            m_statusText = tr("Moved %1 item(s) to \"%2\" (%3 failed) — Ctrl+Z to undo")
+                               .arg(moved).arg(destDir.dirName()).arg(failed);
+        } else {
+            m_statusText = tr("Moved %1 item(s) to \"%2\" — Ctrl+Z to undo")
+                               .arg(moved).arg(destDir.dirName());
+        }
+        emit statusTextChanged();
+        emit moveHistoryChanged();
+        reloadLibrary();
+    } else if (skipped > 0 && failed == 0) {
+        m_statusText = tr("Selected item(s) are already in \"%1\".").arg(destDir.dirName());
+        emit statusTextChanged();
+    } else {
+        m_statusText = tr("Could not move selected item(s) to \"%1\".").arg(destDir.dirName());
+        emit statusTextChanged();
+    }
+
+    result["moved"] = moved;
+    result["skipped"] = skipped;
+    result["failed"] = failed;
+    result["destFolder"] = destClean;
+    result["destCollectionId"] = destColId;
+    return result;
+}
+
+QVariantMap AppController::moveMediaToNewSubfolder(const QVariantList& mediaIds, const QString& parentDirPath, const QString& newFolderName) {
+    QVariantMap result;
+    result["moved"] = 0;
+    QString trimmed = newFolderName.trimmed();
+    QString parentClean = QDir::cleanPath(parentDirPath.trimmed());
+    if (!isValidSingleFolderName(trimmed) || parentClean.isEmpty()) {
+        m_statusText = tr("Invalid folder name or parent directory.");
+        emit statusTextChanged();
+        result["error"] = m_statusText;
+        return result;
+    }
+    QString targetPath = QDir::cleanPath(QDir(parentClean).absoluteFilePath(trimmed));
+    return moveMediaToFolder(mediaIds, targetPath, true);
+}
+
+void AppController::undoLastMove() {
+    if (m_moveUndoStack.isEmpty()) return;
+
+    const QVector<MoveUndoEntry> batch = m_moveUndoStack.takeLast();
+    if (m_scanner) m_scanner->setWatchSuppressed(true);
+
+    int restored = 0;
+    int failed = 0;
+    bool trayUpdated = false;
+
+    for (int i = batch.size() - 1; i >= 0; --i) {
+        const auto& e = batch[i];
+        if (!QFileInfo::exists(e.newFullPath)) {
+            ++failed;
+            continue;
+        }
+        const QString oldParent = QDir::cleanPath(QFileInfo(e.oldFullPath).absolutePath());
+        QDir().mkpath(oldParent);
+
+        const QString restorePath = QFileInfo::exists(e.oldFullPath)
+            ? uniqueDestFilePath(oldParent, e.oldFilename)
+            : e.oldFullPath;
+        const QString restoreFilename = QFileInfo(restorePath).fileName();
+
+        if (!moveFileSafely(e.newFullPath, restorePath)) {
+            ++failed;
+            continue;
+        }
+
+        qint64 oldColId = e.oldFolderCollectionId;
+        if (oldColId <= 0) {
+            oldColId = m_db->upsertFolderCollection(oldParent, QDir(oldParent).dirName(), QDateTime::currentSecsSinceEpoch());
+        }
+        if (!m_db->moveMediaItem(e.mediaId, oldColId, restorePath, restoreFilename)) {
+            moveFileSafely(restorePath, e.newFullPath);
+            ++failed;
+            continue;
+        }
+
+        for (int t = 0; t < m_selectionTray.size(); ++t) {
+            QVariantMap tm = m_selectionTray[t].toMap();
+            if (tm["id"].toLongLong() == e.mediaId) {
+                tm["fullPath"] = restorePath;
+                tm["filename"] = restoreFilename;
+                tm["collectionId"] = oldColId;
+                tm["collectionName"] = QDir(oldParent).dirName();
+                m_selectionTray[t] = tm;
+                trayUpdated = true;
+            }
+        }
+        ++restored;
+    }
+
+    if (m_scanner) {
+        m_scanner->refreshWatchers();
+        m_scanner->setWatchSuppressed(false);
+    }
+
+    if (trayUpdated) {
+        emit selectionTrayChanged();
+    }
+
+    if (restored > 0) {
+        m_statusText = failed > 0
+            ? tr("Undid move for %1 item(s) (%2 could not be restored).").arg(restored).arg(failed)
+            : tr("Undid move for %1 item(s).").arg(restored);
+    } else {
+        m_statusText = tr("Could not undo last move.");
+    }
+    emit statusTextChanged();
+    emit moveHistoryChanged();
+    reloadLibrary();
+}
+
+QVariantMap AppController::createSubfolder(const QString& parentDirPath, const QString& newFolderName) {
+    QVariantMap result;
+    result["ok"] = false;
+    QString trimmed = newFolderName.trimmed();
+    QString parentClean = QDir::cleanPath(parentDirPath.trimmed());
+    if (!isValidSingleFolderName(trimmed) || parentClean.isEmpty() || !QDir(parentClean).exists()) {
+        result["error"] = tr("Invalid folder name or parent directory.");
+        m_statusText = result["error"].toString();
+        emit statusTextChanged();
+        return result;
+    }
+
+    QString targetPath = QDir::cleanPath(QDir(parentClean).absoluteFilePath(trimmed));
+    if (QFileInfo::exists(targetPath)) {
+        result["error"] = tr("A folder named \"%1\" already exists.").arg(trimmed);
+        m_statusText = result["error"].toString();
+        emit statusTextChanged();
+        return result;
+    }
+
+    if (m_scanner) m_scanner->setWatchSuppressed(true);
+    bool created = QDir(parentClean).mkdir(trimmed);
+    if (!created) {
+        if (m_scanner) m_scanner->setWatchSuppressed(false);
+        result["error"] = tr("Failed to create folder \"%1\" on disk.").arg(trimmed);
+        m_statusText = result["error"].toString();
+        emit statusTextChanged();
+        return result;
+    }
+
+    qint64 colId = m_db->upsertFolderCollection(targetPath, trimmed, QDateTime::currentSecsSinceEpoch());
+    if (m_scanner) {
+        m_scanner->refreshWatchers();
+        m_scanner->setWatchSuppressed(false);
+    }
+
+    m_statusText = tr("Created folder \"%1\".").arg(trimmed);
+    emit statusTextChanged();
+    reloadLibrary();
+
+    result["ok"] = true;
+    result["path"] = targetPath;
+    result["collectionId"] = colId;
+    return result;
+}
+
+QVariantMap AppController::mergeFolderInto(qint64 sourceCollectionId, const QString& sourceFolderPath, const QString& destFolderPath, bool trashEmptySource) {
+    QVariantMap result;
+    result["moved"] = 0;
+    result["sourceRemoved"] = false;
+
+    const QString srcClean = QDir::cleanPath(sourceFolderPath.trimmed());
+    const QString dstClean = QDir::cleanPath(destFolderPath.trimmed());
+    if (sourceCollectionId <= 0 || srcClean.isEmpty() || dstClean.isEmpty() || srcClean == dstClean) {
+        return result;
+    }
+
+    auto media = m_db->getMediaForCollection(sourceCollectionId, QStringLiteral("folder"), {}, false, true);
+    QVariantList ids;
+    ids.reserve(media.size());
+    for (const auto& m : media) {
+        ids.push_back(m.id);
+    }
+
+    if (!ids.isEmpty()) {
+        result = moveMediaToFolder(ids, dstClean, false);
+    }
+
+    bool sourceRemoved = false;
+    if (trashEmptySource && result["failed"].toInt() == 0) {
+        QDir srcDir(srcClean);
+        if (srcDir.exists() && srcDir.entryList(QDir::NoDotAndDotDot | QDir::AllEntries | QDir::Hidden).isEmpty()) {
+            if (m_scanner) m_scanner->setWatchSuppressed(true);
+            if (QFile::moveToTrash(srcClean) || QDir().rmdir(srcClean)) {
+                m_db->deleteFolderCollection(sourceCollectionId);
+                sourceRemoved = true;
+            }
+            if (m_scanner) {
+                m_scanner->refreshWatchers();
+                m_scanner->setWatchSuppressed(false);
+            }
+            if (sourceRemoved) {
+                reloadLibrary();
+            }
+        }
+    }
+
+    result["sourceRemoved"] = sourceRemoved;
+    return result;
+}
+
+bool AppController::deleteFolderOnDisk(qint64 collectionId, const QString& folderPath) {
+    const QString cleanPath = QDir::cleanPath(folderPath.trimmed());
+    if (collectionId <= 0 || cleanPath.isEmpty()) return false;
+
+    if (m_scanner) m_scanner->setWatchSuppressed(true);
+
+    if (QFileInfo::exists(cleanPath)) {
+        if (!QFile::moveToTrash(cleanPath)) {
+            if (m_scanner) m_scanner->setWatchSuppressed(false);
+            m_statusText = tr("Could not move folder \"%1\" to Recycle Bin / Trash.").arg(QDir(cleanPath).dirName());
+            emit statusTextChanged();
+            return false;
+        }
+    }
+
+    // Remove any selection tray items that lived inside this folder
+    const QString prefix = cleanPath + "/";
+    bool trayChanged = false;
+    for (int i = m_selectionTray.size() - 1; i >= 0; --i) {
+        const QString p = QDir::cleanPath(m_selectionTray[i].toMap()["fullPath"].toString());
+        if (p.startsWith(prefix, Qt::CaseInsensitive) || p.compare(cleanPath, Qt::CaseInsensitive) == 0) {
+            m_selectionTray.removeAt(i);
+            trayChanged = true;
+        }
+    }
+    if (trayChanged) emit selectionTrayChanged();
+
+    m_db->deleteFolderCollection(collectionId);
+
+    if (m_scanner) {
+        m_scanner->refreshWatchers();
+        m_scanner->setWatchSuppressed(false);
+    }
+
+    m_statusText = tr("Moved folder \"%1\" to Recycle Bin / Trash.").arg(QDir(cleanPath).dirName());
+    emit statusTextChanged();
+    reloadLibrary();
+    return true;
+}
+
+QVariantMap AppController::previewOrganizeFolderByDate(qint64 collectionId, const QString& granularity) const {
+    QVariantMap out;
+    out["totalItems"] = 0;
+    out["folderCount"] = 0;
+    out["folders"] = QVariantList{};
+    if (collectionId <= 0 || !m_db) return out;
+
+    auto media = m_db->getMediaForCollection(collectionId, QStringLiteral("folder"), {}, false, true);
+    QMap<QString, int> counts;
+    for (const auto& m : media) {
+        counts[dateBucketName(m.dateTaken, m.fileMtime, granularity)] += 1;
+    }
+
+    QVariantList folders;
+    for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
+        QVariantMap row;
+        row["name"] = it.key();
+        row["count"] = it.value();
+        folders.push_back(row);
+    }
+
+    out["totalItems"] = static_cast<int>(media.size());
+    out["folderCount"] = static_cast<int>(counts.size());
+    out["folders"] = folders;
+    return out;
+}
+
+QVariantMap AppController::organizeFolderByDate(qint64 collectionId, const QString& sourceFolderPath, const QString& granularity) {
+    QVariantMap result;
+    result["moved"] = 0;
+    result["failed"] = 0;
+    result["foldersCreated"] = 0;
+
+    const QString srcRoot = QDir::cleanPath(sourceFolderPath.trimmed());
+    if (collectionId <= 0 || srcRoot.isEmpty() || !QDir(srcRoot).exists()) return result;
+
+    auto media = m_db->getMediaForCollection(collectionId, QStringLiteral("folder"), {}, false, true);
+    if (media.isEmpty()) return result;
+
+    if (m_scanner) m_scanner->setWatchSuppressed(true);
+
+    QHash<QString, qint64> bucketColIds;
+    QVector<MoveUndoEntry> batch;
+    int moved = 0;
+    int failed = 0;
+    int foldersCreated = 0;
+    bool trayUpdated = false;
+
+    for (const auto& rec : media) {
+        const QString srcClean = QDir::cleanPath(rec.fullPath);
+        if (!QFileInfo::exists(srcClean)) {
+            ++failed;
+            continue;
+        }
+
+        const QString bucket = dateBucketName(rec.dateTaken, rec.fileMtime, granularity);
+        const QString destDirPath = QDir::cleanPath(QDir(srcRoot).absoluteFilePath(bucket));
+        if (!QDir(destDirPath).exists()) {
+            if (!QDir().mkpath(destDirPath)) {
+                ++failed;
+                continue;
+            }
+            ++foldersCreated;
+        }
+
+        qint64 destColId = bucketColIds.value(destDirPath, 0);
+        if (destColId <= 0) {
+            destColId = m_db->upsertFolderCollection(destDirPath, bucket, rec.dateTaken > 0 ? rec.dateTaken : rec.fileMtime);
+            bucketColIds.insert(destDirPath, destColId);
+        }
+        if (destColId <= 0) {
+            ++failed;
+            continue;
+        }
+
+        const QString dstPath = uniqueDestFilePath(destDirPath, rec.filename);
+        const QString dstFilename = QFileInfo(dstPath).fileName();
+        if (!moveFileSafely(srcClean, dstPath)) {
+            ++failed;
+            continue;
+        }
+        if (!m_db->moveMediaItem(rec.id, destColId, dstPath, dstFilename)) {
+            moveFileSafely(dstPath, srcClean);
+            ++failed;
+            continue;
+        }
+
+        MoveUndoEntry entry;
+        entry.mediaId = rec.id;
+        entry.oldFolderCollectionId = rec.folderCollectionId;
+        entry.newFolderCollectionId = destColId;
+        entry.oldFullPath = srcClean;
+        entry.newFullPath = dstPath;
+        entry.oldFilename = rec.filename;
+        entry.newFilename = dstFilename;
+        batch.push_back(entry);
+        ++moved;
+
+        for (int i = 0; i < m_selectionTray.size(); ++i) {
+            QVariantMap tm = m_selectionTray[i].toMap();
+            if (tm["id"].toLongLong() == rec.id) {
+                tm["fullPath"] = dstPath;
+                tm["filename"] = dstFilename;
+                tm["collectionId"] = destColId;
+                tm["collectionName"] = bucket;
+                m_selectionTray[i] = tm;
+                trayUpdated = true;
+            }
+        }
+    }
+
+    if (m_scanner) {
+        m_scanner->refreshWatchers();
+        m_scanner->setWatchSuppressed(false);
+    }
+
+    if (trayUpdated) emit selectionTrayChanged();
+
+    if (moved > 0) {
+        m_moveUndoStack.push_back(batch);
+        while (m_moveUndoStack.size() > 20) {
+            m_moveUndoStack.removeFirst();
+        }
+        m_statusText = tr("Organized %1 item(s) into %2 date subfolder(s) — Ctrl+Z to undo")
+                           .arg(moved).arg(bucketColIds.size());
+        emit statusTextChanged();
+        emit moveHistoryChanged();
+        reloadLibrary();
+    }
+
+    result["moved"] = moved;
+    result["failed"] = failed;
+    result["foldersCreated"] = foldersCreated;
+    return result;
+}
+
 void AppController::exportSelectionToFolder(const QUrl& destFolderUrl) {
     QString destDir = destFolderUrl.toLocalFile();
     if (destDir.isEmpty()) return;
@@ -812,6 +1415,17 @@ void AppController::loadSettingsFromDisk() {
         m_mediaSortReversed = m_uiSettings.value("mediaSortReversed").toBool();
     if (m_uiSettings.contains("thumbSize"))
         m_galleryModel.setThumbSize(m_uiSettings.value("thumbSize").toDouble());
+    if (m_uiSettings.contains("recentMoveFolders")) {
+        QStringList loaded;
+        const QVariantList raw = m_uiSettings.value("recentMoveFolders").toList();
+        for (const auto& v : raw) {
+            QString p = QDir::cleanPath(v.toString().trimmed());
+            if (!p.isEmpty() && !loaded.contains(p)) {
+                loaded.push_back(p);
+            }
+        }
+        m_recentMoveFolders = loaded;
+    }
 }
 
 void AppController::writeSettingsToDisk() const {

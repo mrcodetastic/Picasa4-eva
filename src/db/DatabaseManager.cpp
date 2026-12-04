@@ -850,3 +850,44 @@ bool DatabaseManager::deleteMediaRecord(qint64 mediaId) {
     q.bindValue(":id", mediaId);
     return q.exec();
 }
+
+bool DatabaseManager::moveMediaItem(qint64 mediaId, qint64 destFolderCollectionId, const QString& newFullPath, const QString& newFilename) {
+    QMutexLocker lock(&m_writeMutex);
+    QSqlDatabase db = openConnection("write");
+    QSqlQuery q(db);
+    q.prepare("UPDATE media_items SET folder_collection_id = :colId, full_path = :fp, filename = :fn, is_missing = 0 WHERE id = :id");
+    q.bindValue(":colId", destFolderCollectionId);
+    q.bindValue(":fp", QDir::cleanPath(newFullPath));
+    q.bindValue(":fn", newFilename);
+    q.bindValue(":id", mediaId);
+    if (!q.exec()) {
+        qWarning() << "moveMediaItem failed:" << q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+bool DatabaseManager::deleteFolderCollection(qint64 collectionId) {
+    if (collectionId <= 0) return false;
+    QMutexLocker lock(&m_writeMutex);
+    QSqlDatabase db = openConnection("write");
+    if (!db.transaction()) return false;
+
+    QSqlQuery q1(db);
+    q1.prepare("DELETE FROM media_items WHERE folder_collection_id = :id");
+    q1.bindValue(":id", collectionId);
+    if (!q1.exec()) {
+        db.rollback();
+        return false;
+    }
+
+    QSqlQuery q2(db);
+    q2.prepare("DELETE FROM collections WHERE id = :id AND type = 'folder'");
+    q2.bindValue(":id", collectionId);
+    if (!q2.exec()) {
+        db.rollback();
+        return false;
+    }
+
+    return db.commit();
+}

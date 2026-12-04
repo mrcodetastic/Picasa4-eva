@@ -19,6 +19,7 @@ public:
     void scanAllWatchedFolders();
     void scanFolderAsync(const QString& rootPath, bool watchAlways);
     void refreshWatchers();
+    void setWatchSuppressed(bool suppressed);
 
 signals:
     void scanStarted(const QString& path);
@@ -40,4 +41,5 @@ private:
     QMutex m_queueMutex;
     QSet<QString> m_queuedRoots;
     std::atomic<bool> m_cancelRequested{false};
+    std::atomic<bool> m_watchSuppressed{false};
 };

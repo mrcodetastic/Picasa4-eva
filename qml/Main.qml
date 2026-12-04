@@ -34,6 +34,51 @@ ApplicationWindow {
     property real thumbZoomValue: 180
     property bool eKeyPressed: false
 
+    // Drag-and-drop state for moving thumbnails onto sidebar folders
+    property bool mediaDragActive: false
+    property var dragMediaIds: []
+    property int dragItemCount: 0
+    property real dragOverlayX: 0
+    property real dragOverlayY: 0
+
+    function startMediaDrag(item, winPt) {
+        if (!item) return
+        var ids = []
+        if (window.selectedItemsList.length > 1 && window.selectedIds[item.id]) {
+            for (var i = 0; i < window.selectedItemsList.length; ++i) {
+                ids.push(window.selectedItemsList[i].id)
+            }
+        } else {
+            ids.push(item.id)
+        }
+        dragMediaIds = ids
+        dragItemCount = ids.length
+        dragOverlayX = winPt.x
+        dragOverlayY = winPt.y
+        mediaDragActive = true
+    }
+
+    function updateMediaDrag(winPt) {
+        if (!mediaDragActive) return
+        dragOverlayX = winPt.x
+        dragOverlayY = winPt.y
+    }
+
+    function finishMediaDrag() {
+        if (!mediaDragActive) return
+        mediaDragProxy.Drag.drop()
+        mediaDragActive = false
+        dragMediaIds = []
+        dragItemCount = 0
+    }
+
+    function cancelMediaDrag() {
+        if (!mediaDragActive) return
+        mediaDragActive = false
+        dragMediaIds = []
+        dragItemCount = 0
+    }
+
     Timer {
         id: thumbZoomApplyTimer
         interval: 40
@@ -672,6 +717,8 @@ ApplicationWindow {
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
                  && !helpGuideDialog.opened && !aboutDialog.opened
+                 && !moveToFolderDialog.opened && !createSubfolderDialog.opened
+                 && !deleteFolderConfirmDialog.opened && !organizeByDateDialog.opened
                  && window.selectedItemsList.length > 0
         onActivated: {
             var items = window.selectedItemsList.slice()
@@ -681,6 +728,69 @@ ApplicationWindow {
             window.selectedIds = ({})
             window.selectedItemsList = []
         }
+    }
+
+    Shortcut {
+        sequence: "Ctrl+M"
+        context: Qt.WindowShortcut
+        enabled: !editOverlay.visible && !searchBox.activeFocus
+                 && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !folderManagerDialog.opened && !androidImportDialog.opened
+                 && !helpGuideDialog.opened && !aboutDialog.opened
+                 && !moveToFolderDialog.opened && !createSubfolderDialog.opened
+                 && !deleteFolderConfirmDialog.opened && !organizeByDateDialog.opened
+                 && window.selectedItemsList.length > 0
+        onActivated: moveToFolderDialog.openForMove(window.selectedItemsList, false)
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Shift+M"
+        context: Qt.WindowShortcut
+        enabled: !editOverlay.visible && !searchBox.activeFocus
+                 && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !folderManagerDialog.opened && !androidImportDialog.opened
+                 && !helpGuideDialog.opened && !aboutDialog.opened
+                 && !moveToFolderDialog.opened && !createSubfolderDialog.opened
+                 && !deleteFolderConfirmDialog.opened && !organizeByDateDialog.opened
+                 && window.selectedItemsList.length > 0
+        onActivated: moveToFolderDialog.openForMove(window.selectedItemsList, true)
+    }
+
+    Shortcut {
+        sequence: "Shift+M"
+        context: Qt.WindowShortcut
+        enabled: !editOverlay.visible && !searchBox.activeFocus
+                 && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !folderManagerDialog.opened && !androidImportDialog.opened
+                 && !helpGuideDialog.opened && !aboutDialog.opened
+                 && !moveToFolderDialog.opened && !createSubfolderDialog.opened
+                 && !deleteFolderConfirmDialog.opened && !organizeByDateDialog.opened
+                 && window.selectedItemsList.length > 0
+                 && appController.lastMoveDestFolder.length > 0
+        onActivated: {
+            var ids = []
+            for (var i = 0; i < window.selectedItemsList.length; ++i) {
+                ids.push(window.selectedItemsList[i].id)
+            }
+            var res = appController.moveMediaToFolder(ids, appController.lastMoveDestFolder, false)
+            if (res && res.moved > 0) {
+                window.selectedIds = ({})
+                window.selectedItemsList = []
+            }
+        }
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Z"
+        context: Qt.WindowShortcut
+        enabled: !editOverlay.visible && !searchBox.activeFocus
+                 && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !folderManagerDialog.opened && !androidImportDialog.opened
+                 && !helpGuideDialog.opened && !aboutDialog.opened
+                 && !moveToFolderDialog.opened && !createSubfolderDialog.opened
+                 && !deleteFolderConfirmDialog.opened && !organizeByDateDialog.opened
+                 && appController.canUndoMove
+        onActivated: appController.undoLastMove()
     }
 
     menuBar: MenuBar {
@@ -1349,15 +1459,38 @@ ApplicationWindow {
                         anchors.leftMargin: 4
                         anchors.rightMargin: 4
                         radius: 4
-                        color: sidebarRow.isActive
-                               ? "#bfdbfe"
-                               : (mouseArea.containsMouse ? "#dbeafe" : "transparent")
-                        border.color: (sidebarRow.isActive && collectionList.activeFocus)
-                                      ? "#2563eb"
-                                      : (sidebarRow.isActive ? "#60a5fa" : "transparent")
-                        border.width: (sidebarRow.isActive && collectionList.activeFocus)
+                        color: folderDropArea.containsDrag
+                               ? "#bbf7d0"
+                               : (sidebarRow.isActive
+                                  ? "#bfdbfe"
+                                  : (mouseArea.containsMouse ? "#dbeafe" : "transparent"))
+                        border.color: folderDropArea.containsDrag
+                                      ? "#16a34a"
+                                      : ((sidebarRow.isActive && collectionList.activeFocus)
+                                         ? "#2563eb"
+                                         : (sidebarRow.isActive ? "#60a5fa" : "transparent"))
+                        border.width: folderDropArea.containsDrag
                                       ? 2
-                                      : (sidebarRow.isActive ? 1 : 0)
+                                      : ((sidebarRow.isActive && collectionList.activeFocus)
+                                         ? 2
+                                         : (sidebarRow.isActive ? 1 : 0))
+
+                        DropArea {
+                            id: folderDropArea
+                            anchors.fill: parent
+                            keys: ["picasa-media-items"]
+                            enabled: !model.isSection && model.collectionType === "folder" && model.sourcePath && model.sourcePath.length > 0
+                            onDropped: function(drop) {
+                                if (window.dragMediaIds && window.dragMediaIds.length > 0 && model.sourcePath) {
+                                    var res = appController.moveMediaToFolder(window.dragMediaIds, model.sourcePath, false)
+                                    if (res && res.moved > 0) {
+                                        window.selectedIds = ({})
+                                        window.selectedItemsList = []
+                                    }
+                                    drop.accept()
+                                }
+                            }
+                        }
 
                         Rectangle {
                             visible: sidebarRow.isActive
@@ -2250,8 +2383,49 @@ ApplicationWindow {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    property real pressX: 0
+                                    property real pressY: 0
+                                    property bool startedDrag: false
+
+                                    onPressed: function(mouse) {
+                                        startedDrag = false
+                                        if (mouse.button === Qt.LeftButton) {
+                                            pressX = mouse.x
+                                            pressY = mouse.y
+                                        }
+                                    }
+                                    onPositionChanged: function(mouse) {
+                                        if (!(mouse.buttons & Qt.LeftButton)) return
+                                        if (!startedDrag) {
+                                            var dx = mouse.x - pressX
+                                            var dy = mouse.y - pressY
+                                            if (dx * dx + dy * dy >= 100) {
+                                                startedDrag = true
+                                                var pt = thumbMouseArea.mapToItem(window.contentItem, mouse.x, mouse.y)
+                                                window.startMediaDrag(modelData, pt)
+                                            }
+                                        } else {
+                                            var ptMove = thumbMouseArea.mapToItem(window.contentItem, mouse.x, mouse.y)
+                                            window.updateMediaDrag(ptMove)
+                                        }
+                                    }
+                                    onReleased: function(mouse) {
+                                        if (startedDrag) {
+                                            window.finishMediaDrag()
+                                        }
+                                    }
+                                    onCanceled: {
+                                        if (startedDrag) {
+                                            window.cancelMediaDrag()
+                                            startedDrag = false
+                                        }
+                                    }
                                     onDoubleClicked: window.openMediaItem(modelData)
                                     onClicked: function(mouse) {
+                                        if (startedDrag) {
+                                            startedDrag = false
+                                            return
+                                        }
                                         galleryView.forceActiveFocus()
                                         if (mouse.button === Qt.RightButton) {
                                             if (!thumbCard.isThumbSelected) {
@@ -2436,6 +2610,11 @@ ApplicationWindow {
                         if (item.collectionId) {
                             window.lastCollectionId = item.collectionId
                         }
+                    }
+                }
+                onRequestMoveItem: function(item) {
+                    if (item) {
+                        moveToFolderDialog.openForMove([item], false)
                     }
                 }
                 onClosed: {
@@ -2762,8 +2941,48 @@ ApplicationWindow {
         MenuItem {
             visible: collectionContextMenu.targetColType === "folder" && collectionContextMenu.targetSourcePath.length > 0
             height: visible ? implicitHeight : 0
+            text: qsTr("New Subfolder...")
+            onTriggered: {
+                createSubfolderDialog.parentDirPath = collectionContextMenu.targetSourcePath
+                createSubfolderDialog.parentFolderName = collectionContextMenu.targetColName
+                subfolderNameField.text = ""
+                createSubfolderDialog.open()
+                Qt.callLater(function() { subfolderNameField.forceActiveFocus() })
+            }
+        }
+        MenuItem {
+            visible: collectionContextMenu.targetColType === "folder" && collectionContextMenu.targetSourcePath.length > 0
+            height: visible ? implicitHeight : 0
+            text: qsTr("Merge into Folder...")
+            onTriggered: moveToFolderDialog.openForMerge(collectionContextMenu.targetColId,
+                                                         collectionContextMenu.targetColName,
+                                                         collectionContextMenu.targetSourcePath)
+        }
+        MenuItem {
+            visible: collectionContextMenu.targetColType === "folder" && collectionContextMenu.targetSourcePath.length > 0 && collectionContextMenu.targetItemCount > 0
+            height: visible ? implicitHeight : 0
+            text: qsTr("Organize by Date...")
+            onTriggered: organizeByDateDialog.openForFolder(collectionContextMenu.targetColId,
+                                                            collectionContextMenu.targetColName,
+                                                            collectionContextMenu.targetSourcePath)
+        }
+        MenuItem {
+            visible: collectionContextMenu.targetColType === "folder" && collectionContextMenu.targetSourcePath.length > 0
+            height: visible ? implicitHeight : 0
             text: qsTr("Go to Folder on Disk")
             onTriggered: appController.openCollectionOnDisk(collectionContextMenu.targetSourcePath)
+        }
+        MenuItem {
+            visible: collectionContextMenu.targetColType === "folder" && collectionContextMenu.targetSourcePath.length > 0
+            height: visible ? implicitHeight : 0
+            text: qsTr("Delete Folder (Move to Recycle Bin)...")
+            onTriggered: {
+                deleteFolderConfirmDialog.targetColId = collectionContextMenu.targetColId
+                deleteFolderConfirmDialog.targetColName = collectionContextMenu.targetColName
+                deleteFolderConfirmDialog.targetSourcePath = collectionContextMenu.targetSourcePath
+                deleteFolderConfirmDialog.targetItemCount = collectionContextMenu.targetItemCount
+                deleteFolderConfirmDialog.open()
+            }
         }
         MenuItem {
             visible: collectionContextMenu.targetColType === "album"
@@ -2829,21 +3048,274 @@ ApplicationWindow {
         }
     }
 
+    // Move to Folder / Move to New Folder / Merge Folder Dialog
+    MoveToFolderDialog {
+        id: moveToFolderDialog
+        onMoveCompleted: function(res) {
+            if (res && res.moved > 0) {
+                if (editOverlay.visible) {
+                    editOverlay.removeCurrentFromFilmstrip()
+                } else {
+                    window.selectedIds = ({})
+                    window.selectedItemsList = []
+                }
+            } else if (editOverlay.visible) {
+                editOverlay.forceActiveFocus()
+            }
+        }
+        onClosed: {
+            if (editOverlay.visible) {
+                editOverlay.forceActiveFocus()
+            }
+        }
+    }
+
+    // Create Subfolder Dialog
+    Dialog {
+        id: createSubfolderDialog
+        property string parentDirPath: ""
+        property string parentFolderName: ""
+        title: qsTr("New Subfolder")
+        modal: true
+        anchors.centerIn: parent
+        width: 420
+        standardButtons: Dialog.Ok | Dialog.Cancel
+
+        onAccepted: {
+            var name = subfolderNameField.text.trim()
+            if (name.length > 0 && parentDirPath.length > 0) {
+                appController.createSubfolder(parentDirPath, name)
+            }
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 8
+            Label {
+                text: qsTr("Create a new folder inside \"") + createSubfolderDialog.parentFolderName + "\":"
+                color: "#334155"
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            TextField {
+                id: subfolderNameField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Subfolder name")
+                selectByMouse: true
+                Keys.onReturnPressed: createSubfolderDialog.accept()
+                Keys.onEnterPressed: createSubfolderDialog.accept()
+            }
+        }
+    }
+
+    // Delete Folder Confirmation Dialog
+    Dialog {
+        id: deleteFolderConfirmDialog
+        property var targetColId: 0
+        property string targetColName: ""
+        property string targetSourcePath: ""
+        property int targetItemCount: 0
+        title: qsTr("Move Folder to Recycle Bin")
+        modal: true
+        anchors.centerIn: parent
+        width: 440
+        standardButtons: Dialog.Yes | Dialog.Cancel
+
+        onAccepted: {
+            if (window.lastCollectionId === targetColId) {
+                window.lastCollectionId = 0
+            }
+            if (appController.deleteFolderOnDisk(targetColId, targetSourcePath)) {
+                window.selectedIds = ({})
+                window.selectedItemsList = []
+            }
+        }
+
+        ColumnLayout {
+            width: parent.width
+            spacing: 8
+            Label {
+                text: qsTr("Folder \"") + deleteFolderConfirmDialog.targetColName + qsTr("\" contains ")
+                      + deleteFolderConfirmDialog.targetItemCount
+                      + (deleteFolderConfirmDialog.targetItemCount === 1 ? qsTr(" indexed item.") : qsTr(" indexed items."))
+                font.bold: true
+                color: "#0f172a"
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            Label {
+                text: deleteFolderConfirmDialog.targetSourcePath
+                font.pixelSize: 11
+                color: "#64748b"
+                wrapMode: Text.WrapAnywhere
+                Layout.fillWidth: true
+            }
+            Label {
+                text: qsTr("Move this entire folder and its contents on disk to the Recycle Bin / Trash?")
+                color: "#b91c1c"
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+        }
+    }
+
+    // Organize Folder by Date Dialog
+    Dialog {
+        id: organizeByDateDialog
+        property var targetColId: 0
+        property string targetColName: ""
+        property string targetSourcePath: ""
+        property string granularity: "month"
+        property var previewData: ({ totalItems: 0, folderCount: 0, folders: [] })
+
+        title: qsTr("Organize Folder by Date")
+        modal: true
+        anchors.centerIn: parent
+        width: 460
+        height: 440
+        standardButtons: Dialog.Ok | Dialog.Cancel
+
+        function openForFolder(colId, colName, colPath) {
+            targetColId = colId
+            targetColName = colName || ""
+            targetSourcePath = colPath || ""
+            granularity = "month"
+            granularityCombo.currentIndex = 0
+            refreshPreview()
+            open()
+        }
+
+        function refreshPreview() {
+            previewData = appController.previewOrganizeFolderByDate(targetColId, granularity)
+        }
+
+        onAccepted: {
+            if (targetColId > 0 && targetSourcePath.length > 0) {
+                var res = appController.organizeFolderByDate(targetColId, targetSourcePath, granularity)
+                if (res && res.moved > 0) {
+                    window.selectedIds = ({})
+                    window.selectedItemsList = []
+                }
+            }
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 10
+
+            Label {
+                text: qsTr("Move files in \"") + organizeByDateDialog.targetColName + qsTr("\" into date subfolders (undoable with Ctrl+Z):")
+                color: "#334155"
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label { text: qsTr("Group by:"); color: "#475569" }
+                ComboBox {
+                    id: granularityCombo
+                    Layout.fillWidth: true
+                    model: [qsTr("Month (YYYY-MM)"), qsTr("Year (YYYY)"), qsTr("Day (YYYY-MM-DD)")]
+                    onActivated: function(idx) {
+                        organizeByDateDialog.granularity = idx === 1 ? "year" : (idx === 2 ? "day" : "month")
+                        organizeByDateDialog.refreshPreview()
+                    }
+                }
+            }
+
+            Label {
+                text: qsTr("Preview: %1 item(s) → %2 subfolder(s)")
+                      .arg(organizeByDateDialog.previewData.totalItems || 0)
+                      .arg(organizeByDateDialog.previewData.folderCount || 0)
+                font.bold: true
+                font.pixelSize: 12
+                color: "#0f172a"
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                color: "#f8fafc"
+                border.color: "#cbd5e1"
+                radius: 6
+                clip: true
+
+                ListView {
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    spacing: 4
+                    clip: true
+                    model: organizeByDateDialog.previewData.folders || []
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: RowLayout {
+                        width: ListView.view.width
+                        Label { text: "📁 " + modelData.name; font.pixelSize: 12; color: "#1e293b"; Layout.fillWidth: true }
+                        Label { text: modelData.count + (modelData.count === 1 ? qsTr(" item") : qsTr(" items")); font.pixelSize: 11; color: "#64748b" }
+                    }
+                }
+            }
+        }
+    }
+
+    // Floating Drag-and-Drop Proxy Badge (lives above SplitView so dragging never clips)
+    Item {
+        id: mediaDragProxy
+        parent: window.contentItem
+        x: window.dragOverlayX
+        y: window.dragOverlayY
+        width: 1
+        height: 1
+        z: 9999
+        visible: window.mediaDragActive
+        Drag.active: window.mediaDragActive
+        Drag.keys: ["picasa-media-items"]
+        Drag.hotSpot.x: 0
+        Drag.hotSpot.y: 0
+
+        Rectangle {
+            x: 12
+            y: -14
+            width: dragBadgeLabel.implicitWidth + 20
+            height: 28
+            radius: 14
+            color: "#e61d4ed8"
+            border.color: "#ffffff"
+            border.width: 1.5
+
+            Label {
+                id: dragBadgeLabel
+                anchors.centerIn: parent
+                text: window.dragItemCount === 1
+                      ? qsTr("📁 Move 1 item")
+                      : qsTr("📁 Move %1 items").arg(window.dragItemCount)
+                color: "#ffffff"
+                font.pixelSize: 12
+                font.bold: true
+            }
+        }
+    }
+
     // Context Menu for Thumbnails
     Menu {
         id: contextMenu
         property var targetItem: null
 
+        function activeSelectionItems() {
+            if (window.selectedItemsList.length > 1 && contextMenu.targetItem && window.selectedIds[contextMenu.targetItem.id]) {
+                return window.selectedItemsList.slice()
+            }
+            return contextMenu.targetItem ? [contextMenu.targetItem] : []
+        }
+
         MenuItem { text: qsTr("View and Edit"); onTriggered: if (contextMenu.targetItem) editOverlay.openItem(contextMenu.targetItem) }
         MenuItem {
             text: window.selectedItemsList.length > 1 ? (qsTr("Add to Selection (") + window.selectedItemsList.length + ")") : qsTr("Add to Selection")
             onTriggered: {
-                if (window.selectedItemsList.length > 1 && contextMenu.targetItem && window.selectedIds[contextMenu.targetItem.id]) {
-                    for (var i = 0; i < window.selectedItemsList.length; ++i) {
-                        appController.addToTray(window.selectedItemsList[i])
-                    }
-                } else if (contextMenu.targetItem) {
-                    appController.addToTray(contextMenu.targetItem)
+                var items = contextMenu.activeSelectionItems()
+                for (var i = 0; i < items.length; ++i) {
+                    appController.addToTray(items[i])
                 }
             }
         }
@@ -2856,13 +3328,10 @@ ApplicationWindow {
                 delegate: MenuItem {
                     text: modelData.name + " (" + modelData.itemCount + ")"
                     onTriggered: {
+                        var items = contextMenu.activeSelectionItems()
                         var ids = []
-                        if (window.selectedItemsList.length > 1 && contextMenu.targetItem && window.selectedIds[contextMenu.targetItem.id]) {
-                            for (var i = 0; i < window.selectedItemsList.length; ++i) {
-                                ids.push(window.selectedItemsList[i].id)
-                            }
-                        } else if (contextMenu.targetItem) {
-                            ids.push(contextMenu.targetItem.id)
+                        for (var i = 0; i < items.length; ++i) {
+                            ids.push(items[i].id)
                         }
                         appController.addMediaListToAlbum(modelData.id, ids)
                     }
@@ -2875,12 +3344,9 @@ ApplicationWindow {
             MenuItem {
                 text: qsTr("New Album...")
                 onTriggered: {
-                    if (window.selectedItemsList.length > 1 && contextMenu.targetItem && window.selectedIds[contextMenu.targetItem.id]) {
-                        for (var i = 0; i < window.selectedItemsList.length; ++i) {
-                            appController.addToTray(window.selectedItemsList[i])
-                        }
-                    } else if (contextMenu.targetItem) {
-                        appController.addToTray(contextMenu.targetItem)
+                    var items = contextMenu.activeSelectionItems()
+                    for (var i = 0; i < items.length; ++i) {
+                        appController.addToTray(items[i])
                     }
                     newAlbumDialog.linkTrayItems = true
                     newAlbumDialog.open()
@@ -2910,13 +3376,70 @@ ApplicationWindow {
             }
         }
         MenuSeparator {}
-        MenuItem { text: qsTr("Rotate Clockwise"); onTriggered: if (contextMenu.targetItem) appController.rotateMedia(contextMenu.targetItem.id, 90) }
-        MenuItem { text: qsTr("Rotate Counterclockwise"); onTriggered: if (contextMenu.targetItem) appController.rotateMedia(contextMenu.targetItem.id, -90) }
-        MenuItem { text: qsTr("Toggle Star"); onTriggered: if (contextMenu.targetItem) appController.toggleStar(contextMenu.targetItem.id, contextMenu.targetItem.isStarred) }
-        MenuItem { text: qsTr("Hide"); onTriggered: if (contextMenu.targetItem) appController.hideMedia(contextMenu.targetItem.id, true) }
+        MenuItem {
+            text: (window.selectedItemsList.length > 1 && contextMenu.targetItem && window.selectedIds[contextMenu.targetItem.id])
+                  ? (qsTr("Move to Folder... (") + window.selectedItemsList.length + ")   Ctrl+M")
+                  : qsTr("Move to Folder...   Ctrl+M")
+            onTriggered: {
+                var items = contextMenu.activeSelectionItems()
+                if (items.length > 0) moveToFolderDialog.openForMove(items, false)
+            }
+        }
+        MenuItem {
+            text: (window.selectedItemsList.length > 1 && contextMenu.targetItem && window.selectedIds[contextMenu.targetItem.id])
+                  ? (qsTr("Move to New Folder... (") + window.selectedItemsList.length + ")   Ctrl+Shift+M")
+                  : qsTr("Move to New Folder...   Ctrl+Shift+M")
+            onTriggered: {
+                var items = contextMenu.activeSelectionItems()
+                if (items.length > 0) moveToFolderDialog.openForMove(items, true)
+            }
+        }
+        MenuSeparator {}
+        MenuItem {
+            text: qsTr("Rotate Clockwise")
+            onTriggered: {
+                var items = contextMenu.activeSelectionItems()
+                for (var i = 0; i < items.length; ++i) appController.rotateMedia(items[i].id, 90)
+            }
+        }
+        MenuItem {
+            text: qsTr("Rotate Counterclockwise")
+            onTriggered: {
+                var items = contextMenu.activeSelectionItems()
+                for (var i = 0; i < items.length; ++i) appController.rotateMedia(items[i].id, -90)
+            }
+        }
+        MenuItem {
+            text: qsTr("Toggle Star")
+            onTriggered: {
+                var items = contextMenu.activeSelectionItems()
+                for (var i = 0; i < items.length; ++i) appController.toggleStar(items[i].id, items[i].isStarred)
+            }
+        }
+        MenuItem {
+            text: qsTr("Hide")
+            onTriggered: {
+                var items = contextMenu.activeSelectionItems()
+                for (var i = 0; i < items.length; ++i) appController.hideMedia(items[i].id, true)
+            }
+        }
         MenuSeparator {}
         MenuItem { text: qsTr("Locate on Disk"); onTriggered: if (contextMenu.targetItem) appController.locateOnDisk(contextMenu.targetItem.fullPath) }
-        MenuItem { text: qsTr("Move to Recycle Bin"); onTriggered: if (contextMenu.targetItem) appController.deleteFromDisk(contextMenu.targetItem.id, contextMenu.targetItem.fullPath) }
+        MenuItem {
+            text: (window.selectedItemsList.length > 1 && contextMenu.targetItem && window.selectedIds[contextMenu.targetItem.id])
+                  ? (qsTr("Move to Recycle Bin (") + window.selectedItemsList.length + ")   Ctrl+D")
+                  : qsTr("Move to Recycle Bin   Ctrl+D")
+            onTriggered: {
+                var items = contextMenu.activeSelectionItems()
+                for (var i = 0; i < items.length; ++i) {
+                    appController.deleteFromDisk(items[i].id, items[i].fullPath)
+                }
+                if (items.length > 1 || (items.length === 1 && window.selectedIds[items[0].id])) {
+                    window.selectedIds = ({})
+                    window.selectedItemsList = []
+                }
+            }
+        }
     }
 
     // Compact Bottom Controls & Status Bar

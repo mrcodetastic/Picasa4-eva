@@ -199,12 +199,27 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath) {
     emit scanFinished(processed);
 }
 
+void FolderScanner::setWatchSuppressed(bool suppressed) {
+    m_watchSuppressed.store(suppressed, std::memory_order_release);
+    if (suppressed) {
+        m_debounceTimer.stop();
+        m_pendingDirs.clear();
+    }
+}
+
 void FolderScanner::onDirectoryChanged(const QString& path) {
+    if (m_watchSuppressed.load(std::memory_order_acquire)) {
+        return;
+    }
     m_pendingDirs.insert(path);
     m_debounceTimer.start();
 }
 
 void FolderScanner::processPendingWatchEvents() {
+    if (m_watchSuppressed.load(std::memory_order_acquire)) {
+        m_pendingDirs.clear();
+        return;
+    }
     auto dirs = m_pendingDirs;
     m_pendingDirs.clear();
     for (const QString& d : dirs) {

@@ -77,11 +77,13 @@ public:
     bool updateCollectionDescription(qint64 collectionId, const QString& description);
     bool renameCollection(qint64 collectionId, const QString& newName, const QString& newSourcePath = {});
     bool deleteAlbum(qint64 collectionId);
+    bool deleteFolderCollection(qint64 collectionId);
     bool updateCollectionSort(qint64 collectionId, int sortMode, bool sortDesc);
     bool setCollectionHidden(qint64 collectionId, bool hidden);
 
     // Media Items
     qint64 upsertMediaItem(const MediaRecord& item);
+    bool moveMediaItem(qint64 mediaId, qint64 destFolderCollectionId, const QString& newFullPath, const QString& newFilename);
     bool hasFingerprint(const QString& fingerprint, qint64 fileSize);
     bool removeMissingMediaInFolder(qint64 folderCollectionId, const QSet<QString>& existingFilenames);
     bool markMissingFoldersUnderRoot(const QString& rootPath, const QSet<QString>& existingDirPaths);

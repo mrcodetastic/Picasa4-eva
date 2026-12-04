@@ -42,6 +42,7 @@ Rectangle {
 
     signal closed()
     signal itemChanged(var item)
+    signal requestMoveItem(var item)
 
     onVisibleChanged: {
         if (!visible) {
@@ -352,6 +353,25 @@ Rectangle {
         updateImageUrl()
     }
 
+    function removeCurrentFromFilmstrip() {
+        if (!collectionItems || currentIndex < 0 || currentIndex >= collectionItems.length) return
+        videoPlayer.stop()
+        videoPlayer.source = ""
+        var nextList = collectionItems.slice()
+        nextList.splice(currentIndex, 1)
+        collectionItems = nextList
+        if (collectionItems.length === 0) {
+            currentItem = null
+            currentIndex = -1
+            root.visible = false
+            root.closed()
+        } else {
+            var nextIdx = Math.min(currentIndex, collectionItems.length - 1)
+            selectIndex(nextIdx)
+            root.forceActiveFocus()
+        }
+    }
+
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Escape) {
             root.visible = false
@@ -365,6 +385,40 @@ Rectangle {
             event.accepted = true
         } else if (event.key === Qt.Key_R && (event.modifiers & Qt.ControlModifier)) {
             rotateCurrent(90)
+            event.accepted = true
+        } else if (event.key === Qt.Key_M && (event.modifiers & Qt.ControlModifier)) {
+            if (currentItem) {
+                videoPlayer.stop()
+                videoPlayer.source = ""
+                root.requestMoveItem(currentItem)
+            }
+            event.accepted = true
+        } else if (event.key === Qt.Key_M && (event.modifiers & Qt.ShiftModifier) && !(event.modifiers & Qt.ControlModifier)) {
+            if (currentItem && appController.lastMoveDestFolder.length > 0) {
+                videoPlayer.stop()
+                videoPlayer.source = ""
+                var res = appController.moveMediaToFolder([currentItem.id], appController.lastMoveDestFolder, false)
+                if (res && res.moved > 0) {
+                    removeCurrentFromFilmstrip()
+                }
+            }
+            event.accepted = true
+        } else if (event.key === Qt.Key_D && (event.modifiers & Qt.ControlModifier)) {
+            if (currentItem) {
+                var delId = currentItem.id
+                var delPath = currentItem.fullPath
+                videoPlayer.stop()
+                videoPlayer.source = ""
+                appController.deleteFromDisk(delId, delPath)
+                removeCurrentFromFilmstrip()
+            }
+            event.accepted = true
+        } else if (event.key === Qt.Key_Z && (event.modifiers & Qt.ControlModifier)) {
+            if (undoStack.length > 0) {
+                undoEdit()
+            } else if (appController.canUndoMove) {
+                appController.undoLastMove()
+            }
             event.accepted = true
         }
     }
@@ -433,6 +487,19 @@ Rectangle {
                 Button {
                     text: qsTr("Open External")
                     onClicked: if (currentItem) appController.openInExternalPlayer(currentItem.fullPath)
+                }
+
+                Button {
+                    text: qsTr("Move...")
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Move to Folder (Ctrl+M) • Repeat Last Move (Shift+M)")
+                    onClicked: {
+                        if (currentItem) {
+                            videoPlayer.stop()
+                            videoPlayer.source = ""
+                            root.requestMoveItem(currentItem)
+                        }
+                    }
                 }
 
                 Item { Layout.fillWidth: true }
