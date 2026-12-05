@@ -53,6 +53,12 @@ struct WatchedFolderRecord {
     bool isDefaultImport = false;
 };
 
+struct ExistingMediaInfo {
+    qint64 fileSize = 0;
+    qint64 fileMtime = 0;
+    qint64 dateTaken = 0;
+};
+
 class DatabaseManager : public QObject {
     Q_OBJECT
 public:
@@ -83,10 +89,12 @@ public:
 
     // Media Items
     qint64 upsertMediaItem(const MediaRecord& item);
+    int upsertMediaItemsBatch(const QVector<MediaRecord>& items);
+    QHash<QString, ExistingMediaInfo> getExistingMediaInfoInFolder(qint64 folderCollectionId);
     bool moveMediaItem(qint64 mediaId, qint64 destFolderCollectionId, const QString& newFullPath, const QString& newFilename);
     bool hasFingerprint(const QString& fingerprint, qint64 fileSize);
-    bool removeMissingMediaInFolder(qint64 folderCollectionId, const QSet<QString>& existingFilenames);
-    bool markMissingFoldersUnderRoot(const QString& rootPath, const QSet<QString>& existingDirPaths);
+    int removeMissingMediaInFolder(qint64 folderCollectionId, const QSet<QString>& existingFilenames);
+    int markMissingFoldersUnderRoot(const QString& rootPath, const QSet<QString>& existingDirPaths);
     QVector<MediaRecord> getMediaForCollection(qint64 collectionId, const QString& collectionType,
                                                const QString& searchFilter = {}, bool starredOnly = false,
                                                bool showHidden = false, int sortMode = 0, bool sortDesc = false,
@@ -108,6 +116,7 @@ public:
 private:
     QSqlDatabase openConnection(const QString& connectionName);
     bool runMigrations(QSqlDatabase& db);
+    qint64 upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRecord& item);
 
     QString m_dbPath;
     QMutex m_writeMutex;

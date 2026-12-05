@@ -51,7 +51,8 @@ bool DatabaseManager::runMigrations(QSqlDatabase& db) {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             path TEXT UNIQUE NOT NULL,
             scan_mode INTEGER NOT NULL DEFAULT 1,
-            last_scanned_at INTEGER DEFAULT 0
+            last_scanned_at INTEGER DEFAULT 0,
+            is_default_import INTEGER DEFAULT 0
         );)",
         R"(CREATE TABLE IF NOT EXISTS collections (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -97,21 +98,23 @@ bool DatabaseManager::runMigrations(QSqlDatabase& db) {
         );)",
         R"(CREATE INDEX IF NOT EXISTS idx_media_folder ON media_items(folder_collection_id);)",
         R"(CREATE INDEX IF NOT EXISTS idx_media_date ON media_items(date_taken);)",
-        R"(CREATE INDEX IF NOT EXISTS idx_collections_type_date ON collections(type, display_date DESC);)"
+        R"(CREATE INDEX IF NOT EXISTS idx_collections_type_date ON collections(type, display_date DESC);)",
+        R"(CREATE INDEX IF NOT EXISTS idx_media_fingerprint ON media_items(file_fingerprint, file_size);)",
+        R"(CREATE INDEX IF NOT EXISTS idx_media_folder_active_stats ON media_items(folder_collection_id, date_taken DESC, file_mtime, file_size) WHERE is_hidden = 0 AND is_missing = 0;)",
+        R"(CREATE INDEX IF NOT EXISTS idx_media_folder_scan ON media_items(folder_collection_id, filename, file_size, file_mtime, date_taken) WHERE is_missing = 0;)",
+        R"(CREATE INDEX IF NOT EXISTS idx_media_missing_fp ON media_items(file_fingerprint, file_size, id) WHERE is_missing = 1;)",
+        R"(CREATE INDEX IF NOT EXISTS idx_collection_members_media ON collection_members(media_id);)",
+        R"(CREATE INDEX IF NOT EXISTS idx_media_starred ON media_items(folder_collection_id) WHERE is_starred = 1 AND is_missing = 0;)",
+        R"(CREATE INDEX IF NOT EXISTS idx_media_videos ON media_items(folder_collection_id) WHERE media_type = 1 AND is_missing = 0;)",
+        R"(CREATE INDEX IF NOT EXISTS idx_media_gps ON media_items(folder_collection_id) WHERE has_gps = 1 AND is_missing = 0;)"
     };
 
     for (const auto& sql : statements) {
         if (!q.exec(sql)) {
-            qWarning() << "Migration failed:" << q.lastError().text() << "SQL:" << sql;
+            qWarning() << "Schema init failed:" << q.lastError().text() << "SQL:" << sql;
             return false;
         }
     }
-    // Safe migrations for existing databases
-    q.exec("ALTER TABLE media_items ADD COLUMN has_gps INTEGER DEFAULT 0;");
-    q.exec("ALTER TABLE media_items ADD COLUMN is_missing INTEGER DEFAULT 0;");
-    q.exec("ALTER TABLE media_items ADD COLUMN file_fingerprint TEXT DEFAULT '';");
-    q.exec("CREATE INDEX IF NOT EXISTS idx_media_fingerprint ON media_items(file_fingerprint, file_size);");
-    q.exec("ALTER TABLE watched_folders ADD COLUMN is_default_import INTEGER DEFAULT 0;");
     return true;
 }
 
@@ -323,33 +326,42 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
     QSqlDatabase db = openConnection("read");
     QSqlQuery q(db);
     QString sql = R"(
+        WITH folder_stats AS (
+            SELECT folder_collection_id AS col_id,
+                   COUNT(*) AS item_count,
+                   MAX(file_mtime) AS recent_mtime,
+                   SUM(file_size) AS total_size,
+                   MIN(CASE WHEN date_taken > 0 THEN date_taken END) AS min_date,
+                   MAX(CASE WHEN date_taken > 0 THEN date_taken END) AS max_date,
+                   CAST(ROUND(AVG(CASE WHEN date_taken > 0 THEN date_taken END)) AS INTEGER) AS avg_date
+            FROM media_items
+            WHERE is_hidden = 0 AND is_missing = 0
+            GROUP BY folder_collection_id
+        ),
+        member_stats AS (
+            SELECT cm.collection_id AS col_id,
+                   COUNT(*) AS item_count,
+                   MAX(m.file_mtime) AS recent_mtime,
+                   SUM(m.file_size) AS total_size,
+                   MIN(CASE WHEN m.date_taken > 0 THEN m.date_taken END) AS min_date,
+                   MAX(CASE WHEN m.date_taken > 0 THEN m.date_taken END) AS max_date,
+                   CAST(ROUND(AVG(CASE WHEN m.date_taken > 0 THEN m.date_taken END)) AS INTEGER) AS avg_date
+            FROM collection_members cm
+            JOIN media_items m ON m.id = cm.media_id
+            WHERE m.is_hidden = 0 AND m.is_missing = 0
+            GROUP BY cm.collection_id
+        )
         SELECT c.id, c.uid, c.type, c.name, c.display_date, c.description, c.source_path,
                c.sort_mode, c.sort_desc, c.is_hidden,
-               CASE
-                   WHEN c.type = 'folder' THEN (SELECT COUNT(*) FROM media_items m WHERE m.folder_collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0)
-                   ELSE (SELECT COUNT(*) FROM collection_members cm JOIN media_items m ON m.id = cm.media_id WHERE cm.collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0)
-               END AS item_count,
-               CASE
-                   WHEN c.type = 'folder' THEN COALESCE((SELECT MAX(m.file_mtime) FROM media_items m WHERE m.folder_collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0), c.display_date)
-                   ELSE COALESCE((SELECT MAX(m.file_mtime) FROM collection_members cm JOIN media_items m ON m.id = cm.media_id WHERE cm.collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0), c.display_date)
-               END AS recent_mtime,
-               CASE
-                   WHEN c.type = 'folder' THEN COALESCE((SELECT SUM(m.file_size) FROM media_items m WHERE m.folder_collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0), 0)
-                   ELSE COALESCE((SELECT SUM(m.file_size) FROM collection_members cm JOIN media_items m ON m.id = cm.media_id WHERE cm.collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0), 0)
-               END AS total_size,
-               CASE
-                   WHEN c.type = 'folder' THEN COALESCE((SELECT MIN(m.date_taken) FROM media_items m WHERE m.folder_collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0 AND m.date_taken > 0), c.display_date)
-                   ELSE COALESCE((SELECT MIN(m.date_taken) FROM collection_members cm JOIN media_items m ON m.id = cm.media_id WHERE cm.collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0 AND m.date_taken > 0), c.display_date)
-               END AS min_date,
-               CASE
-                   WHEN c.type = 'folder' THEN COALESCE((SELECT MAX(m.date_taken) FROM media_items m WHERE m.folder_collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0 AND m.date_taken > 0), c.display_date)
-                   ELSE COALESCE((SELECT MAX(m.date_taken) FROM collection_members cm JOIN media_items m ON m.id = cm.media_id WHERE cm.collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0 AND m.date_taken > 0), c.display_date)
-               END AS max_date,
-               CASE
-                   WHEN c.type = 'folder' THEN COALESCE((SELECT CAST(ROUND(AVG(m.date_taken)) AS INTEGER) FROM media_items m WHERE m.folder_collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0 AND m.date_taken > 0), c.display_date)
-                   ELSE COALESCE((SELECT CAST(ROUND(AVG(m.date_taken)) AS INTEGER) FROM collection_members cm JOIN media_items m ON m.id = cm.media_id WHERE cm.collection_id = c.id AND m.is_hidden = 0 AND m.is_missing = 0 AND m.date_taken > 0), c.display_date)
-               END AS avg_date
+               COALESCE(fs.item_count, ms.item_count, 0) AS item_count,
+               COALESCE(fs.recent_mtime, ms.recent_mtime, c.display_date) AS recent_mtime,
+               COALESCE(fs.total_size, ms.total_size, 0) AS total_size,
+               COALESCE(fs.min_date, ms.min_date, c.display_date) AS min_date,
+               COALESCE(fs.max_date, ms.max_date, c.display_date) AS max_date,
+               COALESCE(fs.avg_date, ms.avg_date, c.display_date) AS avg_date
         FROM collections c
+        LEFT JOIN folder_stats fs ON c.type = 'folder' AND fs.col_id = c.id
+        LEFT JOIN member_stats ms ON c.type != 'folder' AND ms.col_id = c.id
     )";
     if (!includeHidden) {
         sql += " WHERE c.is_hidden = 0 ";
@@ -521,10 +533,7 @@ bool DatabaseManager::setCollectionHidden(qint64 collectionId, bool hidden) {
     return q.exec();
 }
 
-qint64 DatabaseManager::upsertMediaItem(const MediaRecord& item) {
-    QMutexLocker lock(&m_writeMutex);
-    QSqlDatabase db = openConnection("write");
-
+qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRecord& item) {
     // 1. Check if this exact full_path already exists
     {
         QSqlQuery chk(db);
@@ -630,13 +639,55 @@ qint64 DatabaseManager::upsertMediaItem(const MediaRecord& item) {
     return q.lastInsertId().toLongLong();
 }
 
-bool DatabaseManager::removeMissingMediaInFolder(qint64 folderCollectionId, const QSet<QString>& existingFilenames) {
+qint64 DatabaseManager::upsertMediaItem(const MediaRecord& item) {
+    QMutexLocker lock(&m_writeMutex);
+    QSqlDatabase db = openConnection("write");
+    return upsertMediaItemUnlocked(db, item);
+}
+
+int DatabaseManager::upsertMediaItemsBatch(const QVector<MediaRecord>& items) {
+    if (items.isEmpty()) return 0;
+    QMutexLocker lock(&m_writeMutex);
+    QSqlDatabase db = openConnection("write");
+    const bool inTx = db.transaction();
+    int written = 0;
+    for (const auto& item : items) {
+        if (upsertMediaItemUnlocked(db, item) > 0) {
+            ++written;
+        }
+    }
+    if (inTx) {
+        db.commit();
+    }
+    return written;
+}
+
+QHash<QString, ExistingMediaInfo> DatabaseManager::getExistingMediaInfoInFolder(qint64 folderCollectionId) {
+    QHash<QString, ExistingMediaInfo> out;
+    if (folderCollectionId <= 0) return out;
+    QSqlDatabase db = openConnection("read");
+    QSqlQuery q(db);
+    q.prepare("SELECT filename, file_size, file_mtime, date_taken FROM media_items WHERE folder_collection_id = :fc AND is_missing = 0");
+    q.bindValue(":fc", folderCollectionId);
+    if (q.exec()) {
+        while (q.next()) {
+            ExistingMediaInfo info;
+            info.fileSize = q.value(1).toLongLong();
+            info.fileMtime = q.value(2).toLongLong();
+            info.dateTaken = q.value(3).toLongLong();
+            out.insert(q.value(0).toString(), info);
+        }
+    }
+    return out;
+}
+
+int DatabaseManager::removeMissingMediaInFolder(qint64 folderCollectionId, const QSet<QString>& existingFilenames) {
     QMutexLocker lock(&m_writeMutex);
     QSqlDatabase db = openConnection("write");
     QSqlQuery q(db);
     q.prepare("SELECT id, filename FROM media_items WHERE folder_collection_id = :fc AND is_missing = 0");
     q.bindValue(":fc", folderCollectionId);
-    if (!q.exec()) return false;
+    if (!q.exec()) return 0;
 
     QVector<qint64> toMarkMissing;
     while (q.next()) {
@@ -644,17 +695,21 @@ bool DatabaseManager::removeMissingMediaInFolder(qint64 folderCollectionId, cons
             toMarkMissing.push_back(q.value(0).toLongLong());
         }
     }
-    // Soft-delete so moved/renamed files can be re-attached by content fingerprint without losing metadata
+    if (toMarkMissing.isEmpty()) return 0;
+
+    // Soft-delete in a single transaction so moved/renamed files can be re-attached by content fingerprint without losing metadata
+    const bool inTx = db.transaction();
     for (qint64 id : toMarkMissing) {
         QSqlQuery upd(db);
         upd.prepare("UPDATE media_items SET is_missing = 1 WHERE id = :id");
         upd.bindValue(":id", id);
         upd.exec();
     }
-    return true;
+    if (inTx) db.commit();
+    return static_cast<int>(toMarkMissing.size());
 }
 
-bool DatabaseManager::markMissingFoldersUnderRoot(const QString& rootPath, const QSet<QString>& existingDirPaths) {
+int DatabaseManager::markMissingFoldersUnderRoot(const QString& rootPath, const QSet<QString>& existingDirPaths) {
     QString cleanRoot = QDir::cleanPath(rootPath);
     while (cleanRoot.size() > 3 && cleanRoot.endsWith('/')) cleanRoot.chop(1);
     QString prefix = cleanRoot.endsWith('/') ? cleanRoot : (cleanRoot + "/");
@@ -665,19 +720,30 @@ bool DatabaseManager::markMissingFoldersUnderRoot(const QString& rootPath, const
     q.prepare("SELECT id, source_path FROM collections WHERE type = 'folder' AND (source_path = :root OR source_path LIKE :pref)");
     q.bindValue(":root", cleanRoot);
     q.bindValue(":pref", prefix + "%");
-    if (!q.exec()) return false;
+    if (!q.exec()) return 0;
 
+    QVector<qint64> missingCols;
     while (q.next()) {
         qint64 colId = q.value(0).toLongLong();
         QString srcPath = QDir::cleanPath(q.value(1).toString());
         if (!existingDirPaths.contains(srcPath)) {
-            QSqlQuery upd(db);
-            upd.prepare("UPDATE media_items SET is_missing = 1 WHERE folder_collection_id = :cid AND is_missing = 0");
-            upd.bindValue(":cid", colId);
-            upd.exec();
+            missingCols.push_back(colId);
         }
     }
-    return true;
+    if (missingCols.isEmpty()) return 0;
+
+    int affectedTotal = 0;
+    const bool inTx = db.transaction();
+    for (qint64 colId : missingCols) {
+        QSqlQuery upd(db);
+        upd.prepare("UPDATE media_items SET is_missing = 1 WHERE folder_collection_id = :cid AND is_missing = 0");
+        upd.bindValue(":cid", colId);
+        if (upd.exec() && upd.numRowsAffected() > 0) {
+            affectedTotal += upd.numRowsAffected();
+        }
+    }
+    if (inTx) db.commit();
+    return affectedTotal;
 }
 
 QVector<MediaRecord> DatabaseManager::getMediaForCollection(qint64 collectionId, const QString& collectionType,

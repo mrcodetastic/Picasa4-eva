@@ -465,7 +465,7 @@ Rectangle {
                 anchors.rightMargin: 10
                 spacing: 8
 
-                Button {
+                StyledButton {
                     text: qsTr("← Back to Library")
                     onClicked: {
                         videoPlayer.stop()
@@ -484,12 +484,12 @@ Rectangle {
                 }
                 */
 
-                Button {
+                StyledButton {
                     text: qsTr("Open External")
                     onClicked: if (currentItem) appController.openInExternalPlayer(currentItem.fullPath)
                 }
 
-                Button {
+                StyledButton {
                     text: qsTr("Move...")
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Move to Folder (Ctrl+M) • Repeat Last Move (Shift+M)")

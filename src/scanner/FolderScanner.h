@@ -16,21 +16,21 @@ public:
     explicit FolderScanner(DatabaseManager* db, QObject* parent = nullptr);
     ~FolderScanner() override;
 
-    void scanAllWatchedFolders();
-    void scanFolderAsync(const QString& rootPath, bool watchAlways);
+    void scanAllWatchedFolders(bool deepScan = false);
+    void scanFolderAsync(const QString& rootPath, bool watchAlways, bool deepScan = false);
     void refreshWatchers();
     void setWatchSuppressed(bool suppressed);
 
 signals:
     void scanStarted(const QString& path);
-    void scanFinished(int filesProcessed);
+    void scanFinished(int changedCount, bool deepScan);
 
 private slots:
     void onDirectoryChanged(const QString& path);
     void processPendingWatchEvents();
 
 private:
-    void scanDirectoryTree(const QString& rootPath);
+    void scanDirectoryTree(const QString& rootPath, bool deepScan);
     bool isSupportedMedia(const QFileInfo& fi, int& mediaTypeOut) const;
 
     DatabaseManager* m_db;

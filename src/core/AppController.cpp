@@ -43,11 +43,13 @@ AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
         m_statusText = tr("Scanning: ") + p;
         emit statusTextChanged();
     });
-    connect(m_scanner, &FolderScanner::scanFinished, this, [this](int /*count*/) {
+    connect(m_scanner, &FolderScanner::scanFinished, this, [this](int changedCount, bool deepScan) {
         const int totalIndexed = m_db ? m_db->getTotalIndexedMediaCount() : 0;
         m_statusText = tr("Scan complete (%1 total items indexed)").arg(totalIndexed);
         emit statusTextChanged();
-        m_scanReloadTimer.start();
+        if (changedCount > 0 || deepScan) {
+            m_scanReloadTimer.start();
+        }
     });
 
     connect(&m_androidImporter, &AndroidMtpImporter::importProgress, this,
@@ -314,7 +316,7 @@ void AppController::setDefaultImportFolder(qint64 id) {
 }
 
 void AppController::rescanAll() {
-    m_scanner->scanAllWatchedFolders();
+    m_scanner->scanAllWatchedFolders(true);
 }
 
 void AppController::refreshAndroidDevices() {
