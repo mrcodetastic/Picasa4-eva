@@ -11,6 +11,7 @@
 #include <QPolygonF>
 #include <QMimeDatabase>
 #include <atomic>
+#include <memory>
 #include "WinImageDecoder.h"
 
 class ThumbnailResponse : public QQuickImageResponse, public QRunnable {
@@ -49,7 +50,7 @@ ThumbnailProvider::ThumbnailProvider(const QString& cacheDir)
     int threads = qMax(2, QThread::idealThreadCount() - 1);
     m_pool.setMaxThreadCount(threads);
     m_preloadPool.setMaxThreadCount(qMax(1, threads / 2));
-    m_idlePool.setMaxThreadCount(1);
+    m_idlePool.setMaxThreadCount(4);
 }
 
 ThumbnailProvider::~ThumbnailProvider() {
@@ -241,37 +242,49 @@ void ThumbnailProvider::startIdleWarmup(const QStringList& filePaths, int target
     const uint64_t gen = m_idleGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
     m_idlePool.clear();
 
-    m_idlePool.start([this, filePaths, targetSize, gen]() {
-        if (QThread* cur = QThread::currentThread()) {
-            cur->setPriority(QThread::LowPriority);
-        }
+    auto sharedPaths = std::make_shared<QStringList>(filePaths);
+    auto nextIndex = std::make_shared<std::atomic<int>>(0);
+    const int workerCount = qMin(m_idlePool.maxThreadCount(), static_cast<int>(sharedPaths->size()));
 
-        for (const QString& path : filePaths) {
-            if (m_stopIdle.load(std::memory_order_acquire) ||
-                m_idleGeneration.load(std::memory_order_acquire) != gen) {
-                return;
+    for (int w = 0; w < workerCount; ++w) {
+        m_idlePool.start([this, sharedPaths, nextIndex, targetSize, gen]() {
+            if (QThread* cur = QThread::currentThread()) {
+                cur->setPriority(QThread::LowPriority);
             }
 
-            // Yield whenever the user is actively viewing/scrolling or foreground pools are busy
-            while (!m_stopIdle.load(std::memory_order_acquire) &&
-                   m_idleGeneration.load(std::memory_order_acquire) == gen &&
-                   (m_idlePaused.load(std::memory_order_acquire) ||
-                    m_pool.activeThreadCount() > 0 ||
-                    m_preloadPool.activeThreadCount() > 0)) {
-                QThread::msleep(200);
-            }
+            const int total = static_cast<int>(sharedPaths->size());
+            while (true) {
+                if (m_stopIdle.load(std::memory_order_acquire) ||
+                    m_idleGeneration.load(std::memory_order_acquire) != gen) {
+                    return;
+                }
 
-            if (m_stopIdle.load(std::memory_order_acquire) ||
-                m_idleGeneration.load(std::memory_order_acquire) != gen) {
-                return;
-            }
+                // Yield whenever the user is actively viewing/scrolling or foreground pools are busy
+                while (!m_stopIdle.load(std::memory_order_acquire) &&
+                       m_idleGeneration.load(std::memory_order_acquire) == gen &&
+                       (m_idlePaused.load(std::memory_order_acquire) ||
+                        m_pool.activeThreadCount() > 0 ||
+                        m_preloadPool.activeThreadCount() > 0)) {
+                    QThread::msleep(200);
+                }
 
-            if (ensureDiskThumbnail(path, targetSize)) {
-                // Gentle throttle after generating a new disk thumbnail so UI/disk stay responsive
-                QThread::msleep(15);
+                if (m_stopIdle.load(std::memory_order_acquire) ||
+                    m_idleGeneration.load(std::memory_order_acquire) != gen) {
+                    return;
+                }
+
+                const int idx = nextIndex->fetch_add(1, std::memory_order_relaxed);
+                if (idx >= total) {
+                    return;
+                }
+
+                if (ensureDiskThumbnail(sharedPaths->at(idx), targetSize)) {
+                    // Gentle throttle after generating a new disk thumbnail so UI/disk stay responsive
+                    QThread::msleep(15);
+                }
             }
-        }
-    }, -10);
+        }, -10);
+    }
 }
 
 void ThumbnailProvider::clearCache() {
