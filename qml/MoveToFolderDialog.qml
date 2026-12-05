@@ -6,7 +6,7 @@ Dialog {
     id: root
     modal: true
     anchors.centerIn: parent
-    width: Math.min(560, parent ? parent.width - 40 : 560)
+    width: Math.min(640, parent ? parent.width - 40 : 640)
     height: Math.min(580, parent ? parent.height - 60 : 580)
     padding: 16
     standardButtons: Dialog.NoButton
@@ -346,10 +346,10 @@ Dialog {
                 spacing: 2
                 model: root.filteredFolders
                 clip: true
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: ScrollBar { id: folderScrollBar }
 
                 delegate: Rectangle {
-                    width: folderListView.width
+                    width: folderListView.width - (folderScrollBar.visible ? folderScrollBar.width + 2 : 0)
                     height: 44
                     radius: 4
                     color: index === root.highlightedIndex
@@ -372,9 +372,12 @@ Dialog {
 
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: 1
 
                             RowLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 spacing: 6
                                 Label {
                                     text: modelData.name
@@ -382,6 +385,8 @@ Dialog {
                                     font.pixelSize: 12
                                     color: "#0f172a"
                                     elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
                                 }
                                 Rectangle {
                                     visible: modelData.isRecent && root.searchText.trim().length === 0
@@ -406,6 +411,7 @@ Dialog {
                                 color: "#64748b"
                                 elide: Text.ElideMiddle
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                             }
                         }
 
@@ -413,6 +419,7 @@ Dialog {
                             text: "(" + modelData.itemCount + ")"
                             font.pixelSize: 11
                             color: "#64748b"
+                            Layout.alignment: Qt.AlignVCenter
                         }
                     }
 
