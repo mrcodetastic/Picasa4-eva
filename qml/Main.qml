@@ -3985,8 +3985,8 @@ ApplicationWindow {
 
                 Label {
                     text: window.selectedItemsList.length > 0 ? (window.selectedItemsList.length + qsTr(" selected")) : ""
-                    color: "#475569"
-                    font.pixelSize: Math.round(12 * window.fontScale)
+                    color: "#334155"
+                    font: statusBarTextLabel.font
                     verticalAlignment: Text.AlignVCenter
                     Layout.alignment: Qt.AlignVCenter
                 }
@@ -3994,6 +3994,7 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
 
                 Label {
+                    id: statusBarTextLabel
                     text: appController.statusText
                     color: "#334155"
                     font.pixelSize: Math.round(12 * window.fontScale)

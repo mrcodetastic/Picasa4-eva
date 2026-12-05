@@ -92,6 +92,7 @@ public:
                                                bool showHidden = false, int sortMode = 0, bool sortDesc = false,
                                                bool videosOnly = false, bool geotaggedOnly = false);
     MediaRecord getMediaById(qint64 mediaId);
+    int getTotalIndexedMediaCount();
 
     // Collection Members (Albums / People / Projects)
     bool addMediaToCollection(qint64 collectionId, qint64 mediaId);

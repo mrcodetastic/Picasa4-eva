@@ -782,6 +782,15 @@ MediaRecord DatabaseManager::getMediaById(qint64 mediaId) {
     return m;
 }
 
+int DatabaseManager::getTotalIndexedMediaCount() {
+    QSqlDatabase db = openConnection("read");
+    QSqlQuery q(db);
+    if (q.exec("SELECT COUNT(*) FROM media_items WHERE is_missing = 0") && q.next()) {
+        return q.value(0).toInt();
+    }
+    return 0;
+}
+
 bool DatabaseManager::addMediaToCollection(qint64 collectionId, qint64 mediaId) {
     QMutexLocker lock(&m_writeMutex);
     QSqlDatabase db = openConnection("write");

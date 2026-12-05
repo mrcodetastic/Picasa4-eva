@@ -43,8 +43,9 @@ AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
         m_statusText = tr("Scanning: ") + p;
         emit statusTextChanged();
     });
-    connect(m_scanner, &FolderScanner::scanFinished, this, [this](int count) {
-        m_statusText = tr("Scan complete (%1 items indexed)").arg(count);
+    connect(m_scanner, &FolderScanner::scanFinished, this, [this](int /*count*/) {
+        const int totalIndexed = m_db ? m_db->getTotalIndexedMediaCount() : 0;
+        m_statusText = tr("Scan complete (%1 total items indexed)").arg(totalIndexed);
         emit statusTextChanged();
         m_scanReloadTimer.start();
     });
