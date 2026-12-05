@@ -685,7 +685,7 @@ ApplicationWindow {
                                 "• <b>Click</b> a thumbnail to select it (speculatively pre-decodes it in the background for instant viewing).<br/>" +
                                 "• <b>Ctrl + Click</b> to toggle individual items; <b>Shift + Click</b> to select a contiguous range.<br/>" +
                                 "• <b>Arrow Keys</b> move between thumbnails; <b>Tab</b> switches focus between the folder sidebar and gallery.<br/>" +
-                                "• <b>Page Up / Page Down</b> jump smoothly between folders; <b>Esc</b> stops middle-click autoscroll.<br/>" +
+                                "• <b>Page Up / Page Down</b> jump smoothly between folders; <b>Esc</b> clears thumbnail selection (or stops autoscroll).<br/>" +
                                 "• Hover over any thumbnail and click <b>+ Add</b> to lift it into the Selection Tray (hold <b>E</b> while hovering in the tray for a large preview).<br/><br/>" +
                                 "<b>2. Organizing &amp; Moving Files on Disk</b><br/>" +
                                 "• <b>Ctrl+M</b>: Open <b>Move to Folder</b> (type-to-filter folders, pinned Recent folders, and inline <b>+ New Folder</b>).<br/>" +
@@ -889,7 +889,22 @@ ApplicationWindow {
         sequence: "Escape"
         context: Qt.WindowShortcut
         enabled: galleryView.autoscrollActive
-        onActivated: galleryView.stopAutoscroll()
+                 || (!editOverlay.visible && !searchBox.activeFocus
+                     && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                     && !folderManagerDialog.opened && !androidImportDialog.opened
+                     && !helpGuideDialog.opened && !aboutDialog.opened
+                     && !moveToFolderDialog.opened && !createSubfolderDialog.opened
+                     && !deleteFolderConfirmDialog.opened && !organizeByDateDialog.opened
+                     && window.selectedItemsList.length > 0)
+        onActivated: {
+            if (galleryView.autoscrollActive) {
+                galleryView.stopAutoscroll()
+            } else {
+                window.selectedIds = ({})
+                window.selectedItemsList = []
+                window.lastSelectedItem = null
+            }
+        }
     }
 
     Shortcut {

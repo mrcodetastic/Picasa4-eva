@@ -205,10 +205,16 @@ void parseGpsIfd(const QByteArray& data, int tiffStart, int gpsRelOffset, bool l
     if (hasLat && hasLon) {
         if (latRef.compare("S", Qt::CaseInsensitive) == 0) lat = -lat;
         if (lonRef.compare("W", Qt::CaseInsensitive) == 0) lon = -lon;
-        out["hasGps"] = true;
-        out["gpsLat"] = lat;
-        out["gpsLon"] = lon;
-        out["gpsText"] = QString("%1, %2").arg(lat, 0, 'f', 5).arg(lon, 0, 'f', 5);
+        const bool validRange = qIsFinite(lat) && qIsFinite(lon)
+                                && lat >= -90.0 && lat <= 90.0
+                                && lon >= -180.0 && lon <= 180.0;
+        const bool isNullIsland = (qAbs(lat) < 1e-6 && qAbs(lon) < 1e-6);
+        if (validRange && !isNullIsland) {
+            out["hasGps"] = true;
+            out["gpsLat"] = lat;
+            out["gpsLon"] = lon;
+            out["gpsText"] = QString("%1, %2").arg(lat, 0, 'f', 5).arg(lon, 0, 'f', 5);
+        }
     }
 }
 
