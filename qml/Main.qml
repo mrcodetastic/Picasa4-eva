@@ -4002,14 +4002,23 @@ ApplicationWindow {
                 spacing: 8
 
                 Label {
-                    text: window.selectedItemsList.length > 0 ? (window.selectedItemsList.length + qsTr(" selected")) : ""
+                    text: {
+                        var n = window.selectedItemsList.length
+                        if (n === 1) {
+                            var item = window.selectedItemsList[0]
+                            var path = item ? (item.fullPath || item.filename || "") : ""
+                            return path.length > 0 ? (qsTr("1 selected  •  ") + path) : qsTr("1 selected")
+                        }
+                        return n > 1 ? (n + qsTr(" selected")) : ""
+                    }
                     color: "#334155"
                     font: statusBarTextLabel.font
+                    elide: Text.ElideMiddle
                     verticalAlignment: Text.AlignVCenter
                     Layout.alignment: Qt.AlignVCenter
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                 }
-
-                Item { Layout.fillWidth: true }
 
                 Label {
                     id: statusBarTextLabel
