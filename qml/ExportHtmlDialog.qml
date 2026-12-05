@@ -78,60 +78,75 @@ Dialog {
 
     background: Rectangle {
         color: "#f8fafc"
-        radius: 8
+        radius: 10
         border.color: "#cbd5e1"
         border.width: 1
     }
 
-    contentItem: ColumnLayout {
-        spacing: 0
+    contentItem: Rectangle {
+        color: "#f8fafc"
+        radius: 10
+        clip: true
 
-        // Header Banner
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: 66
-            color: "#0f172a"
-            radius: 8
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
 
+            // Header Banner
             Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                height: 10
-                color: "#0f172a"
-            }
+                Layout.fillWidth: true
+                implicitHeight: 68
+                color: "#ffffff"
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 20
-                anchors.rightMargin: 20
-                spacing: 12
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 20
+                    anchors.rightMargin: 20
+                    spacing: 12
 
-                Label {
-                    text: "🌐"
-                    font.pixelSize: 26
-                }
+                    Rectangle {
+                        width: 40
+                        height: 40
+                        radius: 10
+                        color: "#eff6ff"
+                        border.color: "#bfdbfe"
+                        border.width: 1
 
-                ColumnLayout {
-                    spacing: 2
-                    Layout.fillWidth: true
-
-                    Label {
-                        text: qsTr("Export Album to HTML File")
-                        color: "#ffffff"
-                        font.bold: true
-                        font.pixelSize: 16
+                        Label {
+                            anchors.centerIn: parent
+                            text: "🌐"
+                            font.pixelSize: 20
+                        }
                     }
-                    Label {
-                        text: qsTr("Generate a single self-contained, responsive interactive gallery for mobile, tablet & desktop")
-                        color: "#94a3b8"
-                        font.pixelSize: 12
-                        elide: Text.ElideRight
+
+                    ColumnLayout {
+                        spacing: 2
                         Layout.fillWidth: true
+
+                        Label {
+                            text: qsTr("Export Album to HTML File")
+                            color: "#0f172a"
+                            font.bold: true
+                            font.pixelSize: 16
+                        }
+                        Label {
+                            text: qsTr("Generate a single self-contained, responsive interactive gallery for mobile, tablet & desktop")
+                            color: "#64748b"
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
                     }
                 }
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 1
+                    color: "#e2e8f0"
+                }
             }
-        }
 
         ScrollView {
             Layout.fillWidth: true
@@ -306,7 +321,7 @@ Dialog {
                                 Layout.fillWidth: true
                             }
 
-                            Button {
+                            StyledButton {
                                 visible: !appController.htmlExportRunning && appController.htmlExportLastPath.length > 0
                                 text: qsTr("Open in Browser")
                                 onClicked: appController.openHtmlFileInBrowser(appController.htmlExportLastPath)
@@ -322,10 +337,16 @@ Dialog {
         // Footer Bar
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: 56
-            color: "#f1f5f9"
-            border.color: "#e2e8f0"
-            border.width: 1
+            implicitHeight: 58
+            color: "#ffffff"
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: 1
+                color: "#e2e8f0"
+            }
 
             RowLayout {
                 anchors.fill: parent
@@ -335,7 +356,7 @@ Dialog {
 
                 Item { Layout.fillWidth: true }
 
-                Button {
+                StyledButton {
                     text: appController.htmlExportRunning ? qsTr("Cancel Export") : qsTr("Close")
                     onClicked: {
                         if (appController.htmlExportRunning) {
@@ -346,9 +367,9 @@ Dialog {
                     }
                 }
 
-                Button {
-                    text: appController.htmlExportRunning ? qsTr("Exporting...") : qsTr("Choose File & Export...")
-                    highlighted: true
+                StyledButton {
+                    variant: "primary"
+                    text: appController.htmlExportRunning ? qsTr("Exporting...") : qsTr("Choose File && Export...")
                     enabled: !appController.htmlExportRunning && root.selectedCollection !== null
                     onClicked: {
                         var baseName = (titleInput.text.trim().length > 0
@@ -360,6 +381,7 @@ Dialog {
                     }
                 }
             }
+        }
         }
     }
 }

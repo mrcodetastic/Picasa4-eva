@@ -92,13 +92,9 @@ Dialog {
                         }
                     }
 
-                    Button {
+                    StyledButton {
                         text: qsTr("↻ Refresh")
                         enabled: !appController.androidImportRunning
-                        leftPadding: 12
-                        rightPadding: 12
-                        topPadding: 6
-                        bottomPadding: 6
                         onClicked: {
                             appController.refreshAndroidDevices()
                             root.revalidateAlbumName()
@@ -200,13 +196,10 @@ Dialog {
                                 color: "#334155"
                                 Layout.fillWidth: true
                             }
-                            Button {
+                            StyledButton {
                                 text: qsTr("Configure...")
+                                implicitHeight: 30
                                 enabled: !appController.androidImportRunning
-                                leftPadding: 12
-                                rightPadding: 12
-                                topPadding: 5
-                                bottomPadding: 5
                                 onClicked: {
                                     root.close()
                                     root.requestOpenFolderManager()
@@ -352,12 +345,8 @@ Dialog {
 
                     Item { Layout.fillWidth: true }
 
-                    Button {
+                    StyledButton {
                         text: appController.androidImportRunning ? qsTr("Cancel Import") : qsTr("Close")
-                        leftPadding: 16
-                        rightPadding: 16
-                        topPadding: 7
-                        bottomPadding: 7
                         onClicked: {
                             if (appController.androidImportRunning) {
                                 appController.cancelAndroidImport()
@@ -367,35 +356,15 @@ Dialog {
                         }
                     }
 
-                    Button {
+                    StyledButton {
                         id: startImportBtn
+                        variant: "primary"
                         text: qsTr("Start Import")
-                        leftPadding: 18
-                        rightPadding: 18
-                        topPadding: 7
-                        bottomPadding: 7
                         enabled: !appController.androidImportRunning
                                  && appController.androidDevices.length > 0
                                  && appController.defaultImportWritable
                                  && root.trimmedAlbumName.length > 0
                                  && !root.albumNameTaken
-
-                        contentItem: Label {
-                            text: startImportBtn.text
-                            font.bold: true
-                            font.pixelSize: 13
-                            color: startImportBtn.enabled ? "#ffffff" : "#94a3b8"
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-
-                        background: Rectangle {
-                            radius: 6
-                            color: !startImportBtn.enabled
-                                   ? "#e2e8f0"
-                                   : (startImportBtn.pressed ? "#1d4ed8" : (startImportBtn.hovered ? "#1e40af" : "#2563eb"))
-                        }
-
                         onClicked: {
                             root.revalidateAlbumName()
                             if (root.albumNameTaken) return

@@ -9,15 +9,15 @@ Dialog {
     modal: true
     anchors.centerIn: parent
     width: 840
-    height: 480
-    padding: 1
-    standardButtons: Dialog.Close
+    height: 500
+    padding: 0
+    standardButtons: Dialog.NoButton
 
     background: Rectangle {
-        color: "#f4f6fa"
-        border.color: "#94a3b8"
+        color: "#f8fafc"
+        border.color: "#cbd5e1"
         border.width: 1
-        radius: 6
+        radius: 10
     }
 
     property string relocatingOldPath: ""
@@ -39,9 +39,10 @@ Dialog {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: "#f4f6fa"
+    contentItem: Rectangle {
+        color: "#f8fafc"
+        radius: 10
+        clip: true
 
         ColumnLayout {
             anchors.fill: parent
@@ -50,7 +51,7 @@ Dialog {
             // Top Header Banner
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 62
+                Layout.preferredHeight: 68
                 color: "#ffffff"
 
                 Rectangle {
@@ -63,9 +64,24 @@ Dialog {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 16
-                    anchors.rightMargin: 16
+                    anchors.leftMargin: 20
+                    anchors.rightMargin: 20
                     spacing: 12
+
+                    Rectangle {
+                        width: 40
+                        height: 40
+                        radius: 10
+                        color: "#eff6ff"
+                        border.color: "#bfdbfe"
+                        border.width: 1
+
+                        Label {
+                            anchors.centerIn: parent
+                            text: "📂"
+                            font.pixelSize: 20
+                        }
+                    }
 
                     ColumnLayout {
                         spacing: 2
@@ -73,7 +89,7 @@ Dialog {
                         Label {
                             text: qsTr("Watched Library Folders")
                             font.bold: true
-                            font.pixelSize: 15
+                            font.pixelSize: 16
                             color: "#0f172a"
                         }
                         Label {
@@ -85,9 +101,9 @@ Dialog {
                         }
                     }
 
-                    Button {
+                    StyledButton {
+                        variant: "primary"
                         text: qsTr("+ Add Folder...")
-                        highlighted: true
                         onClicked: addFolderDialog.open()
                     }
                 }
@@ -244,28 +260,41 @@ Dialog {
                             }
                         }
 
-                        Button {
-                            id: deleteBtn
+                        StyledButton {
+                            variant: "dangerOutline"
                             Layout.preferredWidth: 72
                             Layout.preferredHeight: 32
                             text: qsTr("Delete")
                             onClicked: appController.removeWatchedFolder(modelData.id)
-
-                            contentItem: Label {
-                                text: deleteBtn.text
-                                font.pixelSize: 12
-                                color: deleteBtn.hovered ? "#b91c1c" : "#475569"
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
-
-                            background: Rectangle {
-                                radius: 6
-                                color: deleteBtn.pressed ? "#fee2e2" : (deleteBtn.hovered ? "#fef2f2" : "#ffffff")
-                                border.color: deleteBtn.hovered ? "#fca5a5" : "#cbd5e1"
-                                border.width: 1
-                            }
                         }
+                    }
+                }
+            }
+
+            // Bottom Footer Bar
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 56
+                color: "#ffffff"
+
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    height: 1
+                    color: "#e2e8f0"
+                }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 20
+                    anchors.rightMargin: 20
+
+                    Item { Layout.fillWidth: true }
+
+                    StyledButton {
+                        text: qsTr("Close")
+                        onClicked: root.close()
                     }
                 }
             }

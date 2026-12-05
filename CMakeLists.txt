@@ -62,6 +62,8 @@ qt_add_qml_module(Picasa4-eva
         qml/AndroidImportDialog.qml
         qml/ExportHtmlDialog.qml
         qml/MoveToFolderDialog.qml
+        qml/StyledButton.qml
+        qml/StyledTextField.qml
 )
 
 qt_add_resources(Picasa4-eva "app_icons"

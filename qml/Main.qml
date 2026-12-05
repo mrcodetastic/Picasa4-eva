@@ -388,11 +388,11 @@ ApplicationWindow {
     Dialog {
         id: newAlbumDialog
         property bool linkTrayItems: false
-        title: linkTrayItems ? qsTr("Add Selection to New Album") : qsTr("Create New Album")
         modal: true
         anchors.centerIn: parent
-        width: 380
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        width: 440
+        padding: 0
+        standardButtons: Dialog.NoButton
         onOpened: albumNameField.forceActiveFocus()
         onAccepted: {
             if (linkTrayItems) {
@@ -407,39 +407,87 @@ ApplicationWindow {
             albumNameField.text = ""
             linkTrayItems = false
         }
-        ColumnLayout {
-            width: parent.width
-            spacing: 10
-            Label {
-                text: newAlbumDialog.linkTrayItems
-                      ? "Enter a name for the new album (tray items will be linked):"
-                      : "Enter a name for the new album:"
-                wrapMode: Text.Wrap
-                font.bold: true
-                font.pixelSize: Math.round(12 * window.fontScale)
-                color: "#334155"
-                Layout.fillWidth: true
-            }
-            TextField {
-                id: albumNameField
-                Layout.fillWidth: true
-                implicitHeight: 38
-                leftPadding: 12
-                rightPadding: 12
-                topPadding: 8
-                bottomPadding: 8
-                verticalAlignment: TextInput.AlignVCenter
-                font.pixelSize: Math.round(13 * window.fontScale)
-                color: "#0f172a"
-                placeholderTextColor: "#94a3b8"
-                placeholderText: qsTr("e.g. Trip to London 2026")
-                onAccepted: newAlbumDialog.accept()
+        background: Rectangle {
+            color: "#f8fafc"
+            border.color: "#cbd5e1"
+            border.width: 1
+            radius: 10
+        }
+        contentItem: Rectangle {
+            color: "#f8fafc"
+            radius: 10
+            clip: true
+            implicitHeight: newAlbumLayout.implicitHeight
 
-                background: Rectangle {
-                    radius: 6
-                    color: albumNameField.enabled ? "#ffffff" : "#f1f5f9"
-                    border.color: albumNameField.activeFocus ? "#2563eb" : "#cbd5e1"
-                    border.width: albumNameField.activeFocus ? 1.5 : 1
+            ColumnLayout {
+                id: newAlbumLayout
+                anchors.fill: parent
+                spacing: 0
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 58
+                    color: "#ffffff"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        spacing: 10
+                        Rectangle {
+                            width: 34; height: 34; radius: 8
+                            color: "#eff6ff"; border.color: "#bfdbfe"; border.width: 1
+                            Label { anchors.centerIn: parent; text: "🖼"; font.pixelSize: 16 }
+                        }
+                        Label {
+                            text: newAlbumDialog.linkTrayItems ? qsTr("Add Selection to New Album") : qsTr("Create New Album")
+                            font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#e2e8f0" }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: 18
+                    spacing: 10
+                    Label {
+                        text: newAlbumDialog.linkTrayItems
+                              ? qsTr("Enter a name for the new album (tray items will be linked):")
+                              : qsTr("Enter a name for the new album:")
+                        wrapMode: Text.Wrap
+                        font.bold: true
+                        font.pixelSize: Math.round(12 * window.fontScale)
+                        color: "#334155"
+                        Layout.fillWidth: true
+                    }
+                    StyledTextField {
+                        id: albumNameField
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("e.g. Trip to London 2026")
+                        onAccepted: if (text.trim().length > 0) newAlbumDialog.accept()
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 54
+                    color: "#ffffff"
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: "#e2e8f0" }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        spacing: 10
+                        Item { Layout.fillWidth: true }
+                        StyledButton { text: qsTr("Cancel"); onClicked: newAlbumDialog.reject() }
+                        StyledButton {
+                            variant: "primary"
+                            text: qsTr("Create")
+                            enabled: albumNameField.text.trim().length > 0
+                            onClicked: newAlbumDialog.accept()
+                        }
+                    }
                 }
             }
         }
@@ -450,11 +498,11 @@ ApplicationWindow {
         property var targetColId: 0
         property string targetColType: ""
         property string targetSourcePath: ""
-        title: targetColType === "folder" ? qsTr("Rename Folder") : qsTr("Rename Album")
         modal: true
         anchors.centerIn: parent
-        width: 380
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        width: 440
+        padding: 0
+        standardButtons: Dialog.NoButton
         onOpened: {
             renameField.selectAll()
             renameField.forceActiveFocus()
@@ -465,38 +513,87 @@ ApplicationWindow {
         }
         onRejected: renameField.text = ""
 
-        ColumnLayout {
-            width: parent.width
-            spacing: 10
-            Label {
-                text: renameCollectionDialog.targetColType === "folder"
-                      ? qsTr("New Folder Name")
-                      : qsTr("New Album Name")
-                font.bold: true
-                font.pixelSize: Math.round(12 * window.fontScale)
-                color: "#334155"
-                Layout.fillWidth: true
-            }
-            TextField {
-                id: renameField
-                Layout.fillWidth: true
-                implicitHeight: 38
-                leftPadding: 12
-                rightPadding: 12
-                topPadding: 8
-                bottomPadding: 8
-                verticalAlignment: TextInput.AlignVCenter
-                font.pixelSize: Math.round(13 * window.fontScale)
-                color: "#0f172a"
-                placeholderTextColor: "#94a3b8"
-                placeholderText: qsTr("New name...")
-                onAccepted: renameCollectionDialog.accept()
+        background: Rectangle {
+            color: "#f8fafc"
+            border.color: "#cbd5e1"
+            border.width: 1
+            radius: 10
+        }
 
-                background: Rectangle {
-                    radius: 6
-                    color: renameField.enabled ? "#ffffff" : "#f1f5f9"
-                    border.color: renameField.activeFocus ? "#2563eb" : "#cbd5e1"
-                    border.width: renameField.activeFocus ? 1.5 : 1
+        contentItem: Rectangle {
+            color: "#f8fafc"
+            radius: 10
+            clip: true
+            implicitHeight: renameColLayout.implicitHeight
+
+            ColumnLayout {
+                id: renameColLayout
+                anchors.fill: parent
+                spacing: 0
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 58
+                    color: "#ffffff"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        spacing: 10
+                        Rectangle {
+                            width: 34; height: 34; radius: 8
+                            color: "#eff6ff"; border.color: "#bfdbfe"; border.width: 1
+                            Label { anchors.centerIn: parent; text: renameCollectionDialog.targetColType === "folder" ? "📁" : "🖼"; font.pixelSize: 16 }
+                        }
+                        Label {
+                            text: renameCollectionDialog.targetColType === "folder" ? qsTr("Rename Folder") : qsTr("Rename Album")
+                            font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#e2e8f0" }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: 18
+                    spacing: 10
+                    Label {
+                        text: renameCollectionDialog.targetColType === "folder"
+                              ? qsTr("New Folder Name")
+                              : qsTr("New Album Name")
+                        font.bold: true
+                        font.pixelSize: Math.round(12 * window.fontScale)
+                        color: "#334155"
+                        Layout.fillWidth: true
+                    }
+                    StyledTextField {
+                        id: renameField
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("New name...")
+                        onAccepted: if (text.trim().length > 0) renameCollectionDialog.accept()
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 54
+                    color: "#ffffff"
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: "#e2e8f0" }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        spacing: 10
+                        Item { Layout.fillWidth: true }
+                        StyledButton { text: qsTr("Cancel"); onClicked: renameCollectionDialog.reject() }
+                        StyledButton {
+                            variant: "primary"
+                            text: qsTr("Rename")
+                            enabled: renameField.text.trim().length > 0
+                            onClicked: renameCollectionDialog.accept()
+                        }
+                    }
                 }
             }
         }
@@ -504,63 +601,129 @@ ApplicationWindow {
 
     Dialog {
         id: helpGuideDialog
-        title: qsTr("Picasa 4 (ever) Help Guide")
         modal: true
         anchors.centerIn: parent
-        width: 720
-        height: 600
-        standardButtons: Dialog.Close
+        width: 740
+        height: 620
+        padding: 0
+        standardButtons: Dialog.NoButton
 
-        ScrollView {
-            anchors.fill: parent
-            contentWidth: availableWidth
+        background: Rectangle {
+            color: "#f8fafc"
+            border.color: "#cbd5e1"
+            border.width: 1
+            radius: 10
+        }
+
+        contentItem: Rectangle {
+            color: "#f8fafc"
+            radius: 10
             clip: true
 
             ColumnLayout {
-                width: parent.width
-                spacing: 10
+                anchors.fill: parent
+                spacing: 0
 
-                Label {
-                    text: qsTr("Quick Start, Shortcuts & Features")
-                    font.bold: true
-                    font.pointSize: Math.round(15 * window.fontScale)
-                    color: "#0f172a"
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 64
+                    color: "#ffffff"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 20
+                        anchors.rightMargin: 20
+                        spacing: 12
+                        Rectangle {
+                            width: 38; height: 38; radius: 10
+                            color: "#eff6ff"; border.color: "#bfdbfe"; border.width: 1
+                            Label { anchors.centerIn: parent; text: "❓"; font.pixelSize: 18 }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Label {
+                                text: qsTr("Picasa 4 (ever) Help Guide")
+                                font.bold: true
+                                font.pixelSize: 16
+                                color: "#0f172a"
+                            }
+                            Label {
+                                text: qsTr("Quick Start, Shortcuts & Features")
+                                font.pixelSize: 12
+                                color: "#64748b"
+                            }
+                        }
+                    }
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#e2e8f0" }
                 }
 
-                Label {
+                ScrollView {
                     Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    textFormat: Text.RichText
-                    color: "#334155"
-                    font.pointSize: Math.round(12 * window.fontScale)
-                    text:
-                        qsTr("<b>1. Browsing &amp; Selecting Thumbnails</b><br/>") +
-                        "• <b>Click</b> a thumbnail to select it (speculatively pre-decodes it in the background for instant viewing).<br/>" +
-                        "• <b>Ctrl + Click</b> to toggle individual items; <b>Shift + Click</b> to select a contiguous range.<br/>" +
-                        "• <b>Arrow Keys</b> move between thumbnails; <b>Tab</b> switches focus between the folder sidebar and gallery.<br/>" +
-                        "• <b>Page Up / Page Down</b> jump smoothly between folders; <b>Esc</b> stops middle-click autoscroll.<br/>" +
-                        "• Hover over any thumbnail and click <b>+ Add</b> to lift it into the Selection Tray (hold <b>E</b> while hovering in the tray for a large preview).<br/><br/>" +
-                        "<b>2. Organizing &amp; Moving Files on Disk</b><br/>" +
-                        "• <b>Ctrl+M</b>: Open <b>Move to Folder</b> (type-to-filter folders, pinned Recent folders, and inline <b>+ New Folder</b>).<br/>" +
-                        "• <b>Ctrl+Shift+M</b>: <b>Move to New Folder</b> directly on disk (with optional <b>+ Date</b> prefix).<br/>" +
-                        "• <b>Shift+M</b>: Quick-repeat move to the last destination folder.<br/>" +
-                        "• <b>Drag &amp; Drop</b>: Drag selected thumbnail(s) onto any folder in the left sidebar.<br/>" +
-                        "• <b>Ctrl+D</b>: Move selected item(s) to the Recycle Bin / Trash.<br/>" +
-                        "• <b>Ctrl+Z</b>: Undo the last disk move (including <b>Organize by Date</b>).<br/>" +
-                        "• <b>Right-click any folder</b> for <i>Rename</i>, <i>New Subfolder</i>, <i>Merge into Folder</i>, <i>Organize by Date</i>, <i>Go to Folder on Disk</i>, or <i>Delete Folder</i>.<br/><br/>" +
-                        "<b>3. Edit View (Photo &amp; Video Viewer)</b><br/>" +
-                        "• <b>Double-click</b>, <b>Enter</b>, or <b>Ctrl+3</b> to open Edit View; <b>Esc</b> to return to the library.<br/>" +
-                        "• <b>Left / Right Arrows</b> or <b>Ctrl + Mouse Wheel</b> (up = next, down = previous) to step through photos and videos.<br/>" +
-                        "• <b>Mouse Wheel</b> zooms at the cursor; <b>Ctrl+R</b> rotates 90° clockwise.<br/>" +
-                        "• <b>Ctrl+M</b> (Move), <b>Shift+M</b> (Repeat Last Move), and <b>Ctrl+D</b> (Recycle Bin) act on the current item and auto-advance.<br/>" +
-                        "• <b>Ctrl+Z</b> undoes the last image edit (or last disk move).<br/><br/>" +
-                        "<b>4. Albums, View &amp; App Shortcuts</b><br/>" +
-                        "• <b>Ctrl+N</b>: New Album &nbsp;&nbsp;• <b>Ctrl+Shift+S</b>: Export Selection &nbsp;&nbsp;• <b>F1</b>: Help Guide<br/>" +
-                        "• <b>Ctrl+1 / Ctrl+2</b>: Small / Normal thumbnails &nbsp;&nbsp;• <b>Ctrl++ / Ctrl+-</b>: Increase / Decrease UI font size<br/>" +
-                        "• The top-right search bar filters both <b>collection/album titles</b> and filenames, alongside quick filters for <b>Videos</b>, <b>Starred</b>, and <b>Location (GPS)</b>.<br/><br/>" +
-                        "<b>5. Moving Libraries Without Losing Metadata</b><br/>" +
-                        "• Open <b>Tools → Folder Manager</b> and click <b>Relocate...</b> to move a watched folder (e.g. C:\\photos → D:\\photos2) instantaneously with zero re-scan.<br/>" +
-                        "• Ad-hoc file moves and renames are automatically re-attached via fast content fingerprinting."
+                    Layout.fillHeight: true
+                    Layout.margins: 18
+                    contentWidth: availableWidth
+                    clip: true
+
+                    Rectangle {
+                        width: parent.width
+                        implicitHeight: helpTextLabel.implicitHeight + 28
+                        color: "#ffffff"
+                        border.color: "#e2e8f0"
+                        border.width: 1
+                        radius: 8
+
+                        Label {
+                            id: helpTextLabel
+                            anchors.fill: parent
+                            anchors.margins: 14
+                            wrapMode: Text.Wrap
+                            textFormat: Text.RichText
+                            color: "#334155"
+                            font.pointSize: Math.round(11 * window.fontScale)
+                            text:
+                                qsTr("<b>1. Browsing &amp; Selecting Thumbnails</b><br/>") +
+                                "• <b>Click</b> a thumbnail to select it (speculatively pre-decodes it in the background for instant viewing).<br/>" +
+                                "• <b>Ctrl + Click</b> to toggle individual items; <b>Shift + Click</b> to select a contiguous range.<br/>" +
+                                "• <b>Arrow Keys</b> move between thumbnails; <b>Tab</b> switches focus between the folder sidebar and gallery.<br/>" +
+                                "• <b>Page Up / Page Down</b> jump smoothly between folders; <b>Esc</b> stops middle-click autoscroll.<br/>" +
+                                "• Hover over any thumbnail and click <b>+ Add</b> to lift it into the Selection Tray (hold <b>E</b> while hovering in the tray for a large preview).<br/><br/>" +
+                                "<b>2. Organizing &amp; Moving Files on Disk</b><br/>" +
+                                "• <b>Ctrl+M</b>: Open <b>Move to Folder</b> (type-to-filter folders, pinned Recent folders, and inline <b>+ New Folder</b>).<br/>" +
+                                "• <b>Ctrl+Shift+M</b>: <b>Move to New Folder</b> directly on disk (with optional <b>+ Date</b> prefix).<br/>" +
+                                "• <b>Shift+M</b>: Quick-repeat move to the last destination folder.<br/>" +
+                                "• <b>Drag &amp; Drop</b>: Drag selected thumbnail(s) onto any folder in the left sidebar.<br/>" +
+                                "• <b>Ctrl+D</b>: Move selected item(s) to the Recycle Bin / Trash.<br/>" +
+                                "• <b>Ctrl+Z</b>: Undo the last disk move (including <b>Organize by Date</b>).<br/>" +
+                                "• <b>Right-click any folder</b> for <i>Rename</i>, <i>New Subfolder</i>, <i>Merge into Folder</i>, <i>Organize by Date</i>, <i>Go to Folder on Disk</i>, or <i>Delete Folder</i>.<br/><br/>" +
+                                "<b>3. Edit View (Photo &amp; Video Viewer)</b><br/>" +
+                                "• <b>Double-click</b>, <b>Enter</b>, or <b>Ctrl+3</b> to open Edit View; <b>Esc</b> to return to the library.<br/>" +
+                                "• <b>Left / Right Arrows</b> or <b>Ctrl + Mouse Wheel</b> (up = next, down = previous) to step through photos and videos.<br/>" +
+                                "• <b>Mouse Wheel</b> zooms at the cursor; <b>Ctrl+R</b> rotates 90° clockwise.<br/>" +
+                                "• <b>Ctrl+M</b> (Move), <b>Shift+M</b> (Repeat Last Move), and <b>Ctrl+D</b> (Recycle Bin) act on the current item and auto-advance.<br/>" +
+                                "• <b>Ctrl+Z</b> undoes the last image edit (or last disk move).<br/><br/>" +
+                                "<b>4. Albums, View &amp; App Shortcuts</b><br/>" +
+                                "• <b>Ctrl+N</b>: New Album &nbsp;&nbsp;• <b>Ctrl+Shift+S</b>: Export Selection &nbsp;&nbsp;• <b>F1</b>: Help Guide<br/>" +
+                                "• <b>Ctrl+1 / Ctrl+2</b>: Small / Normal thumbnails &nbsp;&nbsp;• <b>Ctrl++ / Ctrl+-</b>: Increase / Decrease UI font size<br/>" +
+                                "• The top-right search bar filters both <b>collection/album titles</b> and filenames, alongside quick filters for <b>Videos</b>, <b>Starred</b>, and <b>Location (GPS)</b>.<br/><br/>" +
+                                "<b>5. Moving Libraries Without Losing Metadata</b><br/>" +
+                                "• Open <b>Tools → Folder Manager</b> and click <b>Relocate...</b> to move a watched folder (e.g. C:\\photos → D:\\photos2) instantaneously with zero re-scan.<br/>" +
+                                "• Ad-hoc file moves and renames are automatically re-attached via fast content fingerprinting."
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 56
+                    color: "#ffffff"
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: "#e2e8f0" }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 20
+                        anchors.rightMargin: 20
+                        Item { Layout.fillWidth: true }
+                        StyledButton { variant: "primary"; text: qsTr("Close"); onClicked: helpGuideDialog.close() }
+                    }
                 }
             }
         }
@@ -568,126 +731,135 @@ ApplicationWindow {
 
     Dialog {
         id: aboutDialog
-        title: qsTr("About")
         modal: true
         anchors.centerIn: parent
-        width: 480
-        standardButtons: Dialog.Close
+        width: 500
+        padding: 0
+        standardButtons: Dialog.NoButton
         property var memStats: ({})
         onOpened: memStats = appController.getMemoryStats()
 
-        ColumnLayout {
-            width: parent.width
-            spacing: 14
+        background: Rectangle {
+            color: "#f8fafc"
+            border.color: "#cbd5e1"
+            border.width: 1
+            radius: 10
+        }
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 14
+        contentItem: Rectangle {
+            color: "#f8fafc"
+            radius: 10
+            clip: true
+            implicitHeight: aboutLayout.implicitHeight
 
-                Image {
-                    source: "qrc:/resources/luminaphoto.png"
-                    Layout.preferredWidth: 52
-                    Layout.preferredHeight: 52
-                    fillMode: Image.PreserveAspectFit
-                    smooth: true
+            ColumnLayout {
+                id: aboutLayout
+                anchors.fill: parent
+                spacing: 0
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 82
+                    color: "#ffffff"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 20
+                        anchors.rightMargin: 20
+                        spacing: 14
+
+                        Image {
+                            source: "qrc:/resources/luminaphoto.png"
+                            Layout.preferredWidth: 48
+                            Layout.preferredHeight: 48
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
+
+                            Label {
+                                text: qsTr("Picasa 4 (ever)")
+                                font.bold: true
+                                font.pixelSize: 18
+                                color: "#0f172a"
+                            }
+
+                            Label {
+                                text: qsTr("Fast, non-destructive photo and video library manager inspired by Google Picasa.")
+                                wrapMode: Text.Wrap
+                                font.pixelSize: 12
+                                color: "#64748b"
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#e2e8f0" }
                 }
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 3
+                    Layout.margins: 18
+                    spacing: 12
 
-                    Label {
-                        text: qsTr("Picasa 4 (ever)")
-                        font.bold: true
-                        font.pixelSize: 18
-                        color: "#0f172a"
-                    }
-
-                    Label {
-                        text: qsTr("Fast, non-destructive photo and video library manager inspired by Google Picasa.")
-                        wrapMode: Text.Wrap
-                        font.pixelSize: 12
-                        color: "#475569"
+                    Rectangle {
                         Layout.fillWidth: true
+                        implicitHeight: aboutGrid.implicitHeight + 24
+                        color: "#ffffff"
+                        border.color: "#e2e8f0"
+                        border.width: 1
+                        radius: 8
+
+                        GridLayout {
+                            id: aboutGrid
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            columns: 2
+                            columnSpacing: 12
+                            rowSpacing: 8
+
+                            Label { text: qsTr("Built:"); font.bold: true; font.pixelSize: 12; color: "#475569" }
+                            Label { text: appBuildTimestamp; font.pixelSize: 12; color: "#0f172a"; Layout.fillWidth: true }
+
+                            Label { text: qsTr("Process RAM:"); font.bold: true; font.pixelSize: 12; color: "#475569" }
+                            Label { text: aboutDialog.memStats.processRam || ""; font.pixelSize: 12; color: "#0f172a"; Layout.fillWidth: true }
+
+                            Label { text: qsTr("Thumbnail Cache:"); font.bold: true; font.pixelSize: 12; color: "#475569" }
+                            Label { text: aboutDialog.memStats.thumbCache || ""; font.pixelSize: 12; color: "#0f172a"; Layout.fillWidth: true }
+
+                            Label { text: qsTr("Edit Image Cache:"); font.bold: true; font.pixelSize: 12; color: "#475569" }
+                            Label { text: aboutDialog.memStats.editCache || ""; font.pixelSize: 12; color: "#0f172a"; Layout.fillWidth: true }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        StyledButton {
+                            text: qsTr("Open GitHub Repo")
+                            onClicked: appController.openExternalUrl("https://github.com/mrcodetastic/Picasa4-eva")
+                        }
+                        StyledButton {
+                            text: qsTr("Open Database Folder")
+                            onClicked: appController.openDatabaseFolder()
+                        }
+                        Item { Layout.fillWidth: true }
                     }
                 }
-            }
 
-            Rectangle {
-                Layout.fillWidth: true
-                height: 1
-                color: "#e2e8f0"
-            }
-
-            GridLayout {
-                Layout.fillWidth: true
-                columns: 2
-                columnSpacing: 12
-                rowSpacing: 6
-
-                Label {
-                    text: qsTr("Built:")
-                    font.bold: true
-                    font.pixelSize: 11
-                    color: "#475569"
-                }
-                Label {
-                    text: appBuildTimestamp
-                    font.pixelSize: 11
-                    color: "#0f172a"
+                Rectangle {
                     Layout.fillWidth: true
-                }
-
-                Label {
-                    text: qsTr("Process RAM:")
-                    font.bold: true
-                    font.pixelSize: 11
-                    color: "#475569"
-                }
-                Label {
-                    text: aboutDialog.memStats.processRam || ""
-                    font.pixelSize: 11
-                    color: "#0f172a"
-                    Layout.fillWidth: true
-                }
-
-                Label {
-                    text: qsTr("Thumbnail Cache:")
-                    font.bold: true
-                    font.pixelSize: 11
-                    color: "#475569"
-                }
-                Label {
-                    text: aboutDialog.memStats.thumbCache || ""
-                    font.pixelSize: 11
-                    color: "#0f172a"
-                    Layout.fillWidth: true
-                }
-
-                Label {
-                    text: qsTr("Edit Image Cache:")
-                    font.bold: true
-                    font.pixelSize: 11
-                    color: "#475569"
-                }
-                Label {
-                    text: aboutDialog.memStats.editCache || ""
-                    font.pixelSize: 11
-                    color: "#0f172a"
-                    Layout.fillWidth: true
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                Button {
-                    text: qsTr("Open GitHub Repo")
-                    onClicked: appController.openExternalUrl("https://github.com/mrcodetastic/Picasa4-eva")
-                }
-                Button {
-                    text: qsTr("Open Database Folder")
-                    onClicked: appController.openDatabaseFolder()
+                    implicitHeight: 54
+                    color: "#ffffff"
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: "#e2e8f0" }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        Item { Layout.fillWidth: true }
+                        StyledButton { variant: "primary"; text: qsTr("Close"); onClicked: aboutDialog.close() }
+                    }
                 }
             }
         }
@@ -3025,11 +3197,11 @@ ApplicationWindow {
         property var targetColId: 0
         property string targetColName: ""
         property int targetItemCount: 0
-        title: qsTr("Delete Album")
         modal: true
         anchors.centerIn: parent
-        width: 420
-        standardButtons: Dialog.Yes | Dialog.Cancel
+        width: 450
+        padding: 0
+        standardButtons: Dialog.NoButton
 
         onAccepted: {
             if (window.lastCollectionId === targetColId) {
@@ -3038,23 +3210,85 @@ ApplicationWindow {
             appController.deleteAlbum(targetColId, targetColName)
         }
 
-        ColumnLayout {
-            width: parent.width
-            spacing: 8
-            Label {
-                text: qsTr("Album \"") + deleteAlbumConfirmDialog.targetColName + "\" contains "
-                      + deleteAlbumConfirmDialog.targetItemCount
-                      + (deleteAlbumConfirmDialog.targetItemCount === 1 ? " item." : " items.")
-                font.bold: true
-                color: "#0f172a"
-                wrapMode: Text.Wrap
-                Layout.fillWidth: true
-            }
-            Label {
-                text: qsTr("Are you sure you want to delete this album? Your original photos and videos on disk will not be deleted.")
-                color: "#475569"
-                wrapMode: Text.Wrap
-                Layout.fillWidth: true
+        background: Rectangle {
+            color: "#f8fafc"
+            border.color: "#cbd5e1"
+            border.width: 1
+            radius: 10
+        }
+
+        contentItem: Rectangle {
+            color: "#f8fafc"
+            radius: 10
+            clip: true
+            implicitHeight: delAlbumLayout.implicitHeight
+
+            ColumnLayout {
+                id: delAlbumLayout
+                anchors.fill: parent
+                spacing: 0
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 58
+                    color: "#ffffff"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        spacing: 10
+                        Rectangle {
+                            width: 34; height: 34; radius: 8
+                            color: "#fef2f2"; border.color: "#fecaca"; border.width: 1
+                            Label { anchors.centerIn: parent; text: "🗑"; font.pixelSize: 16 }
+                        }
+                        Label {
+                            text: qsTr("Delete Album")
+                            font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#e2e8f0" }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: 18
+                    spacing: 8
+                    Label {
+                        text: qsTr("Album \"") + deleteAlbumConfirmDialog.targetColName + "\" contains "
+                              + deleteAlbumConfirmDialog.targetItemCount
+                              + (deleteAlbumConfirmDialog.targetItemCount === 1 ? " item." : " items.")
+                        font.bold: true
+                        font.pixelSize: 13
+                        color: "#0f172a"
+                        wrapMode: Text.Wrap
+                        Layout.fillWidth: true
+                    }
+                    Label {
+                        text: qsTr("Are you sure you want to delete this album? Your original photos and videos on disk will not be deleted.")
+                        font.pixelSize: 12
+                        color: "#475569"
+                        wrapMode: Text.Wrap
+                        Layout.fillWidth: true
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 54
+                    color: "#ffffff"
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: "#e2e8f0" }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        spacing: 10
+                        Item { Layout.fillWidth: true }
+                        StyledButton { text: qsTr("Cancel"); onClicked: deleteAlbumConfirmDialog.reject() }
+                        StyledButton { variant: "danger"; text: qsTr("Delete Album"); onClicked: deleteAlbumConfirmDialog.accept() }
+                    }
+                }
             }
         }
     }
@@ -3086,11 +3320,11 @@ ApplicationWindow {
         id: createSubfolderDialog
         property string parentDirPath: ""
         property string parentFolderName: ""
-        title: qsTr("New Subfolder")
         modal: true
         anchors.centerIn: parent
-        width: 420
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        width: 450
+        padding: 0
+        standardButtons: Dialog.NoButton
 
         onAccepted: {
             var name = subfolderNameField.text.trim()
@@ -3099,22 +3333,88 @@ ApplicationWindow {
             }
         }
 
-        ColumnLayout {
-            width: parent.width
-            spacing: 8
-            Label {
-                text: qsTr("Create a new folder inside \"") + createSubfolderDialog.parentFolderName + "\":"
-                color: "#334155"
-                wrapMode: Text.Wrap
-                Layout.fillWidth: true
-            }
-            TextField {
-                id: subfolderNameField
-                Layout.fillWidth: true
-                placeholderText: qsTr("Subfolder name")
-                selectByMouse: true
-                Keys.onReturnPressed: createSubfolderDialog.accept()
-                Keys.onEnterPressed: createSubfolderDialog.accept()
+        background: Rectangle {
+            color: "#f8fafc"
+            border.color: "#cbd5e1"
+            border.width: 1
+            radius: 10
+        }
+
+        contentItem: Rectangle {
+            color: "#f8fafc"
+            radius: 10
+            clip: true
+            implicitHeight: createSubLayout.implicitHeight
+
+            ColumnLayout {
+                id: createSubLayout
+                anchors.fill: parent
+                spacing: 0
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 58
+                    color: "#ffffff"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        spacing: 10
+                        Rectangle {
+                            width: 34; height: 34; radius: 8
+                            color: "#eff6ff"; border.color: "#bfdbfe"; border.width: 1
+                            Label { anchors.centerIn: parent; text: "📁"; font.pixelSize: 16 }
+                        }
+                        Label {
+                            text: qsTr("New Subfolder")
+                            font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#e2e8f0" }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: 18
+                    spacing: 10
+                    Label {
+                        text: qsTr("Create a new folder inside \"") + createSubfolderDialog.parentFolderName + "\":"
+                        font.bold: true
+                        font.pixelSize: 12
+                        color: "#334155"
+                        wrapMode: Text.Wrap
+                        Layout.fillWidth: true
+                    }
+                    StyledTextField {
+                        id: subfolderNameField
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Subfolder name")
+                        Keys.onReturnPressed: if (text.trim().length > 0) createSubfolderDialog.accept()
+                        Keys.onEnterPressed: if (text.trim().length > 0) createSubfolderDialog.accept()
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 54
+                    color: "#ffffff"
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: "#e2e8f0" }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        spacing: 10
+                        Item { Layout.fillWidth: true }
+                        StyledButton { text: qsTr("Cancel"); onClicked: createSubfolderDialog.reject() }
+                        StyledButton {
+                            variant: "primary"
+                            text: qsTr("Create Folder")
+                            enabled: subfolderNameField.text.trim().length > 0
+                            onClicked: createSubfolderDialog.accept()
+                        }
+                    }
+                }
             }
         }
     }
@@ -3126,11 +3426,11 @@ ApplicationWindow {
         property string targetColName: ""
         property string targetSourcePath: ""
         property int targetItemCount: 0
-        title: qsTr("Move Folder to Recycle Bin")
         modal: true
         anchors.centerIn: parent
-        width: 440
-        standardButtons: Dialog.Yes | Dialog.Cancel
+        width: 470
+        padding: 0
+        standardButtons: Dialog.NoButton
 
         onAccepted: {
             if (window.lastCollectionId === targetColId) {
@@ -3142,30 +3442,92 @@ ApplicationWindow {
             }
         }
 
-        ColumnLayout {
-            width: parent.width
-            spacing: 8
-            Label {
-                text: qsTr("Folder \"") + deleteFolderConfirmDialog.targetColName + qsTr("\" contains ")
-                      + deleteFolderConfirmDialog.targetItemCount
-                      + (deleteFolderConfirmDialog.targetItemCount === 1 ? qsTr(" indexed item.") : qsTr(" indexed items."))
-                font.bold: true
-                color: "#0f172a"
-                wrapMode: Text.Wrap
-                Layout.fillWidth: true
-            }
-            Label {
-                text: deleteFolderConfirmDialog.targetSourcePath
-                font.pixelSize: 11
-                color: "#64748b"
-                wrapMode: Text.WrapAnywhere
-                Layout.fillWidth: true
-            }
-            Label {
-                text: qsTr("Move this entire folder and its contents on disk to the Recycle Bin / Trash?")
-                color: "#b91c1c"
-                wrapMode: Text.Wrap
-                Layout.fillWidth: true
+        background: Rectangle {
+            color: "#f8fafc"
+            border.color: "#cbd5e1"
+            border.width: 1
+            radius: 10
+        }
+
+        contentItem: Rectangle {
+            color: "#f8fafc"
+            radius: 10
+            clip: true
+            implicitHeight: delFolderLayout.implicitHeight
+
+            ColumnLayout {
+                id: delFolderLayout
+                anchors.fill: parent
+                spacing: 0
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 58
+                    color: "#ffffff"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        spacing: 10
+                        Rectangle {
+                            width: 34; height: 34; radius: 8
+                            color: "#fef2f2"; border.color: "#fecaca"; border.width: 1
+                            Label { anchors.centerIn: parent; text: "🗑"; font.pixelSize: 16 }
+                        }
+                        Label {
+                            text: qsTr("Move Folder to Recycle Bin")
+                            font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#e2e8f0" }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: 18
+                    spacing: 8
+                    Label {
+                        text: qsTr("Folder \"") + deleteFolderConfirmDialog.targetColName + qsTr("\" contains ")
+                              + deleteFolderConfirmDialog.targetItemCount
+                              + (deleteFolderConfirmDialog.targetItemCount === 1 ? qsTr(" indexed item.") : qsTr(" indexed items."))
+                        font.bold: true
+                        font.pixelSize: 13
+                        color: "#0f172a"
+                        wrapMode: Text.Wrap
+                        Layout.fillWidth: true
+                    }
+                    Label {
+                        text: deleteFolderConfirmDialog.targetSourcePath
+                        font.pixelSize: 11
+                        color: "#64748b"
+                        wrapMode: Text.WrapAnywhere
+                        Layout.fillWidth: true
+                    }
+                    Label {
+                        text: qsTr("Move this entire folder and its contents on disk to the Recycle Bin / Trash?")
+                        font.pixelSize: 12
+                        color: "#b91c1c"
+                        wrapMode: Text.Wrap
+                        Layout.fillWidth: true
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 54
+                    color: "#ffffff"
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: "#e2e8f0" }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        spacing: 10
+                        Item { Layout.fillWidth: true }
+                        StyledButton { text: qsTr("Cancel"); onClicked: deleteFolderConfirmDialog.reject() }
+                        StyledButton { variant: "danger"; text: qsTr("Move to Recycle Bin"); onClicked: deleteFolderConfirmDialog.accept() }
+                    }
+                }
             }
         }
     }
@@ -3179,12 +3541,12 @@ ApplicationWindow {
         property string granularity: "month"
         property var previewData: ({ totalItems: 0, folderCount: 0, folders: [] })
 
-        title: qsTr("Organize Folder by Date")
         modal: true
         anchors.centerIn: parent
-        width: 460
-        height: 440
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        width: 500
+        height: 480
+        padding: 0
+        standardButtons: Dialog.NoButton
 
         function openForFolder(colId, colName, colPath) {
             targetColId = colId
@@ -3210,60 +3572,128 @@ ApplicationWindow {
             }
         }
 
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 10
+        background: Rectangle {
+            color: "#f8fafc"
+            border.color: "#cbd5e1"
+            border.width: 1
+            radius: 10
+        }
 
-            Label {
-                text: qsTr("Move files in \"") + organizeByDateDialog.targetColName + qsTr("\" into date subfolders (undoable with Ctrl+Z):")
-                color: "#334155"
-                wrapMode: Text.Wrap
-                Layout.fillWidth: true
-            }
+        contentItem: Rectangle {
+            color: "#f8fafc"
+            radius: 10
+            clip: true
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                Label { text: qsTr("Group by:"); color: "#475569" }
-                ComboBox {
-                    id: granularityCombo
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 0
+
+                Rectangle {
                     Layout.fillWidth: true
-                    model: [qsTr("Month (YYYY-MM)"), qsTr("Year (YYYY)"), qsTr("Day (YYYY-MM-DD)")]
-                    onActivated: function(idx) {
-                        organizeByDateDialog.granularity = idx === 1 ? "year" : (idx === 2 ? "day" : "month")
-                        organizeByDateDialog.refreshPreview()
+                    implicitHeight: 64
+                    color: "#ffffff"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 20
+                        anchors.rightMargin: 20
+                        spacing: 12
+                        Rectangle {
+                            width: 38; height: 38; radius: 10
+                            color: "#eff6ff"; border.color: "#bfdbfe"; border.width: 1
+                            Label { anchors.centerIn: parent; text: "📅"; font.pixelSize: 18 }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Label {
+                                text: qsTr("Organize Folder by Date")
+                                font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                            }
+                            Label {
+                                text: qsTr("Group files in \"") + organizeByDateDialog.targetColName + qsTr("\" into date subfolders (undoable with Ctrl+Z)")
+                                font.pixelSize: 12; color: "#64748b"
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#e2e8f0" }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.margins: 18
+                    spacing: 12
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Label { text: qsTr("Group by:"); font.bold: true; font.pixelSize: 12; color: "#334155" }
+                        ComboBox {
+                            id: granularityCombo
+                            Layout.fillWidth: true
+                            implicitHeight: 36
+                            model: [qsTr("Month (YYYY-MM)"), qsTr("Year (YYYY)"), qsTr("Day (YYYY-MM-DD)")]
+                            onActivated: function(idx) {
+                                organizeByDateDialog.granularity = idx === 1 ? "year" : (idx === 2 ? "day" : "month")
+                                organizeByDateDialog.refreshPreview()
+                            }
+                        }
+                    }
+
+                    Label {
+                        text: qsTr("Preview: %1 item(s) → %2 subfolder(s)")
+                              .arg(organizeByDateDialog.previewData.totalItems || 0)
+                              .arg(organizeByDateDialog.previewData.folderCount || 0)
+                        font.bold: true
+                        font.pixelSize: 12
+                        color: "#0f172a"
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        color: "#ffffff"
+                        border.color: "#e2e8f0"
+                        border.width: 1
+                        radius: 8
+                        clip: true
+
+                        ListView {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 6
+                            clip: true
+                            model: organizeByDateDialog.previewData.folders || []
+                            ScrollBar.vertical: ScrollBar {}
+                            delegate: RowLayout {
+                                width: ListView.view.width - 14
+                                Label { text: "📁 " + modelData.name; font.pixelSize: 12; color: "#1e293b"; Layout.fillWidth: true }
+                                Label { text: modelData.count + (modelData.count === 1 ? qsTr(" item") : qsTr(" items")); font.pixelSize: 11; color: "#64748b" }
+                            }
+                        }
                     }
                 }
-            }
 
-            Label {
-                text: qsTr("Preview: %1 item(s) → %2 subfolder(s)")
-                      .arg(organizeByDateDialog.previewData.totalItems || 0)
-                      .arg(organizeByDateDialog.previewData.folderCount || 0)
-                font.bold: true
-                font.pixelSize: 12
-                color: "#0f172a"
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                color: "#f8fafc"
-                border.color: "#cbd5e1"
-                radius: 6
-                clip: true
-
-                ListView {
-                    anchors.fill: parent
-                    anchors.margins: 6
-                    spacing: 4
-                    clip: true
-                    model: organizeByDateDialog.previewData.folders || []
-                    ScrollBar.vertical: ScrollBar {}
-                    delegate: RowLayout {
-                        width: ListView.view.width
-                        Label { text: "📁 " + modelData.name; font.pixelSize: 12; color: "#1e293b"; Layout.fillWidth: true }
-                        Label { text: modelData.count + (modelData.count === 1 ? qsTr(" item") : qsTr(" items")); font.pixelSize: 11; color: "#64748b" }
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 56
+                    color: "#ffffff"
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: "#e2e8f0" }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 20
+                        anchors.rightMargin: 20
+                        spacing: 10
+                        Item { Layout.fillWidth: true }
+                        StyledButton { text: qsTr("Cancel"); onClicked: organizeByDateDialog.reject() }
+                        StyledButton {
+                            variant: "primary"
+                            text: qsTr("Organize Files")
+                            enabled: (organizeByDateDialog.previewData.totalItems || 0) > 0
+                            onClicked: organizeByDateDialog.accept()
+                        }
                     }
                 }
             }
