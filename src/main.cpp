@@ -16,7 +16,6 @@
 
 int main(int argc, char* argv[]) {
     QGuiApplication app(argc, argv);
-    app.setOrganizationName("Picasa 4 (ever)");
     app.setApplicationName("Picasa 4 (ever)");
     app.setWindowIcon(QIcon(":/resources/luminaphoto.png"));
 
