@@ -140,7 +140,7 @@ Dialog {
                             color: "#334155"
                         }
 
-                        ComboBox {
+                        StyledComboBox {
                             id: deviceCombo
                             visible: appController.androidDevices.length > 0
                             Layout.fillWidth: true

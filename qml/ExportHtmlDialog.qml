@@ -184,7 +184,7 @@ Dialog {
                             color: "#334155"
                         }
 
-                        ComboBox {
+                        StyledComboBox {
                             id: collectionCombo
                             Layout.fillWidth: true
                             implicitHeight: 38
@@ -260,7 +260,7 @@ Dialog {
                             Layout.topMargin: 4
                         }
 
-                        ComboBox {
+                        StyledComboBox {
                             id: qualityCombo
                             Layout.fillWidth: true
                             implicitHeight: 38

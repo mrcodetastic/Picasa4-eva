@@ -222,9 +222,10 @@ Dialog {
                             }
                         }
 
-                        ComboBox {
+                        StyledComboBox {
                             Layout.preferredWidth: 142
                             Layout.preferredHeight: 32
+                            font.pixelSize: 12
                             model: [qsTr("Remove from Scan"), qsTr("Scan Once"), qsTr("Scan Always")]
                             currentIndex: modelData.scanMode
                             onActivated: function(idx) {

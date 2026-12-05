@@ -694,7 +694,7 @@ ApplicationWindow {
                                 "• <b>Drag &amp; Drop</b>: Drag selected thumbnail(s) onto any folder in the left sidebar.<br/>" +
                                 "• <b>Ctrl+D</b>: Move selected item(s) to the Recycle Bin / Trash.<br/>" +
                                 "• <b>Ctrl+Z</b>: Undo the last disk move (including <b>Organize by Date</b>).<br/>" +
-                                "• <b>Right-click any folder</b> for <i>Rename</i>, <i>New Subfolder</i>, <i>Merge into Folder</i>, <i>Organize by Date</i>, <i>Go to Folder on Disk</i>, or <i>Delete Folder</i>.<br/><br/>" +
+                                "• <b>Right-click any folder</b> for <i>Rename</i>, <i>Merge into Folder</i>, <i>Organize by Date</i>, <i>Go to Folder on Disk</i>, or <i>Delete Folder</i>.<br/><br/>" +
                                 "<b>3. Edit View (Photo &amp; Video Viewer)</b><br/>" +
                                 "• <b>Double-click</b>, <b>Enter</b>, or <b>Ctrl+3</b> to open Edit View; <b>Esc</b> to return to the library.<br/>" +
                                 "• <b>Left / Right Arrows</b> or <b>Ctrl + Mouse Wheel</b> (up = next, down = previous) to step through photos and videos.<br/>" +
@@ -1313,6 +1313,8 @@ ApplicationWindow {
 
             Button {
                 Layout.preferredHeight: 40
+                leftPadding: 12
+                rightPadding: 12
                 text: qsTr("✉ Email Selection")
                 enabled: appController.selectionTray.length > 0
                 onClicked: appController.emailSelection()
@@ -1321,6 +1323,8 @@ ApplicationWindow {
             Button {
                 id: addToAlbumBtn
                 Layout.preferredHeight: 40
+                leftPadding: 12
+                rightPadding: 12
                 text: qsTr("Add to Album ▾")
                 enabled: appController.selectionTray.length > 0
                 onClicked: trayAlbumMenu.popup(addToAlbumBtn, 0, addToAlbumBtn.height)
@@ -1349,6 +1353,8 @@ ApplicationWindow {
 
             Button {
                 Layout.preferredHeight: 40
+                leftPadding: 12
+                rightPadding: 12
                 text: qsTr("Clear")
                 enabled: appController.selectionTray.length > 0
                 onClicked: appController.clearTray()
@@ -3105,6 +3111,7 @@ ApplicationWindow {
     // Context Menu for Collection Folders / Albums
     Menu {
         id: collectionContextMenu
+        width: 280
         property var targetColId: 0
         property string targetColType: ""
         property string targetColName: ""
@@ -3119,18 +3126,6 @@ ApplicationWindow {
                 renameCollectionDialog.targetSourcePath = collectionContextMenu.targetSourcePath
                 renameField.text = collectionContextMenu.targetColName
                 renameCollectionDialog.open()
-            }
-        }
-        MenuItem {
-            visible: collectionContextMenu.targetColType === "folder" && collectionContextMenu.targetSourcePath.length > 0
-            height: visible ? implicitHeight : 0
-            text: qsTr("New Subfolder...")
-            onTriggered: {
-                createSubfolderDialog.parentDirPath = collectionContextMenu.targetSourcePath
-                createSubfolderDialog.parentFolderName = collectionContextMenu.targetColName
-                subfolderNameField.text = ""
-                createSubfolderDialog.open()
-                Qt.callLater(function() { subfolderNameField.forceActiveFocus() })
             }
         }
         MenuItem {
@@ -3630,7 +3625,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         spacing: 8
                         Label { text: qsTr("Group by:"); font.bold: true; font.pixelSize: 12; color: "#334155" }
-                        ComboBox {
+                        StyledComboBox {
                             id: granularityCombo
                             Layout.fillWidth: true
                             implicitHeight: 36

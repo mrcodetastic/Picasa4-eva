@@ -367,7 +367,7 @@ Dialog {
                                 font.pixelSize: 12
                                 color: "#334155"
                             }
-                            ComboBox {
+                            StyledComboBox {
                                 id: parentCombo
                                 Layout.fillWidth: true
                                 implicitHeight: 36
