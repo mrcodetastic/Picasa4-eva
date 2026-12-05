@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
+#include <QDirIterator>
 #include <QProcess>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -1053,6 +1054,29 @@ bool AppController::deleteFolderOnDisk(qint64 collectionId, const QString& folde
     emit statusTextChanged();
     reloadLibrary();
     return true;
+}
+
+QVariantMap AppController::inspectFolderForDelete(const QString& folderPath) const {
+    QVariantMap out;
+    out["subfolderCount"] = 0;
+    out["subfolderNames"] = QStringList{};
+    const QString cleanPath = QDir::cleanPath(folderPath.trimmed());
+    if (cleanPath.isEmpty() || !QDir(cleanPath).exists()) return out;
+
+    QDir rootDir(cleanPath);
+    QStringList names;
+    int count = 0;
+    QDirIterator it(cleanPath, QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QString subPath = it.next();
+        ++count;
+        if (names.size() < 6) {
+            names.push_back(rootDir.relativeFilePath(subPath));
+        }
+    }
+    out["subfolderCount"] = count;
+    out["subfolderNames"] = names;
+    return out;
 }
 
 QVariantMap AppController::previewOrganizeFolderByDate(qint64 collectionId, const QString& granularity) const {

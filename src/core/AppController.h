@@ -145,6 +145,7 @@ public:
     Q_INVOKABLE QVariantMap createSubfolder(const QString& parentDirPath, const QString& newFolderName);
     Q_INVOKABLE QVariantMap mergeFolderInto(qint64 sourceCollectionId, const QString& sourceFolderPath, const QString& destFolderPath, bool trashEmptySource = true);
     Q_INVOKABLE bool deleteFolderOnDisk(qint64 collectionId, const QString& folderPath);
+    Q_INVOKABLE QVariantMap inspectFolderForDelete(const QString& folderPath) const;
     Q_INVOKABLE QVariantMap previewOrganizeFolderByDate(qint64 collectionId, const QString& granularity) const;
     Q_INVOKABLE QVariantMap organizeFolderByDate(qint64 collectionId, const QString& sourceFolderPath, const QString& granularity);
     Q_INVOKABLE QString parentDirectoryOf(const QString& path) const;

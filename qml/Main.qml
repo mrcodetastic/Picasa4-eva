@@ -3185,6 +3185,7 @@ ApplicationWindow {
                 deleteFolderConfirmDialog.targetColName = collectionContextMenu.targetColName
                 deleteFolderConfirmDialog.targetSourcePath = collectionContextMenu.targetSourcePath
                 deleteFolderConfirmDialog.targetItemCount = collectionContextMenu.targetItemCount
+                deleteFolderConfirmDialog.folderInfo = appController.inspectFolderForDelete(collectionContextMenu.targetSourcePath)
                 deleteFolderConfirmDialog.open()
             }
         }
@@ -3447,9 +3448,10 @@ ApplicationWindow {
         property string targetColName: ""
         property string targetSourcePath: ""
         property int targetItemCount: 0
+        property var folderInfo: ({ subfolderCount: 0, subfolderNames: [] })
         modal: true
         anchors.centerIn: parent
-        width: 470
+        width: 490
         padding: 0
         standardButtons: Dialog.NoButton
 
@@ -3507,7 +3509,7 @@ ApplicationWindow {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.margins: 18
-                    spacing: 8
+                    spacing: 10
                     Label {
                         text: qsTr("Folder \"") + deleteFolderConfirmDialog.targetColName + qsTr("\" contains ")
                               + deleteFolderConfirmDialog.targetItemCount
@@ -3525,6 +3527,58 @@ ApplicationWindow {
                         wrapMode: Text.WrapAnywhere
                         Layout.fillWidth: true
                     }
+
+                    // Prominent Subfolder Warning Card
+                    Rectangle {
+                        visible: (deleteFolderConfirmDialog.folderInfo.subfolderCount || 0) > 0
+                        Layout.fillWidth: true
+                        implicitHeight: subWarnCol.implicitHeight + 20
+                        radius: 8
+                        color: "#fef2f2"
+                        border.color: "#fca5a5"
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: subWarnCol
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 4
+
+                            Label {
+                                text: {
+                                    var n = deleteFolderConfirmDialog.folderInfo.subfolderCount || 0
+                                    return n === 1
+                                           ? qsTr("⚠ Warning: This folder contains 1 subfolder which will ALSO be moved to the Recycle Bin:")
+                                           : qsTr("⚠ Warning: This folder contains %1 subfolders which will ALSO be moved to the Recycle Bin:").arg(n)
+                                }
+                                font.bold: true
+                                font.pixelSize: 12
+                                color: "#991b1b"
+                                wrapMode: Text.Wrap
+                                Layout.fillWidth: true
+                            }
+
+                            Label {
+                                text: {
+                                    var names = deleteFolderConfirmDialog.folderInfo.subfolderNames || []
+                                    var total = deleteFolderConfirmDialog.folderInfo.subfolderCount || 0
+                                    var lines = []
+                                    for (var i = 0; i < names.length; ++i) {
+                                        lines.push("• " + names[i])
+                                    }
+                                    if (total > names.length) {
+                                        lines.push(qsTr("• ...and %1 more").arg(total - names.length))
+                                    }
+                                    return lines.join("\n")
+                                }
+                                font.pixelSize: 11
+                                color: "#7f1d1d"
+                                wrapMode: Text.WrapAnywhere
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+
                     Label {
                         text: qsTr("Move this entire folder and its contents on disk to the Recycle Bin / Trash?")
                         font.pixelSize: 12
