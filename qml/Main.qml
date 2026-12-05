@@ -1984,6 +1984,7 @@ ApplicationWindow {
                     }
                     function onLayoutChanged() { Qt.callLater(galleryView.updateScrollMetrics) }
                     function onRowsRemoved() { Qt.callLater(galleryView.updateScrollMetrics) }
+                    function onRowsInserted() { Qt.callLater(galleryView.updateScrollMetrics) }
                 }
 
                 Timer {
@@ -3310,6 +3311,7 @@ ApplicationWindow {
     // Context Menu for Thumbnails
     Menu {
         id: contextMenu
+        width: 300
         property var targetItem: null
 
         function activeSelectionItems() {

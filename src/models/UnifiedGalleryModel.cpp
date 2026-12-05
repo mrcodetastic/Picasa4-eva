@@ -387,6 +387,222 @@ QHash<qint64, int> UnifiedGalleryModel::removeMediaById(qint64 mediaId) {
     return affectedCounts;
 }
 
+QHash<qint64, int> UnifiedGalleryModel::moveMediaInPlace(const QHash<qint64, MediaRecord>& movedRecordsById) {
+    QHash<qint64, int> affectedCounts;
+    if (movedRecordsById.isEmpty()) return affectedCounts;
+
+    auto makeItemMap = [](const CollectionRecord& col, const MediaRecord& m) {
+        QString encodedPath = QString::fromUtf8(QUrl::toPercentEncoding(m.fullPath));
+        QVariantMap map;
+        map["id"] = m.id;
+        map["collectionId"] = col.id;
+        map["collectionType"] = col.type;
+        map["collectionName"] = col.name;
+        map["filename"] = m.filename;
+        map["fullPath"] = m.fullPath;
+        map["thumbUrl"] = "image://thumb/" + encodedPath;
+        map["mediaUrlBase"] = "image://media/" + encodedPath;
+        map["fileSize"] = m.fileSize;
+        map["width"] = m.width;
+        map["height"] = m.height;
+        map["rotation"] = m.rotation;
+        map["isStarred"] = m.isStarred;
+        map["isHidden"] = m.isHidden;
+        map["hasGps"] = m.hasGps;
+        map["mediaType"] = m.mediaType;
+        map["editStackJson"] = m.editStackJson;
+        return map;
+    };
+
+    const double thumbStride = m_thumbSize + 10.0;
+
+    // 1. Remove moved items from their source folders and update paths in virtual albums
+    for (int sIdx = m_source.size() - 1; sIdx >= 0; --sIdx) {
+        auto& entry = m_source[sIdx];
+        const int headerIdx = m_collectionRowMap.value(entry.col.id, -1);
+
+        if (entry.col.type != "folder") {
+            bool anyUpdated = false;
+            int minRow = INT_MAX;
+            int maxRow = -1;
+            for (int mIdx = 0; mIdx < entry.media.size(); ++mIdx) {
+                auto it = movedRecordsById.constFind(entry.media[mIdx].id);
+                if (it != movedRecordsById.constEnd()) {
+                    entry.media[mIdx].fullPath = it->fullPath;
+                    entry.media[mIdx].filename = it->filename;
+                    entry.media[mIdx].folderCollectionId = it->folderCollectionId;
+                    if (headerIdx >= 0) {
+                        const int rowIdx = headerIdx + 1 + (mIdx / m_columns);
+                        const int colIdx = mIdx % m_columns;
+                        if (rowIdx < m_rows.size() && colIdx < m_rows[rowIdx].items.size()) {
+                            m_rows[rowIdx].items[colIdx] = makeItemMap(entry.col, entry.media[mIdx]);
+                            minRow = qMin(minRow, rowIdx);
+                            maxRow = qMax(maxRow, rowIdx);
+                            anyUpdated = true;
+                        }
+                    }
+                }
+            }
+            if (anyUpdated && minRow <= maxRow) {
+                emit dataChanged(index(minRow), index(maxRow), {ItemsRole});
+            }
+            continue;
+        }
+
+        int firstRemovedPos = -1;
+        for (int mIdx = entry.media.size() - 1; mIdx >= 0; --mIdx) {
+            auto it = movedRecordsById.constFind(entry.media[mIdx].id);
+            if (it != movedRecordsById.constEnd() && it->folderCollectionId != entry.col.id) {
+                entry.media.removeAt(mIdx);
+                firstRemovedPos = mIdx;
+            }
+        }
+        if (firstRemovedPos < 0) continue;
+
+        entry.col.itemCount = entry.media.size();
+        affectedCounts.insert(entry.col.id, entry.col.itemCount);
+
+        if (headerIdx < 0 || headerIdx >= m_rows.size()) continue;
+
+        int lastRowIdx = headerIdx;
+        while (lastRowIdx + 1 < m_rows.size() && !m_rows[lastRowIdx + 1].isHeader) {
+            ++lastRowIdx;
+        }
+        const int oldThumbRowCount = lastRowIdx - headerIdx;
+
+        if (entry.media.isEmpty()) {
+            beginRemoveRows(QModelIndex(), headerIdx, lastRowIdx);
+            m_rows.remove(headerIdx, lastRowIdx - headerIdx + 1);
+            endRemoveRows();
+            m_source.removeAt(sIdx);
+            rebuildOffsetsOnly();
+            continue;
+        }
+
+        m_rows[headerIdx].itemCount = entry.media.size();
+        emit dataChanged(index(headerIdx), index(headerIdx), {ItemCountRole});
+
+        const int newThumbRowCount = (entry.media.size() + m_columns - 1) / m_columns;
+        const int firstAffectedThumbRow = firstRemovedPos / m_columns;
+
+        for (int tr = firstAffectedThumbRow; tr < newThumbRowCount; ++tr) {
+            const int rowIdx = headerIdx + 1 + tr;
+            QVariantList rowItems;
+            const int startM = tr * m_columns;
+            const int endM = qMin(startM + m_columns, entry.media.size());
+            rowItems.reserve(endM - startM);
+            for (int j = startM; j < endM; ++j) {
+                rowItems.push_back(makeItemMap(entry.col, entry.media[j]));
+            }
+            m_rows[rowIdx].items = rowItems;
+        }
+
+        if (firstAffectedThumbRow < newThumbRowCount) {
+            emit dataChanged(index(headerIdx + 1 + firstAffectedThumbRow),
+                             index(headerIdx + newThumbRowCount),
+                             {ItemsRole});
+        }
+
+        if (newThumbRowCount < oldThumbRowCount) {
+            const int remStart = headerIdx + 1 + newThumbRowCount;
+            const int remEnd = lastRowIdx;
+            beginRemoveRows(QModelIndex(), remStart, remEnd);
+            m_rows.remove(remStart, remEnd - remStart + 1);
+            endRemoveRows();
+        }
+
+        rebuildOffsetsOnly();
+    }
+
+    // 2. Append moved items into destination folders that are already in the model
+    QHash<qint64, QVector<MediaRecord>> additionsByDest;
+    for (auto it = movedRecordsById.cbegin(); it != movedRecordsById.cend(); ++it) {
+        additionsByDest[it->folderCollectionId].push_back(it.value());
+    }
+
+    for (int sIdx = 0; sIdx < m_source.size(); ++sIdx) {
+        auto& entry = m_source[sIdx];
+        if (entry.col.type != "folder") continue;
+        auto addIt = additionsByDest.constFind(entry.col.id);
+        if (addIt == additionsByDest.constEnd() || addIt->isEmpty()) continue;
+
+        QSet<qint64> existingIds;
+        existingIds.reserve(entry.media.size());
+        for (const auto& m : entry.media) {
+            existingIds.insert(m.id);
+        }
+
+        const int oldMediaCount = entry.media.size();
+        for (const auto& rec : addIt.value()) {
+            if (!existingIds.contains(rec.id)) {
+                entry.media.push_back(rec);
+                existingIds.insert(rec.id);
+            }
+        }
+        if (entry.media.size() == oldMediaCount) continue;
+
+        entry.col.itemCount = entry.media.size();
+        affectedCounts.insert(entry.col.id, entry.col.itemCount);
+
+        const int headerIdx = m_collectionRowMap.value(entry.col.id, -1);
+        if (headerIdx < 0 || headerIdx >= m_rows.size()) continue;
+
+        int lastRowIdx = headerIdx;
+        while (lastRowIdx + 1 < m_rows.size() && !m_rows[lastRowIdx + 1].isHeader) {
+            ++lastRowIdx;
+        }
+        const int oldThumbRowCount = lastRowIdx - headerIdx;
+        const int newThumbRowCount = (entry.media.size() + m_columns - 1) / m_columns;
+
+        m_rows[headerIdx].itemCount = entry.media.size();
+        emit dataChanged(index(headerIdx), index(headerIdx), {ItemCountRole});
+
+        const int firstAffectedThumbRow = oldMediaCount / m_columns;
+        const int existingUpdateEnd = qMin(oldThumbRowCount, newThumbRowCount);
+        for (int tr = firstAffectedThumbRow; tr < existingUpdateEnd; ++tr) {
+            const int rowIdx = headerIdx + 1 + tr;
+            QVariantList rowItems;
+            const int startM = tr * m_columns;
+            const int endM = qMin(startM + m_columns, entry.media.size());
+            rowItems.reserve(endM - startM);
+            for (int j = startM; j < endM; ++j) {
+                rowItems.push_back(makeItemMap(entry.col, entry.media[j]));
+            }
+            m_rows[rowIdx].items = rowItems;
+        }
+        if (firstAffectedThumbRow < existingUpdateEnd) {
+            emit dataChanged(index(headerIdx + 1 + firstAffectedThumbRow),
+                             index(headerIdx + existingUpdateEnd),
+                             {ItemsRole});
+        }
+
+        if (newThumbRowCount > oldThumbRowCount) {
+            const int insStart = headerIdx + 1 + oldThumbRowCount;
+            const int insEnd = headerIdx + newThumbRowCount;
+            beginInsertRows(QModelIndex(), insStart, insEnd);
+            for (int tr = oldThumbRowCount; tr < newThumbRowCount; ++tr) {
+                GalleryRow trow;
+                trow.isHeader = false;
+                trow.collectionId = entry.col.id;
+                trow.collectionType = entry.col.type;
+                trow.rowHeight = thumbStride;
+                const int startM = tr * m_columns;
+                const int endM = qMin(startM + m_columns, entry.media.size());
+                trow.items.reserve(endM - startM);
+                for (int j = startM; j < endM; ++j) {
+                    trow.items.push_back(makeItemMap(entry.col, entry.media[j]));
+                }
+                m_rows.insert(headerIdx + 1 + tr, trow);
+            }
+            endInsertRows();
+        }
+
+        rebuildOffsetsOnly();
+    }
+
+    return affectedCounts;
+}
+
 double UnifiedGalleryModel::yOffsetForCollection(qint64 collectionId) const {
     return m_collectionYMap.value(collectionId, 0.0);
 }

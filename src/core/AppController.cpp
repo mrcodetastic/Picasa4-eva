@@ -710,6 +710,7 @@ QVariantMap AppController::moveMediaToFolder(const QVariantList& mediaIds, const
     }
 
     QVector<MoveUndoEntry> batch;
+    QHash<qint64, MediaRecord> movedRecords;
     int moved = 0;
     int skipped = 0;
     int failed = 0;
@@ -760,6 +761,11 @@ QVariantMap AppController::moveMediaToFolder(const QVariantList& mediaIds, const
         entry.oldFilename = rec.filename;
         entry.newFilename = dstFilename;
         batch.push_back(entry);
+
+        rec.folderCollectionId = destColId;
+        rec.fullPath = dstPath;
+        rec.filename = dstFilename;
+        movedRecords.insert(rec.id, rec);
         ++moved;
 
         // Keep selection tray paths in sync if the moved item is in the tray
@@ -802,7 +808,17 @@ QVariantMap AppController::moveMediaToFolder(const QVariantList& mediaIds, const
         }
         emit statusTextChanged();
         emit moveHistoryChanged();
-        reloadLibrary();
+
+        const bool destAlreadyInGallery = !createdNewDir && (m_galleryModel.rowIndexForCollection(destColId) >= 0);
+        if (destAlreadyInGallery) {
+            auto affected = m_galleryModel.moveMediaInPlace(movedRecords);
+            for (auto it = affected.cbegin(); it != affected.cend(); ++it) {
+                m_collectionModel.updateCollectionItemCount(it.key(), it.value());
+            }
+            emit albumsChanged();
+        } else {
+            reloadLibrary();
+        }
     } else if (skipped > 0 && failed == 0) {
         m_statusText = tr("Selected item(s) are already in \"%1\".").arg(destDir.dirName());
         emit statusTextChanged();
