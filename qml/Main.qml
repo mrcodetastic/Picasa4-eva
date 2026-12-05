@@ -1418,7 +1418,7 @@ ApplicationWindow {
 
             TextField {
                 id: searchBox
-                placeholderText: qsTr("Search photos, videos & albums...")
+                placeholderText: qsTr("Search (Enter or 5+ chars)...")
                 Layout.preferredWidth: 280
                 Layout.preferredHeight: 32
                 leftPadding: 30
@@ -1453,9 +1453,35 @@ ApplicationWindow {
                     text: "×"
                     font.bold: true
                     activeFocusOnTab: false
-                    onClicked: searchBox.text = ""
+                    onClicked: {
+                        searchDebounceTimer.stop()
+                        searchBox.text = ""
+                        appController.searchFilter = ""
+                    }
                 }
-                onTextChanged: appController.searchFilter = text
+                Timer {
+                    id: searchDebounceTimer
+                    interval: 350
+                    repeat: false
+                    onTriggered: appController.searchFilter = searchBox.text
+                }
+                onAccepted: {
+                    searchDebounceTimer.stop()
+                    appController.searchFilter = text
+                }
+                onTextChanged: {
+                    var trimmed = text.trim()
+                    if (trimmed.length === 0) {
+                        searchDebounceTimer.stop()
+                        if (appController.searchFilter.length > 0) {
+                            appController.searchFilter = ""
+                        }
+                    } else if (trimmed.length >= 5) {
+                        searchDebounceTimer.restart()
+                    } else {
+                        searchDebounceTimer.stop()
+                    }
+                }
             }
         }
     }
