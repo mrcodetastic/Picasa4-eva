@@ -263,9 +263,11 @@ Dialog {
 
                         StyledButton {
                             variant: "dangerOutline"
-                            Layout.preferredWidth: 72
+                            Layout.preferredWidth: 78
                             Layout.preferredHeight: 32
-                            text: qsTr("Delete")
+                            text: qsTr("Remove")
+                            ToolTip.text: qsTr("Remove this folder from the watchlist (does not delete files from disk)")
+                            ToolTip.visible: hovered
                             onClicked: appController.removeWatchedFolder(modelData.id)
                         }
                     }
