@@ -528,6 +528,81 @@ QDateTime parseVideoDateFromFile(const QString& fullPath) {
     return {};
 }
 
+bool parseIso6709Location(const QString& raw, double& latOut, double& lonOut) {
+    static const QRegularExpression re(
+        QStringLiteral("([+-]\\d+(?:\\.\\d+)?)([+-]\\d+(?:\\.\\d+)?)")
+    );
+    const QRegularExpressionMatch m = re.match(raw);
+    if (!m.hasMatch()) return false;
+    bool okLat = false, okLon = false;
+    const double lat = m.captured(1).toDouble(&okLat);
+    const double lon = m.captured(2).toDouble(&okLon);
+    if (!okLat || !okLon) return false;
+    if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) return false;
+    if (qFuzzyIsNull(lat) && qFuzzyIsNull(lon)) return false;
+    latOut = lat;
+    lonOut = lon;
+    return true;
+}
+
+bool extractIso6709FromAtomBuffer(const QByteArray& buf, double& latOut, double& lonOut) {
+    const QByteArray xyzAtom("\xA9xyz", 4);
+    int pos = 0;
+    while ((pos = buf.indexOf(xyzAtom, pos)) != -1) {
+        // Check a small window after the atom tag for an ISO 6709 coordinate string
+        const int start = pos + 4;
+        const int len = qMin(96, buf.size() - start);
+        if (len > 4) {
+            const QString snippet = QString::fromLatin1(buf.mid(start, len));
+            if (parseIso6709Location(snippet, latOut, lonOut)) {
+                return true;
+            }
+        }
+        pos += 4;
+    }
+
+    const QByteArray qtLocKey("com.apple.quicktime.location.ISO6709");
+    pos = buf.indexOf(qtLocKey);
+    if (pos != -1) {
+        const int start = pos + qtLocKey.size();
+        const int len = qMin(128, buf.size() - start);
+        if (len > 4) {
+            const QString snippet = QString::fromLatin1(buf.mid(start, len));
+            if (parseIso6709Location(snippet, latOut, lonOut)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool parseVideoGpsFromFile(const QString& fullPath, QVariantMap& out) {
+    QFile file(fullPath);
+    if (!file.open(QIODevice::ReadOnly)) return false;
+
+    double lat = 0.0, lon = 0.0;
+    constexpr qint64 chunkSize = 262144; // 256 KB head & tail
+    const QByteArray head = file.read(chunkSize);
+    bool found = extractIso6709FromAtomBuffer(head, lat, lon);
+    if (!found) {
+        const qint64 sz = file.size();
+        if (sz > chunkSize) {
+            file.seek(qMax<qint64>(0, sz - chunkSize));
+            const QByteArray tail = file.read(chunkSize);
+            found = extractIso6709FromAtomBuffer(tail, lat, lon);
+        }
+    }
+
+    if (found) {
+        out["hasGps"] = true;
+        out["gpsLat"] = lat;
+        out["gpsLon"] = lon;
+        out["gpsText"] = QString("%1, %2").arg(lat, 0, 'f', 5).arg(lon, 0, 'f', 5);
+        return true;
+    }
+    return false;
+}
+
 void probeVideoMetadata(const QString& fullPath, QVariantMap& out) {
     QProcess proc;
     proc.start("ffprobe", {"-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", fullPath});
@@ -552,6 +627,19 @@ void probeVideoMetadata(const QString& fullPath, QVariantMap& out) {
     if (videoDate.isEmpty()) videoDate = tags.value("creation_time").toString();
     if (!videoDate.isEmpty()) {
         out["videoCreationTime"] = videoDate;
+    }
+
+    QString locTag = tags.value("com.apple.quicktime.location.ISO6709").toString();
+    if (locTag.isEmpty()) locTag = tags.value("location").toString();
+    if (locTag.isEmpty()) locTag = tags.value("location-eng").toString();
+    if (!locTag.isEmpty()) {
+        double lat = 0.0, lon = 0.0;
+        if (parseIso6709Location(locTag, lat, lon)) {
+            out["hasGps"] = true;
+            out["gpsLat"] = lat;
+            out["gpsLon"] = lon;
+            out["gpsText"] = QString("%1, %2").arg(lat, 0, 'f', 5).arg(lon, 0, 'f', 5);
+        }
     }
 
     QJsonArray streams = root.value("streams").toArray();
@@ -722,6 +810,9 @@ QVariantMap MediaMetadataReader::readMetadata(const QString& fullPath, int media
         parseExifFromFile(fullPath, out);
     } else {
         probeVideoMetadata(fullPath, out);
+        if (!out.value("hasGps", false).toBool()) {
+            parseVideoGpsFromFile(fullPath, out);
+        }
     }
 
     int w = out.value("width", 0).toInt();
