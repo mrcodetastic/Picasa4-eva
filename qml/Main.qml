@@ -2829,7 +2829,10 @@ ApplicationWindow {
                 anchors.right: parent.right
                 anchors.rightMargin: (window.inspectorVisible && window.inspectorPinned) ? inspectorOverlay.width : 0
                 z: 10
-                onVisibleChanged: if (visible) galleryView.stopAllScrolling()
+                onVisibleChanged: {
+                    if (visible) galleryView.stopAllScrolling()
+                    appController.setIdleThumbnailsPaused(visible)
+                }
                 onItemChanged: function(item) {
                     if (item && item.id !== undefined) {
                         var nextIds = {}

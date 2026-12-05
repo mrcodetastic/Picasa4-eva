@@ -39,7 +39,16 @@ AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
     m_scanReloadTimer.setInterval(250);
     connect(&m_scanReloadTimer, &QTimer::timeout, this, &AppController::reloadLibrary);
 
+    m_idleThumbTimer.setSingleShot(true);
+    m_idleThumbTimer.setInterval(5000);
+    connect(&m_idleThumbTimer, &QTimer::timeout, this, [this]() {
+        if (m_db && m_thumbs) {
+            m_thumbs->startIdleWarmup(m_db->getAllActiveMediaPaths(), 320);
+        }
+    });
+
     connect(m_scanner, &FolderScanner::scanStarted, this, [this](const QString& p) {
+        m_idleThumbTimer.stop();
         m_statusText = tr("Scanning: ") + p;
         emit statusTextChanged();
     });
@@ -50,6 +59,7 @@ AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
         if (changedCount > 0 || deepScan) {
             m_scanReloadTimer.start();
         }
+        m_idleThumbTimer.start();
     });
 
     connect(&m_androidImporter, &AndroidMtpImporter::importProgress, this,
@@ -1301,6 +1311,12 @@ void AppController::preloadViewport(double contentY, double viewportHeight) {
 void AppController::preloadMedia(const QStringList& filePaths) {
     if (m_mediaProvider && !filePaths.isEmpty()) {
         m_mediaProvider->preloadImages(filePaths);
+    }
+}
+
+void AppController::setIdleThumbnailsPaused(bool paused) {
+    if (m_thumbs) {
+        m_thumbs->setIdleWarmupPaused(paused);
     }
 }
 

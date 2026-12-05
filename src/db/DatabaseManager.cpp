@@ -857,6 +857,18 @@ int DatabaseManager::getTotalIndexedMediaCount() {
     return 0;
 }
 
+QStringList DatabaseManager::getAllActiveMediaPaths() {
+    QStringList paths;
+    QSqlDatabase db = openConnection("read");
+    QSqlQuery q(db);
+    if (q.exec("SELECT full_path FROM media_items WHERE is_missing = 0 ORDER BY date_taken DESC")) {
+        while (q.next()) {
+            paths.push_back(q.value(0).toString());
+        }
+    }
+    return paths;
+}
+
 bool DatabaseManager::addMediaToCollection(qint64 collectionId, qint64 mediaId) {
     QMutexLocker lock(&m_writeMutex);
     QSqlDatabase db = openConnection("write");

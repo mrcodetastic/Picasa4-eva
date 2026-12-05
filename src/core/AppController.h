@@ -162,6 +162,7 @@ public:
     // Pre-loading & Utilities
     Q_INVOKABLE void preloadViewport(double contentY, double viewportHeight);
     Q_INVOKABLE void preloadMedia(const QStringList& filePaths);
+    Q_INVOKABLE void setIdleThumbnailsPaused(bool paused);
     Q_INVOKABLE void openDatabaseFolder();
     Q_INVOKABLE void openExternalUrl(const QString& url);
     Q_INVOKABLE void reloadLibrary();
@@ -238,4 +239,5 @@ private:
     QStringList m_recentMoveFolders;
     QVector<QVector<MoveUndoEntry>> m_moveUndoStack;
     QTimer m_scanReloadTimer;
+    QTimer m_idleThumbTimer;
 };

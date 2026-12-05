@@ -101,6 +101,7 @@ public:
                                                bool videosOnly = false, bool geotaggedOnly = false);
     MediaRecord getMediaById(qint64 mediaId);
     int getTotalIndexedMediaCount();
+    QStringList getAllActiveMediaPaths();
 
     // Collection Members (Albums / People / Projects)
     bool addMediaToCollection(qint64 collectionId, qint64 mediaId);
