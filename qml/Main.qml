@@ -136,29 +136,31 @@ ApplicationWindow {
     }
 
     function restoreLastSessionSelection() {
+        gridResizeTimer.stop()
         galleryView.applyGridLayout(false)
 
-        var targetRow = -1
-        var targetY = -1
-        if (pendingRestoreCollectionId > 0) {
-            targetRow = appController.galleryModel.rowIndexForCollection(pendingRestoreCollectionId)
-            if (targetRow >= 0) {
-                targetY = appController.galleryModel.yOffsetForRow(targetRow)
-                window.lastCollectionId = pendingRestoreCollectionId
-            }
-        }
-
+        var targetColId = pendingRestoreCollectionId
         pendingRestoreCollectionId = 0
         window.settingsReady = true
 
-        if (targetY >= 0) {
-            galleryView.jumpImmediateToModelY(targetY)
-        } else {
-            galleryView.updateScrollMetrics()
-        }
-        if (window.lastCollectionId > 0) {
-            collectionList.ensureCollectionVisible(window.lastCollectionId)
-        }
+        Qt.callLater(function() {
+            var targetY = -1
+            if (targetColId > 0) {
+                var targetRow = appController.galleryModel.rowIndexForCollection(targetColId)
+                if (targetRow >= 0) {
+                    targetY = appController.galleryModel.yOffsetForRow(targetRow)
+                    window.lastCollectionId = targetColId
+                }
+            }
+            if (targetY >= 0) {
+                galleryView.jumpImmediateToModelY(targetY)
+            } else {
+                galleryView.updateScrollMetrics()
+            }
+            if (window.lastCollectionId > 0) {
+                collectionList.ensureCollectionVisible(window.lastCollectionId)
+            }
+        })
     }
 
     function cancelPendingRestore() {
@@ -234,6 +236,12 @@ ApplicationWindow {
             Qt.callLater(function() {
                 window.settingsReady = true
                 galleryView.updateScrollMetrics()
+            })
+        }
+        var watched = appController.watchedFolders
+        if (!watched || watched.length === 0) {
+            Qt.callLater(function() {
+                folderManagerDialog.open()
             })
         }
     }
@@ -2121,7 +2129,15 @@ ApplicationWindow {
                     return { columns: cols, thumbSize: Math.max(80, exactThumb) }
                 }
 
+                Timer {
+                    id: gridResizeTimer
+                    interval: 80
+                    repeat: false
+                    onTriggered: galleryView.applyGridLayout(true)
+                }
+
                 function applyGridLayout(preserveScroll) {
+                    gridResizeTimer.stop()
                     if (width <= 0) return
                     var grid = computeGridLayout(width, window.thumbZoomValue)
                     if (appController.galleryModel.columns !== grid.columns
@@ -2136,7 +2152,11 @@ ApplicationWindow {
                     }
                 }
 
-                onWidthChanged: applyGridLayout(true)
+                onWidthChanged: {
+                    if (width > 0) {
+                        gridResizeTimer.restart()
+                    }
+                }
 
                 onHeightChanged: updateScrollMetrics()
 
@@ -2223,7 +2243,7 @@ ApplicationWindow {
                             Qt.callLater(galleryView.updateScrollMetrics)
                         }
                     }
-                    function onLayoutChanged() { Qt.callLater(galleryView.updateScrollMetrics) }
+                    function onGridLayoutChanged() { Qt.callLater(galleryView.updateScrollMetrics) }
                     function onRowsRemoved() { Qt.callLater(galleryView.updateScrollMetrics) }
                     function onRowsInserted() { Qt.callLater(galleryView.updateScrollMetrics) }
                 }

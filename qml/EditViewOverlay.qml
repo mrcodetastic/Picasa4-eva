@@ -253,6 +253,7 @@ Rectangle {
         var desiredX = newImgLeft + u * newScaledW - targetViewX
         var desiredY = newImgTop + v * newScaledH - targetViewY
 
+        canvasFlickable.cancelFlick()
         canvasFlickable.contentX = Math.max(0.0, Math.min(maxX, desiredX))
         canvasFlickable.contentY = Math.max(0.0, Math.min(maxY, desiredY))
     }
@@ -952,15 +953,22 @@ Rectangle {
                                 }
                             }
                         }
+                    }
 
-                        // Mouse wheel zoom centered on pointer position (Ctrl+wheel navigates prev/next media)
-                        WheelHandler {
-                            onWheel: function(event) {
-                                if (root.handleCtrlWheel(event)) return
-                                var cur = root.effectiveScale()
-                                var factor = event.angleDelta.y > 0 ? 1.15 : (1.0 / 1.15)
-                                root.applyZoom(cur * factor, true, event.x, event.y)
-                            }
+                    // Non-scrolling viewport wheel interceptor: guarantees wheel.x/wheel.y are exact
+                    // canvasFlickable viewport coordinates and prevents Flickable from scrolling on wheel.
+                    MouseArea {
+                        anchors.fill: canvasFlickable
+                        visible: !root.isVideo
+                        z: 2
+                        acceptedButtons: Qt.NoButton
+                        onWheel: function(wheel) {
+                            wheel.accepted = true
+                            if (root.handleCtrlWheel(wheel)) return
+                            if (wheel.angleDelta.y === 0) return
+                            var cur = root.effectiveScale()
+                            var factor = wheel.angleDelta.y > 0 ? 1.15 : (1.0 / 1.15)
+                            root.applyZoom(cur * factor, true, wheel.x, wheel.y)
                         }
                     }
 

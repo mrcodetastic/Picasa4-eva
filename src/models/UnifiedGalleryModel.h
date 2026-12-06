@@ -20,8 +20,8 @@ struct GalleryRow {
 
 class UnifiedGalleryModel : public QAbstractListModel {
     Q_OBJECT
-    Q_PROPERTY(int columns READ columns WRITE setColumns NOTIFY layoutChanged)
-    Q_PROPERTY(double thumbSize READ thumbSize WRITE setThumbSize NOTIFY layoutChanged)
+    Q_PROPERTY(int columns READ columns WRITE setColumns NOTIFY gridLayoutChanged)
+    Q_PROPERTY(double thumbSize READ thumbSize WRITE setThumbSize NOTIFY gridLayoutChanged)
 
 public:
     enum Roles {
@@ -83,10 +83,11 @@ public:
     QHash<qint64, int> moveMediaInPlace(const QHash<qint64, MediaRecord>& movedRecordsById);
 
 signals:
-    void layoutChanged();
+    void gridLayoutChanged();
 
 private:
     void recalculateLayout();
+    void updateRowHeightsOnly();
     void rebuildOffsetsOnly();
 
     struct CachedCollection {

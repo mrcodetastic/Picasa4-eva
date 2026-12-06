@@ -48,7 +48,7 @@ void UnifiedGalleryModel::setColumns(int cols) {
     if (m_columns != cols) {
         m_columns = cols;
         recalculateLayout();
-        emit layoutChanged();
+        emit gridLayoutChanged();
     }
 }
 
@@ -56,20 +56,26 @@ void UnifiedGalleryModel::setThumbSize(double sz) {
     sz = qBound(80.0, sz, 480.0);
     if (!qFuzzyCompare(m_thumbSize, sz)) {
         m_thumbSize = sz;
-        recalculateLayout();
-        emit layoutChanged();
+        updateRowHeightsOnly();
+        emit gridLayoutChanged();
     }
 }
 
 void UnifiedGalleryModel::setGridLayout(int cols, double sz) {
     cols = qMax(1, cols);
     sz = qBound(80.0, sz, 480.0);
-    if (m_columns != cols || !qFuzzyCompare(m_thumbSize, sz)) {
-        m_columns = cols;
-        m_thumbSize = sz;
+    const bool colsChanged = (m_columns != cols);
+    const bool thumbChanged = !qFuzzyCompare(m_thumbSize, sz);
+    if (!colsChanged && !thumbChanged) return;
+
+    m_columns = cols;
+    m_thumbSize = sz;
+    if (colsChanged) {
         recalculateLayout();
-        emit layoutChanged();
+    } else {
+        updateRowHeightsOnly();
     }
+    emit gridLayoutChanged();
 }
 
 QVector<CollectionRecord> UnifiedGalleryModel::rebuild(DatabaseManager* db, const QVector<CollectionRecord>& collections,
@@ -212,6 +218,40 @@ void UnifiedGalleryModel::recalculateLayout() {
 
     m_totalHeight = currentY;
     endResetModel();
+}
+
+void UnifiedGalleryModel::updateRowHeightsOnly() {
+    if (m_rows.isEmpty()) return;
+
+    m_headerYOffsets.clear();
+    m_collectionHeights.clear();
+    m_collectionYMap.clear();
+
+    const double thumbRowHeight = m_thumbSize + 16.0;
+    double currentY = 0.0;
+    double colStartY = 0.0;
+    bool inCol = false;
+
+    for (auto& r : m_rows) {
+        r.yOffset = currentY;
+        if (r.isHeader) {
+            if (inCol) {
+                m_collectionHeights.push_back(currentY - colStartY);
+            }
+            colStartY = currentY;
+            inCol = true;
+            m_headerYOffsets.push_back(currentY);
+            m_collectionYMap.insert(r.collectionId, currentY);
+        } else {
+            r.rowHeight = thumbRowHeight;
+        }
+        currentY += r.rowHeight;
+    }
+    if (inCol) {
+        m_collectionHeights.push_back(currentY - colStartY);
+    }
+    m_totalHeight = currentY;
+    emit dataChanged(index(0), index(m_rows.size() - 1), {RowHeightRole});
 }
 
 void UnifiedGalleryModel::rebuildOffsetsOnly() {
