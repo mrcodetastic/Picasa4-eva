@@ -2070,21 +2070,43 @@ ApplicationWindow {
                 }
 
                 function jumpToNextCollection() {
-                    lockCollectionFromScroll = false
                     var rowIdx = (smoothScrollAnim.running && smoothTargetRow >= 0)
                                  ? appController.galleryModel.nextHeaderRowAfterRow(smoothTargetRow)
                                  : appController.galleryModel.nextHeaderRow(currentTrueModelY())
                     if (rowIdx >= 0) {
+                        var rowY = appController.galleryModel.yOffsetForRow(rowIdx)
+                        var colId = appController.galleryModel.collectionIdAtY(rowY)
+                        if (colId > 0) {
+                            if (colId !== window.lastCollectionId) {
+                                window.lastCollectionId = colId
+                                window.scheduleSaveSettings()
+                            }
+                            collectionList.ensureCollectionVisible(colId)
+                            lockCollectionFromScroll = true
+                        } else {
+                            lockCollectionFromScroll = false
+                        }
                         scrollToRow(rowIdx)
                     }
                 }
 
                 function jumpToPrevCollection() {
-                    lockCollectionFromScroll = false
                     var rowIdx = (smoothScrollAnim.running && smoothTargetRow >= 0)
                                  ? appController.galleryModel.prevHeaderRowBeforeRow(smoothTargetRow)
                                  : appController.galleryModel.prevHeaderRow(currentTrueModelY())
                     if (rowIdx >= 0) {
+                        var rowY = appController.galleryModel.yOffsetForRow(rowIdx)
+                        var colId = appController.galleryModel.collectionIdAtY(rowY)
+                        if (colId > 0) {
+                            if (colId !== window.lastCollectionId) {
+                                window.lastCollectionId = colId
+                                window.scheduleSaveSettings()
+                            }
+                            collectionList.ensureCollectionVisible(colId)
+                            lockCollectionFromScroll = true
+                        } else {
+                            lockCollectionFromScroll = false
+                        }
                         scrollToRow(rowIdx)
                     }
                 }
@@ -2257,6 +2279,7 @@ ApplicationWindow {
                                 galleryView.jumpImmediateToModelY(galleryView.smoothTargetModelY)
                             }
                             galleryView.smoothTargetRow = -1
+                            galleryView.updateScrollMetrics()
                         }
                     }
                 }
