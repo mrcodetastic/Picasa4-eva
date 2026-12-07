@@ -453,7 +453,7 @@ Rectangle {
         // Top Filmstrip & Navigation Bar
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 54
+            Layout.preferredHeight: Math.max(54, Math.round(34 * appController.uiFontScale) + 16)
             color: "#eef1f5"
             border.color: "#cbd5e1"
             border.width: 1
@@ -605,7 +605,7 @@ Rectangle {
                         Label {
                             text: qsTr("Basic Fixes")
                             font.bold: true
-                            font.pixelSize: 13
+                            font.pixelSize: Math.round(13 * appController.uiFontScale)
                             color: "#1e293b"
                             Layout.leftMargin: 12
                             Layout.rightMargin: 12
@@ -622,7 +622,7 @@ Rectangle {
 
                             Button {
                                 text: qsTr("✨ Feeling Lucky")
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * appController.uiFontScale)
                                 Layout.fillWidth: true
                                 onClicked: {
                                     pushUndoState()
@@ -635,7 +635,7 @@ Rectangle {
 
                             Button {
                                 text: qsTr("Auto Contrast")
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * appController.uiFontScale)
                                 checkable: true
                                 checked: root.autoContrast
                                 Layout.fillWidth: true
@@ -648,7 +648,7 @@ Rectangle {
 
                             Button {
                                 text: qsTr("Auto Colour")
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * appController.uiFontScale)
                                 checkable: true
                                 checked: root.autoColor
                                 Layout.fillWidth: true
@@ -661,7 +661,7 @@ Rectangle {
 
                             Button {
                                 text: qsTr("Black & White")
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * appController.uiFontScale)
                                 checkable: true
                                 checked: root.grayscale
                                 Layout.fillWidth: true
@@ -674,14 +674,14 @@ Rectangle {
 
                             Button {
                                 text: qsTr("↺ Rotate CCW")
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * appController.uiFontScale)
                                 Layout.fillWidth: true
                                 onClicked: rotateCurrent(-90)
                             }
 
                             Button {
                                 text: qsTr("↻ Rotate CW")
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * appController.uiFontScale)
                                 Layout.fillWidth: true
                                 onClicked: rotateCurrent(90)
                             }
@@ -694,8 +694,8 @@ Rectangle {
                             Layout.leftMargin: 12
                             Layout.rightMargin: 12
                             RowLayout {
-                                Label { text: qsTr("Fill Light"); font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
-                                Label { text: Math.round(root.fillLight * 100) + "%"; font.pixelSize: 11; color: "#64748b" }
+                                Label { text: qsTr("Fill Light"); font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#334155"; Layout.fillWidth: true }
+                                Label { text: Math.round(root.fillLight * 100) + "%"; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#64748b" }
                             }
                             Slider {
                                 Layout.fillWidth: true
@@ -712,8 +712,8 @@ Rectangle {
                             Layout.leftMargin: 12
                             Layout.rightMargin: 12
                             RowLayout {
-                                Label { text: qsTr("Brightness"); font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
-                                Label { text: Math.round(root.brightness * 100); font.pixelSize: 11; color: "#64748b" }
+                                Label { text: qsTr("Brightness"); font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#334155"; Layout.fillWidth: true }
+                                Label { text: Math.round(root.brightness * 100); font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#64748b" }
                             }
                             Slider {
                                 Layout.fillWidth: true
@@ -730,8 +730,8 @@ Rectangle {
                             Layout.leftMargin: 12
                             Layout.rightMargin: 12
                             RowLayout {
-                                Label { text: qsTr("Contrast"); font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
-                                Label { text: Math.round(root.contrast * 100) + "%"; font.pixelSize: 11; color: "#64748b" }
+                                Label { text: qsTr("Contrast"); font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#334155"; Layout.fillWidth: true }
+                                Label { text: Math.round(root.contrast * 100) + "%"; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#64748b" }
                             }
                             Slider {
                                 Layout.fillWidth: true
@@ -748,8 +748,8 @@ Rectangle {
                             Layout.leftMargin: 12
                             Layout.rightMargin: 12
                             RowLayout {
-                                Label { text: qsTr("Warmth"); font.pixelSize: 11; color: "#334155"; Layout.fillWidth: true }
-                                Label { text: Math.round(root.warmth * 100); font.pixelSize: 11; color: "#64748b" }
+                                Label { text: qsTr("Warmth"); font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#334155"; Layout.fillWidth: true }
+                                Label { text: Math.round(root.warmth * 100); font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#64748b" }
                             }
                             Slider {
                                 Layout.fillWidth: true
@@ -768,14 +768,14 @@ Rectangle {
 
                             Button {
                                 text: qsTr("Undo")
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * appController.uiFontScale)
                                 enabled: root.undoStack.length > 0
                                 Layout.fillWidth: true
                                 onClicked: undoEdit()
                             }
                             Button {
                                 text: qsTr("Redo")
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * appController.uiFontScale)
                                 enabled: root.redoStack.length > 0
                                 Layout.fillWidth: true
                                 onClicked: redoEdit()
@@ -790,7 +790,7 @@ Rectangle {
 
                             Button {
                                 text: qsTr("Reset All")
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * appController.uiFontScale)
                                 Layout.fillWidth: true
                                 onClicked: {
                                     pushUndoState()
@@ -807,7 +807,7 @@ Rectangle {
 
                             Button {
                                 text: qsTr("Save Edits")
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * appController.uiFontScale)
                                 highlighted: true
                                 Layout.fillWidth: true
                                 onClicked: {
@@ -837,13 +837,13 @@ Rectangle {
                                 Label {
                                     text: qsTr("Camera Information")
                                     font.bold: true
-                                    font.pixelSize: 11
+                                    font.pixelSize: Math.round(11 * appController.uiFontScale)
                                     color: "#334155"
                                 }
                                 Label {
                                     visible: !!root.metadata.camera
                                     text: root.metadata.camera || ""
-                                    font.pixelSize: 11
+                                    font.pixelSize: Math.round(11 * appController.uiFontScale)
                                     color: "#1e293b"
                                     wrapMode: Text.Wrap
                                     Layout.fillWidth: true
@@ -852,7 +852,7 @@ Rectangle {
                                     visible: !!root.metadata.focalLength
                                     text: qsTr("Focal Length: ") + (root.metadata.focalLength || "")
                                           + (root.metadata.focalLength35mm ? (" (" + root.metadata.focalLength35mm + " eq)") : "")
-                                    font.pixelSize: 11
+                                    font.pixelSize: Math.round(11 * appController.uiFontScale)
                                     color: "#475569"
                                     wrapMode: Text.Wrap
                                     Layout.fillWidth: true
@@ -860,7 +860,7 @@ Rectangle {
                                 Label {
                                     visible: !!(root.metadata.shutterSpeed || root.metadata.aperture || root.metadata.iso)
                                     text: [root.metadata.shutterSpeed, root.metadata.aperture, root.metadata.iso].filter(Boolean).join("  •  ")
-                                    font.pixelSize: 11
+                                    font.pixelSize: Math.round(11 * appController.uiFontScale)
                                     color: "#475569"
                                     wrapMode: Text.Wrap
                                     Layout.fillWidth: true
@@ -868,13 +868,13 @@ Rectangle {
                                 Label {
                                     visible: !!(root.metadata.videoCodec || root.metadata.duration)
                                     text: [root.metadata.videoCodec, root.metadata.duration].filter(Boolean).join("  •  ")
-                                    font.pixelSize: 11
+                                    font.pixelSize: Math.round(11 * appController.uiFontScale)
                                     color: "#475569"
                                 }
                                 Label {
                                     visible: !root.metadata.camera && !root.metadata.focalLength && !root.metadata.shutterSpeed && !root.metadata.videoCodec
                                     text: qsTr("No camera EXIF data")
-                                    font.pixelSize: 11
+                                    font.pixelSize: Math.round(11 * appController.uiFontScale)
                                     color: "#94a3b8"
                                 }
                             }
@@ -1140,7 +1140,7 @@ Rectangle {
                                               ? "🔇"
                                               : (videoAudio.volume < 0.5 ? "🔉" : "🔊")
                                         color: (videoAudio.muted || videoAudio.volume <= 0.001) ? "#94a3b8" : "#f8fafc"
-                                        font.pixelSize: 13
+                                        font.pixelSize: Math.round(13 * appController.uiFontScale)
                                     }
 
                                     MouseArea {
@@ -1211,7 +1211,7 @@ Rectangle {
                                 Label {
                                     text: root.formatMs(videoPlayer.position)
                                     color: "#f8fafc"
-                                    font.pixelSize: 11
+                                    font.pixelSize: Math.round(11 * appController.uiFontScale)
                                 }
 
                                 Slider {
@@ -1226,7 +1226,7 @@ Rectangle {
                                 Label {
                                     text: root.formatMs(videoPlayer.duration)
                                     color: "#cbd5e1"
-                                    font.pixelSize: 11
+                                    font.pixelSize: Math.round(11 * appController.uiFontScale)
                                 }
                             }
                         }
@@ -1451,7 +1451,7 @@ Rectangle {
 
                         Label {
                             color: "#334155"
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                             font.bold: false
                             elide: Text.ElideRight
                             Layout.fillWidth: true

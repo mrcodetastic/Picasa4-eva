@@ -44,6 +44,7 @@ class AppController : public QObject {
     Q_PROPERTY(bool groupByYear READ groupByYear WRITE setGroupByYear NOTIFY sortChanged)
     Q_PROPERTY(int mediaSortMode READ mediaSortMode WRITE setMediaSortMode NOTIFY sortChanged)
     Q_PROPERTY(bool mediaSortReversed READ mediaSortReversed WRITE setMediaSortReversed NOTIFY sortChanged)
+    Q_PROPERTY(double uiFontScale READ uiFontScale WRITE setUiFontScale NOTIFY uiFontScaleChanged)
     Q_PROPERTY(QString databasePath READ databasePath CONSTANT)
 
 public:
@@ -103,6 +104,9 @@ public:
 
     bool mediaSortReversed() const { return m_mediaSortReversed; }
     void setMediaSortReversed(bool rev);
+
+    double uiFontScale() const { return m_uiFontScale; }
+    void setUiFontScale(double scale);
 
     // Folder Manager
     Q_INVOKABLE void addWatchedFolder(const QUrl& folderUrl, int scanMode);
@@ -196,6 +200,7 @@ signals:
     void androidImportChanged();
     void htmlExportChanged();
     void moveHistoryChanged();
+    void uiFontScaleChanged();
 
 private:
     struct MoveUndoEntry {
@@ -241,6 +246,7 @@ private:
     bool m_groupByYear = true;
     int m_mediaSortMode = 0;           // 0=Date, 1=Recent Changes, 2=Size, 3=Name
     bool m_mediaSortReversed = false;
+    double m_uiFontScale = 1.0;
     QVariantMap m_uiSettings;
     QStringList m_recentMoveFolders;
     QVector<QVector<MoveUndoEntry>> m_moveUndoStack;

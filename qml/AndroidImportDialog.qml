@@ -79,13 +79,13 @@ Dialog {
                         Label {
                             text: qsTr("Import Photos & Videos from Android")
                             font.bold: true
-                            font.pixelSize: 16
+                            font.pixelSize: Math.round(16 * appController.uiFontScale)
                             color: "#0f172a"
                         }
 
                         Label {
                             text: qsTr("Copy new camera photos and videos over USB (MTP) into your library")
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                             color: "#64748b"
                             elide: Text.ElideRight
                             Layout.fillWidth: true
@@ -136,7 +136,7 @@ Dialog {
                         Label {
                             text: qsTr("Connected Android Device (MTP)")
                             font.bold: true
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                             color: "#334155"
                         }
 
@@ -165,7 +165,7 @@ Dialog {
                                 anchors.margins: 8
                                 wrapMode: Text.Wrap
                                 color: "#92400e"
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * appController.uiFontScale)
                                 text: qsTr("No Android devices detected. Connect your phone via USB, unlock it, select 'File Transfer (MTP)', and click Refresh.")
                             }
                         }
@@ -192,7 +192,7 @@ Dialog {
                             Label {
                                 text: qsTr("Default Import Target")
                                 font.bold: true
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * appController.uiFontScale)
                                 color: "#334155"
                                 Layout.fillWidth: true
                             }
@@ -210,7 +210,7 @@ Dialog {
                         Label {
                             Layout.fillWidth: true
                             wrapMode: Text.WrapAnywhere
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                             color: appController.defaultImportWritable ? "#15803d" : "#b45309"
                             text: {
                                 if (appController.defaultImportFolder.length === 0)
@@ -241,7 +241,7 @@ Dialog {
                         Label {
                             text: qsTr("New Album / Subfolder Name")
                             font.bold: true
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                             color: "#334155"
                         }
 
@@ -254,7 +254,7 @@ Dialog {
                             topPadding: 8
                             bottomPadding: 8
                             verticalAlignment: TextInput.AlignVCenter
-                            font.pixelSize: 13
+                            font.pixelSize: Math.round(13 * appController.uiFontScale)
                             color: "#0f172a"
                             placeholderTextColor: "#94a3b8"
                             enabled: !appController.androidImportRunning
@@ -275,7 +275,7 @@ Dialog {
                             visible: root.albumNameTaken
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                             color: "#dc2626"
                             text: qsTr("⚠ An album or subfolder with this name already exists. Please choose a different name.")
                         }
@@ -284,7 +284,7 @@ Dialog {
                             visible: !root.albumNameTaken && root.trimmedAlbumName.length > 0 && appController.defaultImportWritable
                             Layout.fillWidth: true
                             elide: Text.ElideMiddle
-                            font.pixelSize: 11
+                            font.pixelSize: Math.round(11 * appController.uiFontScale)
                             color: "#64748b"
                             text: qsTr("Destination: ") + appController.defaultImportFolder + "/" + root.trimmedAlbumName
                         }
@@ -294,7 +294,7 @@ Dialog {
                             text: qsTr("Exclude duplicates (skip files whose content fingerprint is already indexed)")
                             checked: true
                             enabled: !appController.androidImportRunning
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                         }
                     }
                 }
@@ -314,7 +314,7 @@ Dialog {
                     Label {
                         Layout.fillWidth: true
                         elide: Text.ElideMiddle
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(11 * appController.uiFontScale)
                         color: "#475569"
                         text: appController.androidImportStatus
                     }

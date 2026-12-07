@@ -4,10 +4,10 @@ import QtQuick.Controls
 ComboBox {
     id: control
 
-    implicitHeight: 36
+    implicitHeight: Math.max(36, Math.round(36 * appController.uiFontScale))
     leftPadding: 10
     rightPadding: 28
-    font.pixelSize: 13
+    font.pixelSize: Math.round(13 * appController.uiFontScale)
 
     contentItem: Text {
         leftPadding: 2
@@ -23,7 +23,7 @@ ComboBox {
         x: control.width - width - 10
         y: control.topPadding + (control.availableHeight - height) / 2
         text: "▾"
-        font.pixelSize: 12
+        font.pixelSize: Math.round(12 * appController.uiFontScale)
         color: control.enabled ? "#475569" : "#94a3b8"
     }
 

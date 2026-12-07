@@ -87,6 +87,23 @@ void UnifiedGalleryModel::setThumbSize(double sz) {
     setGridLayout(m_columns, sz);
 }
 
+void UnifiedGalleryModel::setHeaderHeight(double h) {
+    h = qBound(60.0, h, 200.0);
+    if (qFuzzyCompare(m_headerHeight, h)) return;
+    m_headerHeight = h;
+    recomputeSpans();
+    restoreScrollFromAnchor();
+    for (int i = 0; i < m_slots.size(); ++i) {
+        if (m_slots[i].visible && m_slots[i].isHeader) {
+            m_slots[i].rowHeight = m_headerHeight;
+            emit dataChanged(index(i), index(i), {RowHeightRole});
+        }
+    }
+    refreshVisibleSlots();
+    emit gridLayoutChanged();
+    emit viewportChanged();
+}
+
 void UnifiedGalleryModel::setGridLayout(int cols, double sz) {
     cols = qMax(1, cols);
     sz = qBound(80.0, sz, 480.0);
@@ -258,7 +275,7 @@ void UnifiedGalleryModel::recomputeSpans() {
         s.headerRow = curRow;
         s.headerY = curY;
         s.thumbRowCount = (s.col.itemCount + m_columns - 1) / m_columns;
-        s.totalHeight = HEADER_HEIGHT + s.thumbRowCount * rHeight;
+        s.totalHeight = m_headerHeight + s.thumbRowCount * rHeight;
         m_collectionIndexMap.insert(s.col.id, i);
         curRow += 1 + s.thumbRowCount;
         curY += s.totalHeight;
@@ -282,14 +299,14 @@ void UnifiedGalleryModel::updateAnchorFromScroll() {
     const auto& s = m_collections[colIdx];
     m_anchorCollectionId = s.col.id;
     const double relY = m_scrollY - s.headerY;
-    if (relY < HEADER_HEIGHT || s.thumbRowCount == 0) {
+    if (relY < m_headerHeight || s.thumbRowCount == 0) {
         m_anchorMediaIndex = -1;
         m_anchorPixelOffset = qMax(0.0, relY);
     } else {
         const double rHeight = thumbRowHeight();
-        const int localRow = qBound(0, static_cast<int>((relY - HEADER_HEIGHT) / rHeight), s.thumbRowCount - 1);
+        const int localRow = qBound(0, static_cast<int>((relY - m_headerHeight) / rHeight), s.thumbRowCount - 1);
         m_anchorMediaIndex = localRow * m_columns;
-        m_anchorPixelOffset = (relY - HEADER_HEIGHT) - localRow * rHeight;
+        m_anchorPixelOffset = (relY - m_headerHeight) - localRow * rHeight;
     }
 }
 
@@ -309,12 +326,12 @@ void UnifiedGalleryModel::restoreScrollFromAnchor() {
     const auto& s = m_collections[colIdx];
     double targetY = s.headerY;
     if (m_anchorMediaIndex < 0 || s.thumbRowCount == 0) {
-        targetY += qBound(0.0, m_anchorPixelOffset, HEADER_HEIGHT);
+        targetY += qBound(0.0, m_anchorPixelOffset, m_headerHeight);
     } else {
         const double rHeight = thumbRowHeight();
         const int clampedMedia = qBound(0, m_anchorMediaIndex, qMax(0, s.col.itemCount - 1));
         const int localRow = clampedMedia / m_columns;
-        targetY += HEADER_HEIGHT + localRow * rHeight + qBound(0.0, m_anchorPixelOffset, rHeight);
+        targetY += m_headerHeight + localRow * rHeight + qBound(0.0, m_anchorPixelOffset, rHeight);
     }
     m_scrollY = qBound(0.0, targetY, maxScrollY());
 }
@@ -353,7 +370,7 @@ void UnifiedGalleryModel::refreshVisibleSlots() {
         const auto& span = m_collections[colIdx];
         const int localIdx = logicalRow - span.headerRow;
         const bool isHeader = (localIdx == 0);
-        const double rowY = isHeader ? span.headerY : (span.headerY + HEADER_HEIGHT + (localIdx - 1) * rHeight);
+        const double rowY = isHeader ? span.headerY : (span.headerY + m_headerHeight + (localIdx - 1) * rHeight);
         const double slotY = rowY - m_scrollY;
 
         const int slotIdx = logicalRow % POOL_SIZE;
@@ -377,7 +394,7 @@ void UnifiedGalleryModel::refreshVisibleSlots() {
         slot.assignedGeneration = m_contentGeneration;
 
         if (isHeader) {
-            slot.rowHeight = HEADER_HEIGHT;
+            slot.rowHeight = m_headerHeight;
             slot.title = span.col.name;
             slot.dateText = span.dateText;
             slot.description = span.col.description;
@@ -550,13 +567,13 @@ double UnifiedGalleryModel::yOffsetForRow(int rowIndex) const {
     const auto& s = m_collections[colIdx];
     const int localIdx = rowIndex - s.headerRow;
     if (localIdx <= 0) return s.headerY;
-    return s.headerY + HEADER_HEIGHT + (localIdx - 1) * thumbRowHeight();
+    return s.headerY + m_headerHeight + (localIdx - 1) * thumbRowHeight();
 }
 
 double UnifiedGalleryModel::rowHeightForRow(int rowIndex) const {
     const int colIdx = collectionIndexForRow(rowIndex);
     if (colIdx < 0) return 0.0;
-    return (rowIndex == m_collections[colIdx].headerRow) ? HEADER_HEIGHT : thumbRowHeight();
+    return (rowIndex == m_collections[colIdx].headerRow) ? m_headerHeight : thumbRowHeight();
 }
 
 double UnifiedGalleryModel::totalContentHeight() const {
@@ -568,10 +585,10 @@ int UnifiedGalleryModel::rowAtY(double y) const {
     if (colIdx < 0) return -1;
     const auto& s = m_collections[colIdx];
     const double relY = y - s.headerY;
-    if (relY < HEADER_HEIGHT || s.thumbRowCount == 0) {
+    if (relY < m_headerHeight || s.thumbRowCount == 0) {
         return s.headerRow;
     }
-    const int localRow = qBound(0, static_cast<int>((relY - HEADER_HEIGHT) / thumbRowHeight()), s.thumbRowCount - 1);
+    const int localRow = qBound(0, static_cast<int>((relY - m_headerHeight) / thumbRowHeight()), s.thumbRowCount - 1);
     return s.headerRow + 1 + localRow;
 }
 
@@ -655,8 +672,8 @@ QStringList UnifiedGalleryModel::pathsNearY(double currentY, double viewportHeig
         const auto& span = m_collections[c];
         if (span.thumbRowCount <= 0) continue;
         const auto& media = mediaForCollection(c);
-        const int firstLocal = qMax(0, static_cast<int>((minY - (span.headerY + HEADER_HEIGHT)) / rHeight));
-        const int lastLocal = qMin(span.thumbRowCount - 1, static_cast<int>((maxY - (span.headerY + HEADER_HEIGHT)) / rHeight));
+        const int firstLocal = qMax(0, static_cast<int>((minY - (span.headerY + m_headerHeight)) / rHeight));
+        const int lastLocal = qMin(span.thumbRowCount - 1, static_cast<int>((maxY - (span.headerY + m_headerHeight)) / rHeight));
         const int startM = firstLocal * m_columns;
         const int endM = qMin((lastLocal + 1) * m_columns, static_cast<int>(media.size()));
         for (int j = startM; j < endM; ++j) {

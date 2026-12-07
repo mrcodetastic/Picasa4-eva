@@ -246,7 +246,7 @@ Dialog {
                         Label {
                             anchors.centerIn: parent
                             text: root.mode === "merge" ? "📂" : "📁"
-                            font.pixelSize: 19
+                            font.pixelSize: Math.round(19 * appController.uiFontScale)
                         }
                     }
 
@@ -257,7 +257,7 @@ Dialog {
                         Label {
                             text: root.headerTitle
                             font.bold: true
-                            font.pixelSize: 15
+                            font.pixelSize: Math.round(15 * appController.uiFontScale)
                             color: "#0f172a"
                             elide: Text.ElideRight
                             Layout.fillWidth: true
@@ -265,7 +265,7 @@ Dialog {
 
                         Label {
                             text: root.headerSubtitle
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                             color: "#64748b"
                             elide: Text.ElideRight
                             Layout.fillWidth: true
@@ -364,7 +364,7 @@ Dialog {
                             Label {
                                 text: qsTr("Parent:")
                                 font.bold: true
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * appController.uiFontScale)
                                 color: "#334155"
                             }
                             StyledComboBox {
@@ -455,7 +455,7 @@ Dialog {
                                 Label {
                                     text: modelData.isRecent ? "★" : "📁"
                                     color: modelData.isRecent ? "#d97706" : "#475569"
-                                    font.pixelSize: 13
+                                    font.pixelSize: Math.round(13 * appController.uiFontScale)
                                 }
 
                                 ColumnLayout {
@@ -470,7 +470,7 @@ Dialog {
                                         Label {
                                             text: modelData.name
                                             font.bold: true
-                                            font.pixelSize: 12
+                                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                                             color: "#0f172a"
                                             elide: Text.ElideRight
                                             Layout.fillWidth: true
@@ -487,7 +487,7 @@ Dialog {
                                                 id: recentTag
                                                 anchors.centerIn: parent
                                                 text: qsTr("Recent")
-                                                font.pixelSize: 10
+                                                font.pixelSize: Math.round(10 * appController.uiFontScale)
                                                 color: "#92400e"
                                             }
                                         }
@@ -495,7 +495,7 @@ Dialog {
 
                                     Label {
                                         text: modelData.sourcePath
-                                        font.pixelSize: 10
+                                        font.pixelSize: Math.round(10 * appController.uiFontScale)
                                         color: "#64748b"
                                         elide: Text.ElideMiddle
                                         Layout.fillWidth: true
@@ -505,7 +505,7 @@ Dialog {
 
                                 Label {
                                     text: "(" + modelData.itemCount + ")"
-                                    font.pixelSize: 11
+                                    font.pixelSize: Math.round(11 * appController.uiFontScale)
                                     color: "#64748b"
                                     Layout.alignment: Qt.AlignVCenter
                                 }
@@ -526,7 +526,7 @@ Dialog {
                             visible: root.filteredFolders.length === 0
                             text: qsTr("No matching folders found. Click \"+ New Folder\" to create one.")
                             color: "#64748b"
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                         }
                     }
                 }
@@ -536,7 +536,7 @@ Dialog {
                     visible: root.mode === "merge"
                     checked: root.trashEmptySourceAfterMerge
                     text: qsTr("Move source folder to Recycle Bin once empty")
-                    font.pixelSize: 12
+                    font.pixelSize: Math.round(12 * appController.uiFontScale)
                     onToggled: root.trashEmptySourceAfterMerge = checked
                 }
 
@@ -569,7 +569,7 @@ Dialog {
                     Label {
                         visible: root.mode === "move"
                         text: qsTr("Double-click or press Enter to move")
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(11 * appController.uiFontScale)
                         color: "#64748b"
                     }
 

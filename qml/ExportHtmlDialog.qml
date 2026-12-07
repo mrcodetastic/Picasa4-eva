@@ -127,12 +127,12 @@ Dialog {
                             text: qsTr("Export to HTML File")
                             color: "#0f172a"
                             font.bold: true
-                            font.pixelSize: 16
+                            font.pixelSize: Math.round(16 * appController.uiFontScale)
                         }
                         Label {
                             text: qsTr("Generate a single self-contained, responsive interactive gallery for mobile, tablet & desktop")
                             color: "#64748b"
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
@@ -180,7 +180,7 @@ Dialog {
                         Label {
                             text: qsTr("Album or Folder to Export")
                             font.bold: true
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                             color: "#334155"
                         }
 
@@ -198,7 +198,7 @@ Dialog {
                             visible: appController.exportableCollections.length === 0
                             text: qsTr("No albums or folders with photos are available to export.")
                             color: "#b91c1c"
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                             wrapMode: Text.Wrap
                             Layout.fillWidth: true
                         }
@@ -225,7 +225,7 @@ Dialog {
                         Label {
                             text: qsTr("Gallery Title")
                             font.bold: true
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                             color: "#334155"
                         }
 
@@ -238,7 +238,7 @@ Dialog {
                             topPadding: 8
                             bottomPadding: 8
                             verticalAlignment: TextInput.AlignVCenter
-                            font.pixelSize: 13
+                            font.pixelSize: Math.round(13 * appController.uiFontScale)
                             color: "#0f172a"
                             placeholderTextColor: "#94a3b8"
                             enabled: !appController.htmlExportRunning
@@ -255,7 +255,7 @@ Dialog {
                         Label {
                             text: qsTr("Embedded Image Resolution")
                             font.bold: true
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                             color: "#334155"
                             Layout.topMargin: 4
                         }
@@ -275,7 +275,7 @@ Dialog {
 
                         Label {
                             text: qsTr("Photos are embedded directly inside a single .html file (Base64 JPEG) with dark/light mode, fullscreen lightbox, swipe/zoom, slideshow & photo download.")
-                            font.pixelSize: 11
+                            font.pixelSize: Math.round(11 * appController.uiFontScale)
                             color: "#64748b"
                             wrapMode: Text.Wrap
                             Layout.fillWidth: true
@@ -315,7 +315,7 @@ Dialog {
 
                             Label {
                                 text: appController.htmlExportStatus
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * appController.uiFontScale)
                                 color: "#334155"
                                 wrapMode: Text.Wrap
                                 Layout.fillWidth: true

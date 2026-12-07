@@ -6,13 +6,13 @@ Button {
     // "secondary" (default), "primary", "danger", "dangerOutline"
     property string variant: "secondary"
 
-    implicitHeight: 34
+    implicitHeight: Math.max(34, Math.round(34 * appController.uiFontScale))
     leftPadding: 14
     rightPadding: 14
     topPadding: 7
     bottomPadding: 7
     hoverEnabled: true
-    font.pixelSize: 13
+    font.pixelSize: Math.round(13 * appController.uiFontScale)
     font.bold: variant === "primary" || variant === "danger"
 
     contentItem: Label {

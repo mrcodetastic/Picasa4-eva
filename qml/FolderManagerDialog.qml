@@ -89,12 +89,12 @@ Dialog {
                         Label {
                             text: qsTr("Watched Library Folders")
                             font.bold: true
-                            font.pixelSize: 16
+                            font.pixelSize: Math.round(16 * appController.uiFontScale)
                             color: "#0f172a"
                         }
                         Label {
                             text: qsTr("Choose scan behavior, relocate moved drives without losing metadata, or pick one Default Import Target.")
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                             color: "#64748b"
                             elide: Text.ElideRight
                             Layout.fillWidth: true
@@ -124,7 +124,7 @@ Dialog {
                     anchors.centerIn: parent
                     text: qsTr("No folders configured yet. Click '+ Add Folder...' to get started.")
                     color: "#64748b"
-                    font.pixelSize: 13
+                    font.pixelSize: Math.round(13 * appController.uiFontScale)
                 }
 
                 delegate: Rectangle {
@@ -162,7 +162,7 @@ Dialog {
                             Label {
                                 anchors.centerIn: parent
                                 text: "📁"
-                                font.pixelSize: 17
+                                font.pixelSize: Math.round(17 * appController.uiFontScale)
                             }
                         }
 
@@ -173,7 +173,7 @@ Dialog {
                             Label {
                                 text: modelData.path
                                 font.bold: true
-                                font.pixelSize: 13
+                                font.pixelSize: Math.round(13 * appController.uiFontScale)
                                 color: "#0f172a"
                                 elide: Text.ElideMiddle
                                 Layout.fillWidth: true
@@ -183,7 +183,7 @@ Dialog {
                                 text: modelData.isDefaultImport
                                       ? "✓ Active Default Import Target"
                                       : "Watched Library Folder"
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * appController.uiFontScale)
                                 font.bold: !!modelData.isDefaultImport
                                 color: modelData.isDefaultImport ? "#2563eb" : "#64748b"
                             }
@@ -202,7 +202,7 @@ Dialog {
 
                             contentItem: Label {
                                 text: importTargetBtn.text
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * appController.uiFontScale)
                                 font.bold: !!modelData.isDefaultImport
                                 color: modelData.isDefaultImport ? "#1d4ed8" : "#334155"
                                 horizontalAlignment: Text.AlignHCenter
@@ -225,7 +225,7 @@ Dialog {
                         StyledComboBox {
                             Layout.preferredWidth: 142
                             Layout.preferredHeight: 32
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                             model: [qsTr("Remove from Scan"), qsTr("Scan Once"), qsTr("Scan Always")]
                             currentIndex: modelData.scanMode
                             onActivated: function(idx) {
@@ -247,7 +247,7 @@ Dialog {
 
                             contentItem: Label {
                                 text: relocateBtn.text
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * appController.uiFontScale)
                                 color: "#334155"
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter

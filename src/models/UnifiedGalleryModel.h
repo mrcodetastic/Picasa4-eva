@@ -11,6 +11,7 @@ class UnifiedGalleryModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int columns READ columns WRITE setColumns NOTIFY gridLayoutChanged)
     Q_PROPERTY(double thumbSize READ thumbSize WRITE setThumbSize NOTIFY gridLayoutChanged)
+    Q_PROPERTY(double headerHeight READ headerHeight WRITE setHeaderHeight NOTIFY gridLayoutChanged)
     Q_PROPERTY(double scrollY READ scrollY WRITE setScrollY NOTIFY viewportChanged)
     Q_PROPERTY(double viewportHeight READ viewportHeight WRITE setViewportHeight NOTIFY viewportChanged)
     Q_PROPERTY(double contentHeight READ totalContentHeight NOTIFY viewportChanged)
@@ -44,6 +45,8 @@ public:
 
     double thumbSize() const { return m_thumbSize; }
     void setThumbSize(double sz);
+    double headerHeight() const { return m_headerHeight; }
+    void setHeaderHeight(double h);
     Q_INVOKABLE void setGridLayout(int cols, double sz);
 
     double scrollY() const { return m_scrollY; }
@@ -163,6 +166,7 @@ private:
 
     int m_columns = 5;
     double m_thumbSize = 180.0;
+    double m_headerHeight = HEADER_HEIGHT;
     double m_scrollY = 0.0;
     double m_viewportHeight = 800.0;
 

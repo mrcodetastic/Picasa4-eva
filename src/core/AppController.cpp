@@ -279,6 +279,14 @@ void AppController::setMediaSortReversed(bool rev) {
     }
 }
 
+void AppController::setUiFontScale(double scale) {
+    scale = qBound(0.85, scale, 1.6);
+    if (!qFuzzyCompare(m_uiFontScale, scale)) {
+        m_uiFontScale = scale;
+        emit uiFontScaleChanged();
+    }
+}
+
 void AppController::addWatchedFolder(const QUrl& folderUrl, int scanMode) {
     QString localPath = folderUrl.toLocalFile();
     if (localPath.isEmpty()) return;

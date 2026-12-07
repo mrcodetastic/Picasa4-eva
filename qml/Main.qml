@@ -13,6 +13,10 @@ ApplicationWindow {
     font.pixelSize: Math.round(13 * fontScale)
 
     property real fontScale: 1.0
+    onFontScaleChanged: {
+        appController.uiFontScale = fontScale
+        appController.galleryModel.headerHeight = Math.round(36 + 44 * fontScale)
+    }
     property bool inspectorVisible: false
     property bool inspectorPinned: false
     property int inspectorTab: 0 // 0=Properties, 1=Location, 2=People
@@ -275,6 +279,8 @@ ApplicationWindow {
                 window.inspectorVisible = !!s.inspectorVisible
             if (s.fontScale !== undefined)
                 window.fontScale = Math.max(0.85, Math.min(1.6, s.fontScale))
+            appController.uiFontScale = window.fontScale
+            appController.galleryModel.headerHeight = Math.round(36 + 44 * window.fontScale)
             if (s.showCaptions !== undefined)
                 window.showCaptions = !!s.showCaptions
             if (s.thumbSize !== undefined)
@@ -522,11 +528,11 @@ ApplicationWindow {
                         Rectangle {
                             width: 34; height: 34; radius: 8
                             color: "#eff6ff"; border.color: "#bfdbfe"; border.width: 1
-                            Label { anchors.centerIn: parent; text: "🖼"; font.pixelSize: 16 }
+                            Label { anchors.centerIn: parent; text: "🖼"; font.pixelSize: Math.round(16 * appController.uiFontScale) }
                         }
                         Label {
                             text: newAlbumDialog.linkTrayItems ? qsTr("Add Selection to New Album") : qsTr("Create New Album")
-                            font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                            font.bold: true; font.pixelSize: Math.round(15 * appController.uiFontScale); color: "#0f172a"
                             Layout.fillWidth: true
                         }
                     }
@@ -629,11 +635,11 @@ ApplicationWindow {
                         Rectangle {
                             width: 34; height: 34; radius: 8
                             color: "#eff6ff"; border.color: "#bfdbfe"; border.width: 1
-                            Label { anchors.centerIn: parent; text: renameCollectionDialog.targetColType === "folder" ? "📁" : "🖼"; font.pixelSize: 16 }
+                            Label { anchors.centerIn: parent; text: renameCollectionDialog.targetColType === "folder" ? "📁" : "🖼"; font.pixelSize: Math.round(16 * appController.uiFontScale) }
                         }
                         Label {
                             text: renameCollectionDialog.targetColType === "folder" ? qsTr("Rename Folder") : qsTr("Rename Album")
-                            font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                            font.bold: true; font.pixelSize: Math.round(15 * appController.uiFontScale); color: "#0f172a"
                             Layout.fillWidth: true
                         }
                     }
@@ -798,7 +804,7 @@ ApplicationWindow {
                         Rectangle {
                             width: 34; height: 34; radius: 8
                             color: "#eff6ff"; border.color: "#bfdbfe"; border.width: 1
-                            Label { anchors.centerIn: parent; text: "📅"; font.pixelSize: 16 }
+                            Label { anchors.centerIn: parent; text: "📅"; font.pixelSize: Math.round(16 * appController.uiFontScale) }
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
@@ -807,12 +813,12 @@ ApplicationWindow {
                                 text: setCollectionDateDialog.targetColType === "folder"
                                       ? qsTr("Set Folder Date")
                                       : qsTr("Edit Album Date")
-                                font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                                font.bold: true; font.pixelSize: Math.round(15 * appController.uiFontScale); color: "#0f172a"
                                 Layout.fillWidth: true
                             }
                             Label {
                                 text: setCollectionDateDialog.targetColName
-                                font.pixelSize: 11; color: "#64748b"
+                                font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#64748b"
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -923,7 +929,7 @@ ApplicationWindow {
                                         text: modelData
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
-                                        font.pixelSize: 11
+                                        font.pixelSize: Math.round(11 * appController.uiFontScale)
                                         font.bold: true
                                         color: "#64748b"
                                     }
@@ -958,7 +964,7 @@ ApplicationWindow {
                                             anchors.centerIn: parent
                                             visible: parent.inMonth
                                             text: parent.inMonth ? String(parent.dayNum) : ""
-                                            font.pixelSize: 12
+                                            font.pixelSize: Math.round(12 * appController.uiFontScale)
                                             font.bold: parent.isSelected
                                             color: parent.isSelected ? "#ffffff" : "#0f172a"
                                         }
@@ -990,7 +996,7 @@ ApplicationWindow {
                                 spacing: 8
                                 Label {
                                     text: qsTr("Selected: ") + setCollectionDateDialog.formattedSelectedDate()
-                                    font.pixelSize: 12
+                                    font.pixelSize: Math.round(12 * appController.uiFontScale)
                                     font.bold: true
                                     color: "#334155"
                                     Layout.fillWidth: true
@@ -1094,7 +1100,7 @@ ApplicationWindow {
                         Rectangle {
                             width: 34; height: 34; radius: 8
                             color: "#eff6ff"; border.color: "#bfdbfe"; border.width: 1
-                            Label { anchors.centerIn: parent; text: "📝"; font.pixelSize: 16 }
+                            Label { anchors.centerIn: parent; text: "📝"; font.pixelSize: Math.round(16 * appController.uiFontScale) }
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
@@ -1103,12 +1109,12 @@ ApplicationWindow {
                                 text: editDescriptionDialog.targetColType === "folder"
                                       ? qsTr("Edit Folder Description")
                                       : qsTr("Edit Album Description")
-                                font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                                font.bold: true; font.pixelSize: Math.round(15 * appController.uiFontScale); color: "#0f172a"
                                 Layout.fillWidth: true
                             }
                             Label {
                                 text: editDescriptionDialog.targetColName
-                                font.pixelSize: 11; color: "#64748b"
+                                font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#64748b"
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -1148,7 +1154,7 @@ ApplicationWindow {
                                 placeholderText: qsTr("Enter a short description (optional)...")
                                 placeholderTextColor: "#94a3b8"
                                 color: "#0f172a"
-                                font.pixelSize: 13
+                                font.pixelSize: Math.round(13 * appController.uiFontScale)
                                 wrapMode: TextEdit.Wrap
                                 selectByMouse: true
                                 background: null
@@ -1177,7 +1183,7 @@ ApplicationWindow {
 
                     Label {
                         text: descriptionField.text.length + " / 256"
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(11 * appController.uiFontScale)
                         color: descriptionField.text.length >= 240 ? "#b45309" : "#64748b"
                         Layout.alignment: Qt.AlignRight
                     }
@@ -1243,7 +1249,7 @@ ApplicationWindow {
                         Rectangle {
                             width: 38; height: 38; radius: 10
                             color: "#eff6ff"; border.color: "#bfdbfe"; border.width: 1
-                            Label { anchors.centerIn: parent; text: "❓"; font.pixelSize: 18 }
+                            Label { anchors.centerIn: parent; text: "❓"; font.pixelSize: Math.round(18 * appController.uiFontScale) }
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
@@ -1251,12 +1257,12 @@ ApplicationWindow {
                             Label {
                                 text: qsTr("Picasa 4 (ever) Help Guide")
                                 font.bold: true
-                                font.pixelSize: 16
+                                font.pixelSize: Math.round(16 * appController.uiFontScale)
                                 color: "#0f172a"
                             }
                             Label {
                                 text: qsTr("Quick Start, Shortcuts & Features")
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * appController.uiFontScale)
                                 color: "#64748b"
                             }
                         }
@@ -1389,14 +1395,14 @@ ApplicationWindow {
                             Label {
                                 text: qsTr("Picasa 4 (ever)")
                                 font.bold: true
-                                font.pixelSize: 18
+                                font.pixelSize: Math.round(18 * appController.uiFontScale)
                                 color: "#0f172a"
                             }
 
                             Label {
                                 text: qsTr("Fast, non-destructive photo and video library manager inspired by Google Picasa.")
                                 wrapMode: Text.Wrap
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * appController.uiFontScale)
                                 color: "#64748b"
                                 Layout.fillWidth: true
                             }
@@ -1426,17 +1432,17 @@ ApplicationWindow {
                             columnSpacing: 12
                             rowSpacing: 8
 
-                            Label { text: qsTr("Built:"); font.bold: true; font.pixelSize: 12; color: "#475569" }
-                            Label { text: appBuildTimestamp; font.pixelSize: 12; color: "#0f172a"; Layout.fillWidth: true }
+                            Label { text: qsTr("Built:"); font.bold: true; font.pixelSize: Math.round(12 * appController.uiFontScale); color: "#475569" }
+                            Label { text: appBuildTimestamp; font.pixelSize: Math.round(12 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true }
 
-                            Label { text: qsTr("Process RAM:"); font.bold: true; font.pixelSize: 12; color: "#475569" }
-                            Label { text: aboutDialog.memStats.processRam || ""; font.pixelSize: 12; color: "#0f172a"; Layout.fillWidth: true }
+                            Label { text: qsTr("Process RAM:"); font.bold: true; font.pixelSize: Math.round(12 * appController.uiFontScale); color: "#475569" }
+                            Label { text: aboutDialog.memStats.processRam || ""; font.pixelSize: Math.round(12 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true }
 
-                            Label { text: qsTr("Thumbnail Cache:"); font.bold: true; font.pixelSize: 12; color: "#475569" }
-                            Label { text: aboutDialog.memStats.thumbCache || ""; font.pixelSize: 12; color: "#0f172a"; Layout.fillWidth: true }
+                            Label { text: qsTr("Thumbnail Cache:"); font.bold: true; font.pixelSize: Math.round(12 * appController.uiFontScale); color: "#475569" }
+                            Label { text: aboutDialog.memStats.thumbCache || ""; font.pixelSize: Math.round(12 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true }
 
-                            Label { text: qsTr("Edit Image Cache:"); font.bold: true; font.pixelSize: 12; color: "#475569" }
-                            Label { text: aboutDialog.memStats.editCache || ""; font.pixelSize: 12; color: "#0f172a"; Layout.fillWidth: true }
+                            Label { text: qsTr("Edit Image Cache:"); font.bold: true; font.pixelSize: Math.round(12 * appController.uiFontScale); color: "#475569" }
+                            Label { text: aboutDialog.memStats.editCache || ""; font.pixelSize: Math.round(12 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true }
                         }
                     }
 
@@ -1465,7 +1471,7 @@ ApplicationWindow {
                         id: vacuumStatusLabel
                         visible: text.length > 0
                         text: ""
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(11 * appController.uiFontScale)
                         color: "#475569"
                         wrapMode: Text.WordWrap
                         Layout.fillWidth: true
@@ -1956,7 +1962,7 @@ ApplicationWindow {
                                 anchors.centerIn: parent
                                 text: "×"
                                 color: "#ffffff"
-                                font.pixelSize: 10
+                                font.pixelSize: Math.round(10 * appController.uiFontScale)
                                 font.bold: true
                             }
 
@@ -2112,7 +2118,7 @@ ApplicationWindow {
                     anchors.leftMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
                     text: "🔍"
-                    font.pixelSize: 12
+                    font.pixelSize: Math.round(12 * appController.uiFontScale)
                     color: "#64748b"
                 }
                 ToolButton {
@@ -2399,7 +2405,8 @@ ApplicationWindow {
 
                             Label {
                                 text: model.collectionType === "album" ? "🖼" : "📁"
-                                font.pixelSize: Math.round(12 * window.fontScale)
+                                font.pixelSize: Math.max(14, Math.round(12 * window.fontScale))
+                                verticalAlignment: Text.AlignVCenter
                                 opacity: sidebarRow.isActive ? 1.0 : 0.85
                             }
 
@@ -2937,7 +2944,7 @@ ApplicationWindow {
                         anchors.top: parent.top
                         anchors.topMargin: 2
                         text: "▲"
-                        font.pixelSize: 9
+                        font.pixelSize: Math.round(9 * appController.uiFontScale)
                         color: autoscrollIndicator.dy < -12 ? "#2563eb" : "#64748b"
                     }
 
@@ -2954,7 +2961,7 @@ ApplicationWindow {
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: 2
                         text: "▼"
-                        font.pixelSize: 9
+                        font.pixelSize: Math.round(9 * appController.uiFontScale)
                         color: autoscrollIndicator.dy > 12 ? "#2563eb" : "#64748b"
                     }
                 }
@@ -3111,7 +3118,7 @@ ApplicationWindow {
                                         anchors.centerIn: parent
                                         text: "✓"
                                         color: "#ffffff"
-                                        font.pixelSize: 12
+                                        font.pixelSize: Math.round(12 * appController.uiFontScale)
                                         font.bold: true
                                     }
                                 }
@@ -3121,7 +3128,7 @@ ApplicationWindow {
                                     visible: modelData.isStarred
                                     text: "★"
                                     color: "#facc15"
-                                    font.pixelSize: 16
+                                    font.pixelSize: Math.round(16 * appController.uiFontScale)
                                     anchors.top: parent.top
                                     anchors.right: parent.right
                                     anchors.margins: 6
@@ -3143,7 +3150,7 @@ ApplicationWindow {
                                         anchors.centerIn: parent
                                         text: "▶ VIDEO"
                                         color: "#ffffff"
-                                        font.pixelSize: 10
+                                        font.pixelSize: Math.round(10 * appController.uiFontScale)
                                         font.bold: true
                                     }
                                 }
@@ -3180,7 +3187,7 @@ ApplicationWindow {
                                         verticalAlignment: Text.AlignVCenter
                                         text: modelData.filename
                                         color: "#f8fafc"
-                                        font.pixelSize: 11
+                                        font.pixelSize: Math.round(11 * appController.uiFontScale)
                                         elide: Text.ElideRight
                                     }
                                 }
@@ -3273,7 +3280,7 @@ ApplicationWindow {
                                               ? ("+ Add (" + window.selectedItemsList.length + ")")
                                               : "+ Add"
                                         color: "#ffffff"
-                                        font.pixelSize: 11
+                                        font.pixelSize: Math.round(11 * appController.uiFontScale)
                                         font.bold: true
                                     }
 
@@ -3378,7 +3385,7 @@ ApplicationWindow {
                     Label {
                         text: "📁 " + scrollDateHud.hudTitle
                         color: "#f8fafc"
-                        font.pixelSize: 13
+                        font.pixelSize: Math.round(13 * appController.uiFontScale)
                         font.bold: true
                         elide: Text.ElideRight
                         Layout.fillWidth: true
@@ -3386,7 +3393,7 @@ ApplicationWindow {
                     Label {
                         text: scrollDateHud.hudSubtitle
                         color: "#cbd5e1"
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(11 * appController.uiFontScale)
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                     }
@@ -3611,7 +3618,7 @@ ApplicationWindow {
                         ToolButton {
                             id: pinInspectorBtn
                             text: "📌"
-                            font.pixelSize: 13
+                            font.pixelSize: Math.round(13 * appController.uiFontScale)
                             checkable: true
                             checked: window.inspectorPinned
                             opacity: window.inspectorPinned ? 1.0 : 0.65
@@ -3633,7 +3640,7 @@ ApplicationWindow {
                         ToolButton {
                             text: "×"
                             font.bold: true
-                            font.pixelSize: 15
+                            font.pixelSize: Math.round(15 * appController.uiFontScale)
                             ToolTip.text: qsTr("Close panel")
                             ToolTip.visible: hovered
                             onClicked: window.inspectorVisible = false
@@ -3656,7 +3663,7 @@ ApplicationWindow {
                             Label {
                                 text: window.activeMediaItem ? window.activeMediaItem.filename : qsTr("No item selected")
                                 font.bold: true
-                                font.pixelSize: 14
+                                font.pixelSize: Math.round(14 * appController.uiFontScale)
                                 color: "#0f172a"
                                 wrapMode: Text.Wrap
                                 Layout.fillWidth: true
@@ -3666,7 +3673,7 @@ ApplicationWindow {
                                 visible: window.activeMediaItem === null
                                 text: qsTr("Click a photo or video to view its EXIF and file properties.")
                                 color: "#64748b"
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * appController.uiFontScale)
                                 wrapMode: Text.Wrap
                                 Layout.fillWidth: true
                             }
@@ -3678,51 +3685,51 @@ ApplicationWindow {
                                 rowSpacing: 5
                                 Layout.fillWidth: true
 
-                                Label { text: qsTr("Type:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
-                                Label { text: (window.activeMetadata.fileType || "") + (window.activeMetadata.fileExtension ? (" (" + window.activeMetadata.fileExtension + ")") : ""); font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                                Label { text: qsTr("Type:"); font.bold: true; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#475569" }
+                                Label { text: (window.activeMetadata.fileType || "") + (window.activeMetadata.fileExtension ? (" (" + window.activeMetadata.fileExtension + ")") : ""); font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true; wrapMode: Text.Wrap }
 
-                                Label { visible: !!window.activeMetadata.dimensions; text: qsTr("Dimensions:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
-                                Label { visible: !!window.activeMetadata.dimensions; text: window.activeMetadata.dimensions || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+                                Label { visible: !!window.activeMetadata.dimensions; text: qsTr("Dimensions:"); font.bold: true; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#475569" }
+                                Label { visible: !!window.activeMetadata.dimensions; text: window.activeMetadata.dimensions || ""; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.fileSizeText; text: qsTr("File Size:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
-                                Label { visible: !!window.activeMetadata.fileSizeText; text: window.activeMetadata.fileSizeText || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+                                Label { visible: !!window.activeMetadata.fileSizeText; text: qsTr("File Size:"); font.bold: true; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#475569" }
+                                Label { visible: !!window.activeMetadata.fileSizeText; text: window.activeMetadata.fileSizeText || ""; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.displayDate; text: qsTr("Date Taken:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
-                                Label { visible: !!window.activeMetadata.displayDate; text: window.activeMetadata.displayDate || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+                                Label { visible: !!window.activeMetadata.displayDate; text: qsTr("Date Taken:"); font.bold: true; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#475569" }
+                                Label { visible: !!window.activeMetadata.displayDate; text: window.activeMetadata.displayDate || ""; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.camera; text: qsTr("Camera:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
-                                Label { visible: !!window.activeMetadata.camera; text: window.activeMetadata.camera || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                                Label { visible: !!window.activeMetadata.camera; text: qsTr("Camera:"); font.bold: true; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#475569" }
+                                Label { visible: !!window.activeMetadata.camera; text: window.activeMetadata.camera || ""; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true; wrapMode: Text.Wrap }
 
-                                Label { visible: !!window.activeMetadata.focalLength; text: qsTr("Focal Length:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
-                                Label { visible: !!window.activeMetadata.focalLength; text: (window.activeMetadata.focalLength || "") + (window.activeMetadata.focalLength35mm ? (" (" + window.activeMetadata.focalLength35mm + qsTr(" eq)")) : ""); font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+                                Label { visible: !!window.activeMetadata.focalLength; text: qsTr("Focal Length:"); font.bold: true; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#475569" }
+                                Label { visible: !!window.activeMetadata.focalLength; text: (window.activeMetadata.focalLength || "") + (window.activeMetadata.focalLength35mm ? (" (" + window.activeMetadata.focalLength35mm + qsTr(" eq)")) : ""); font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.aperture; text: qsTr("Aperture:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
-                                Label { visible: !!window.activeMetadata.aperture; text: window.activeMetadata.aperture || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+                                Label { visible: !!window.activeMetadata.aperture; text: qsTr("Aperture:"); font.bold: true; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#475569" }
+                                Label { visible: !!window.activeMetadata.aperture; text: window.activeMetadata.aperture || ""; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.shutterSpeed; text: qsTr("Exposure:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
-                                Label { visible: !!window.activeMetadata.shutterSpeed; text: window.activeMetadata.shutterSpeed || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+                                Label { visible: !!window.activeMetadata.shutterSpeed; text: qsTr("Exposure:"); font.bold: true; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#475569" }
+                                Label { visible: !!window.activeMetadata.shutterSpeed; text: window.activeMetadata.shutterSpeed || ""; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.iso; text: qsTr("ISO:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
-                                Label { visible: !!window.activeMetadata.iso; text: window.activeMetadata.iso || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+                                Label { visible: !!window.activeMetadata.iso; text: qsTr("ISO:"); font.bold: true; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#475569" }
+                                Label { visible: !!window.activeMetadata.iso; text: window.activeMetadata.iso || ""; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.videoCodec; text: qsTr("Video Codec:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
-                                Label { visible: !!window.activeMetadata.videoCodec; text: window.activeMetadata.videoCodec || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+                                Label { visible: !!window.activeMetadata.videoCodec; text: qsTr("Video Codec:"); font.bold: true; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#475569" }
+                                Label { visible: !!window.activeMetadata.videoCodec; text: window.activeMetadata.videoCodec || ""; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.duration; text: qsTr("Duration:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
-                                Label { visible: !!window.activeMetadata.duration; text: window.activeMetadata.duration || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+                                Label { visible: !!window.activeMetadata.duration; text: qsTr("Duration:"); font.bold: true; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#475569" }
+                                Label { visible: !!window.activeMetadata.duration; text: window.activeMetadata.duration || ""; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { visible: !!window.activeMetadata.hasGps; text: qsTr("GPS:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
-                                Label { visible: !!window.activeMetadata.hasGps; text: window.activeMetadata.gpsText || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true }
+                                Label { visible: !!window.activeMetadata.hasGps; text: qsTr("GPS:"); font.bold: true; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#475569" }
+                                Label { visible: !!window.activeMetadata.hasGps; text: window.activeMetadata.gpsText || ""; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true }
 
-                                Label { text: qsTr("Folder:"); font.bold: true; font.pixelSize: 11; color: "#475569" }
-                                Label { text: window.activeMetadata.folderName || ""; font.pixelSize: 11; color: "#0f172a"; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                                Label { text: qsTr("Folder:"); font.bold: true; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#475569" }
+                                Label { text: window.activeMetadata.folderName || ""; font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#0f172a"; Layout.fillWidth: true; wrapMode: Text.Wrap }
                             }
 
                             Label {
                                 visible: window.activeMediaItem !== null
                                 text: window.activeMediaItem ? (qsTr("Path: ") + window.activeMediaItem.fullPath) : ""
                                 color: "#64748b"
-                                font.pixelSize: 10
+                                font.pixelSize: Math.round(10 * appController.uiFontScale)
                                 wrapMode: Text.WrapAnywhere
                                 Layout.topMargin: 8
                                 Layout.fillWidth: true
@@ -3754,7 +3761,7 @@ ApplicationWindow {
                                     anchors.centerIn: parent
                                     width: parent.width - 24
                                     spacing: 8
-                                    Label { text: qsTr("📍 Location"); font.bold: true; font.pixelSize: 15; Layout.alignment: Qt.AlignHCenter }
+                                    Label { text: qsTr("📍 Location"); font.bold: true; font.pixelSize: Math.round(15 * appController.uiFontScale); Layout.alignment: Qt.AlignHCenter }
                                     Label {
                                         Layout.fillWidth: true
                                         horizontalAlignment: Text.AlignHCenter
@@ -3763,7 +3770,7 @@ ApplicationWindow {
                                               ? "No GPS coordinates embedded in this item."
                                               : "Select a photo or video to view its location on OpenStreetMap."
                                         color: "#64748b"
-                                        font.pixelSize: 12
+                                        font.pixelSize: Math.round(12 * appController.uiFontScale)
                                     }
                                 }
                             }
@@ -3784,14 +3791,14 @@ ApplicationWindow {
 
                                     Label {
                                         text: window.activeMetadata.gpsText || ""
-                                        font.pixelSize: 11
+                                        font.pixelSize: Math.round(11 * appController.uiFontScale)
                                         color: "#334155"
                                         Layout.fillWidth: true
                                     }
 
                                     Button {
                                         text: qsTr("Open in Browser")
-                                        font.pixelSize: 11
+                                        font.pixelSize: Math.round(11 * appController.uiFontScale)
                                         onClicked: {
                                             var lat = window.activeMetadata.gpsLat
                                             var lon = window.activeMetadata.gpsLon
@@ -3808,11 +3815,11 @@ ApplicationWindow {
                         ColumnLayout {
                             anchors.centerIn: parent
                             spacing: 8
-                            Label { text: qsTr("👤 People"); font.bold: true; font.pixelSize: 15; Layout.alignment: Qt.AlignHCenter }
+                            Label { text: qsTr("👤 People"); font.bold: true; font.pixelSize: Math.round(15 * appController.uiFontScale); Layout.alignment: Qt.AlignHCenter }
                             Label {
                                 text: window.activeMediaItem ? qsTr("No faces detected.") : qsTr("Select a photo or video to view people.")
                                 color: "#64748b"
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * appController.uiFontScale)
                             }
                         }
                     }
@@ -3974,11 +3981,11 @@ ApplicationWindow {
                         Rectangle {
                             width: 34; height: 34; radius: 8
                             color: "#fef2f2"; border.color: "#fecaca"; border.width: 1
-                            Label { anchors.centerIn: parent; text: "🗑"; font.pixelSize: 16 }
+                            Label { anchors.centerIn: parent; text: "🗑"; font.pixelSize: Math.round(16 * appController.uiFontScale) }
                         }
                         Label {
                             text: qsTr("Delete Album")
-                            font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                            font.bold: true; font.pixelSize: Math.round(15 * appController.uiFontScale); color: "#0f172a"
                             Layout.fillWidth: true
                         }
                     }
@@ -3994,14 +4001,14 @@ ApplicationWindow {
                               + deleteAlbumConfirmDialog.targetItemCount
                               + (deleteAlbumConfirmDialog.targetItemCount === 1 ? " item." : " items.")
                         font.bold: true
-                        font.pixelSize: 13
+                        font.pixelSize: Math.round(13 * appController.uiFontScale)
                         color: "#0f172a"
                         wrapMode: Text.Wrap
                         Layout.fillWidth: true
                     }
                     Label {
                         text: qsTr("Are you sure you want to delete this album? Your original photos and videos on disk will not be deleted.")
-                        font.pixelSize: 12
+                        font.pixelSize: Math.round(12 * appController.uiFontScale)
                         color: "#475569"
                         wrapMode: Text.Wrap
                         Layout.fillWidth: true
@@ -4097,11 +4104,11 @@ ApplicationWindow {
                         Rectangle {
                             width: 34; height: 34; radius: 8
                             color: "#eff6ff"; border.color: "#bfdbfe"; border.width: 1
-                            Label { anchors.centerIn: parent; text: "📁"; font.pixelSize: 16 }
+                            Label { anchors.centerIn: parent; text: "📁"; font.pixelSize: Math.round(16 * appController.uiFontScale) }
                         }
                         Label {
                             text: qsTr("New Subfolder")
-                            font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                            font.bold: true; font.pixelSize: Math.round(15 * appController.uiFontScale); color: "#0f172a"
                             Layout.fillWidth: true
                         }
                     }
@@ -4115,7 +4122,7 @@ ApplicationWindow {
                     Label {
                         text: qsTr("Create a new folder inside \"") + createSubfolderDialog.parentFolderName + "\":"
                         font.bold: true
-                        font.pixelSize: 12
+                        font.pixelSize: Math.round(12 * appController.uiFontScale)
                         color: "#334155"
                         wrapMode: Text.Wrap
                         Layout.fillWidth: true
@@ -4207,11 +4214,11 @@ ApplicationWindow {
                         Rectangle {
                             width: 34; height: 34; radius: 8
                             color: "#fef2f2"; border.color: "#fecaca"; border.width: 1
-                            Label { anchors.centerIn: parent; text: "🗑"; font.pixelSize: 16 }
+                            Label { anchors.centerIn: parent; text: "🗑"; font.pixelSize: Math.round(16 * appController.uiFontScale) }
                         }
                         Label {
                             text: qsTr("Move Folder to Recycle Bin")
-                            font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                            font.bold: true; font.pixelSize: Math.round(15 * appController.uiFontScale); color: "#0f172a"
                             Layout.fillWidth: true
                         }
                     }
@@ -4227,14 +4234,14 @@ ApplicationWindow {
                               + deleteFolderConfirmDialog.targetItemCount
                               + (deleteFolderConfirmDialog.targetItemCount === 1 ? qsTr(" indexed item.") : qsTr(" indexed items."))
                         font.bold: true
-                        font.pixelSize: 13
+                        font.pixelSize: Math.round(13 * appController.uiFontScale)
                         color: "#0f172a"
                         wrapMode: Text.Wrap
                         Layout.fillWidth: true
                     }
                     Label {
                         text: deleteFolderConfirmDialog.targetSourcePath
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(11 * appController.uiFontScale)
                         color: "#64748b"
                         wrapMode: Text.WrapAnywhere
                         Layout.fillWidth: true
@@ -4264,7 +4271,7 @@ ApplicationWindow {
                                            : qsTr("⚠ Warning: This folder contains %1 subfolders which will ALSO be moved to the Recycle Bin:").arg(n)
                                 }
                                 font.bold: true
-                                font.pixelSize: 12
+                                font.pixelSize: Math.round(12 * appController.uiFontScale)
                                 color: "#991b1b"
                                 wrapMode: Text.Wrap
                                 Layout.fillWidth: true
@@ -4283,7 +4290,7 @@ ApplicationWindow {
                                     }
                                     return lines.join("\n")
                                 }
-                                font.pixelSize: 11
+                                font.pixelSize: Math.round(11 * appController.uiFontScale)
                                 color: "#7f1d1d"
                                 wrapMode: Text.WrapAnywhere
                                 Layout.fillWidth: true
@@ -4293,7 +4300,7 @@ ApplicationWindow {
 
                     Label {
                         text: qsTr("Move this entire folder and its contents on disk to the Recycle Bin / Trash?")
-                        font.pixelSize: 12
+                        font.pixelSize: Math.round(12 * appController.uiFontScale)
                         color: "#b91c1c"
                         wrapMode: Text.Wrap
                         Layout.fillWidth: true
@@ -4387,18 +4394,18 @@ ApplicationWindow {
                         Rectangle {
                             width: 38; height: 38; radius: 10
                             color: "#eff6ff"; border.color: "#bfdbfe"; border.width: 1
-                            Label { anchors.centerIn: parent; text: "📅"; font.pixelSize: 18 }
+                            Label { anchors.centerIn: parent; text: "📅"; font.pixelSize: Math.round(18 * appController.uiFontScale) }
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 2
                             Label {
                                 text: qsTr("Organize Folder by Date")
-                                font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                                font.bold: true; font.pixelSize: Math.round(15 * appController.uiFontScale); color: "#0f172a"
                             }
                             Label {
                                 text: qsTr("Group files in \"") + organizeByDateDialog.targetColName + qsTr("\" into date subfolders (undoable with Ctrl+Z)")
-                                font.pixelSize: 12; color: "#64748b"
+                                font.pixelSize: Math.round(12 * appController.uiFontScale); color: "#64748b"
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -4416,7 +4423,7 @@ ApplicationWindow {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
-                        Label { text: qsTr("Group by:"); font.bold: true; font.pixelSize: 12; color: "#334155" }
+                        Label { text: qsTr("Group by:"); font.bold: true; font.pixelSize: Math.round(12 * appController.uiFontScale); color: "#334155" }
                         StyledComboBox {
                             id: granularityCombo
                             Layout.fillWidth: true
@@ -4434,7 +4441,7 @@ ApplicationWindow {
                               .arg(organizeByDateDialog.previewData.totalItems || 0)
                               .arg(organizeByDateDialog.previewData.folderCount || 0)
                         font.bold: true
-                        font.pixelSize: 12
+                        font.pixelSize: Math.round(12 * appController.uiFontScale)
                         color: "#0f172a"
                     }
 
@@ -4456,8 +4463,8 @@ ApplicationWindow {
                             ScrollBar.vertical: ScrollBar {}
                             delegate: RowLayout {
                                 width: ListView.view.width - 14
-                                Label { text: "📁 " + modelData.name; font.pixelSize: 12; color: "#1e293b"; Layout.fillWidth: true }
-                                Label { text: modelData.count + (modelData.count === 1 ? qsTr(" item") : qsTr(" items")); font.pixelSize: 11; color: "#64748b" }
+                                Label { text: "📁 " + modelData.name; font.pixelSize: Math.round(12 * appController.uiFontScale); color: "#1e293b"; Layout.fillWidth: true }
+                                Label { text: modelData.count + (modelData.count === 1 ? qsTr(" item") : qsTr(" items")); font.pixelSize: Math.round(11 * appController.uiFontScale); color: "#64748b" }
                             }
                         }
                     }
@@ -4519,7 +4526,7 @@ ApplicationWindow {
                       ? qsTr("📁 Move 1 item")
                       : qsTr("📁 Move %1 items").arg(window.dragItemCount)
                 color: "#ffffff"
-                font.pixelSize: 12
+                font.pixelSize: Math.round(12 * appController.uiFontScale)
                 font.bold: true
             }
         }
@@ -5045,7 +5052,7 @@ ApplicationWindow {
                                   ? ("▶ " + trayHoverCallout.itemMeta.duration)
                                   : qsTr("▶ Video")
                             color: "#ffffff"
-                            font.pixelSize: 10
+                            font.pixelSize: Math.round(10 * appController.uiFontScale)
                             font.bold: true
                         }
                     }
@@ -5055,7 +5062,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     text: trayHoverCallout.activeItem ? (trayHoverCallout.activeItem.filename || "") : ""
                     font.bold: true
-                    font.pixelSize: 12
+                    font.pixelSize: Math.round(12 * appController.uiFontScale)
                     color: "#0f172a"
                     elide: Text.ElideMiddle
                 }
@@ -5064,7 +5071,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     visible: !!text
                     text: trayHoverCallout.itemMeta.displayDate || ""
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * appController.uiFontScale)
                     color: "#475569"
                     elide: Text.ElideRight
                 }
@@ -5078,7 +5085,7 @@ ApplicationWindow {
                         if (trayHoverCallout.itemMeta.fileSizeText) parts.push(trayHoverCallout.itemMeta.fileSizeText)
                         return parts.join("  •  ")
                     }
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * appController.uiFontScale)
                     color: "#64748b"
                     elide: Text.ElideRight
                 }
@@ -5089,7 +5096,7 @@ ApplicationWindow {
                     text: (trayHoverCallout.activeItem && trayHoverCallout.activeItem.collectionName)
                           ? ("📁 " + trayHoverCallout.activeItem.collectionName)
                           : (trayHoverCallout.itemMeta.folderName ? ("📁 " + trayHoverCallout.itemMeta.folderName) : "")
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * appController.uiFontScale)
                     color: "#64748b"
                     elide: Text.ElideRight
                 }

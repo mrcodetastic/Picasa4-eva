@@ -172,7 +172,7 @@ Item {
                 id: attrLabel
                 anchors.centerIn: parent
                 text: qsTr("© OpenStreetMap contributors")
-                font.pixelSize: 9
+                font.pixelSize: Math.round(9 * appController.uiFontScale)
                 color: "#334155"
             }
         }
