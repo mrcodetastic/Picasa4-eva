@@ -64,6 +64,24 @@ void FolderScanner::refreshWatchers() {
     }
 }
 
+void FolderScanner::unwatchTree(const QString& rootPath) {
+    const QString clean = QDir::cleanPath(rootPath);
+    if (clean.isEmpty()) return;
+    const QString prefix = clean.endsWith('/') ? clean : (clean + '/');
+    QStringList toRemove;
+    const QStringList watched = m_watcher.directories();
+    for (const QString& d : watched) {
+        const QString cd = QDir::cleanPath(d);
+        if (cd.compare(clean, Qt::CaseInsensitive) == 0 ||
+            cd.startsWith(prefix, Qt::CaseInsensitive)) {
+            toRemove.push_back(d);
+        }
+    }
+    if (!toRemove.isEmpty()) {
+        m_watcher.removePaths(toRemove);
+    }
+}
+
 void FolderScanner::scanAllWatchedFolders(bool deepScan) {
     auto folders = m_db->getWatchedFolders();
     for (const auto& f : folders) {

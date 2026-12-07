@@ -1031,20 +1031,49 @@ bool DatabaseManager::deleteFolderCollection(qint64 collectionId) {
     QSqlDatabase db = openConnection("write");
     if (!db.transaction()) return false;
 
-    QSqlQuery q1(db);
-    q1.prepare("DELETE FROM media_items WHERE folder_collection_id = :id");
-    q1.bindValue(":id", collectionId);
-    if (!q1.exec()) {
-        db.rollback();
-        return false;
+    QString sourcePath;
+    {
+        QSqlQuery sel(db);
+        sel.prepare("SELECT source_path FROM collections WHERE id = :id AND type = 'folder'");
+        sel.bindValue(":id", collectionId);
+        if (sel.exec() && sel.next()) {
+            sourcePath = sel.value(0).toString();
+        }
     }
 
-    QSqlQuery q2(db);
-    q2.prepare("DELETE FROM collections WHERE id = :id AND type = 'folder'");
-    q2.bindValue(":id", collectionId);
-    if (!q2.exec()) {
-        db.rollback();
-        return false;
+    QVector<qint64> targetIds;
+    targetIds.push_back(collectionId);
+    if (!sourcePath.isEmpty()) {
+        const QString prefix = sourcePath.endsWith('/') ? sourcePath : (sourcePath + '/');
+        QSqlQuery subSel(db);
+        subSel.prepare("SELECT id FROM collections WHERE type = 'folder' AND source_path LIKE :pref");
+        subSel.bindValue(":pref", prefix + "%");
+        if (subSel.exec()) {
+            while (subSel.next()) {
+                const qint64 subId = subSel.value(0).toLongLong();
+                if (subId > 0 && !targetIds.contains(subId)) {
+                    targetIds.push_back(subId);
+                }
+            }
+        }
+    }
+
+    for (qint64 id : targetIds) {
+        QSqlQuery q1(db);
+        q1.prepare("DELETE FROM media_items WHERE folder_collection_id = :id");
+        q1.bindValue(":id", id);
+        if (!q1.exec()) {
+            db.rollback();
+            return false;
+        }
+
+        QSqlQuery q2(db);
+        q2.prepare("DELETE FROM collections WHERE id = :id AND type = 'folder'");
+        q2.bindValue(":id", id);
+        if (!q2.exec()) {
+            db.rollback();
+            return false;
+        }
     }
 
     return db.commit();

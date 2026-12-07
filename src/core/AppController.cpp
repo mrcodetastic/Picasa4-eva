@@ -445,11 +445,20 @@ void AppController::renameCollection(qint64 collectionId, const QString& collect
                 emit statusTextChanged();
                 return;
             }
+            if (m_scanner) {
+                m_scanner->setWatchSuppressed(true);
+                m_scanner->unwatchTree(sourcePath);
+            }
             if (!parentDir.rename(fi.fileName(), trimmed)) {
+                if (m_scanner) {
+                    m_scanner->refreshWatchers();
+                    m_scanner->setWatchSuppressed(false);
+                }
                 m_statusText = tr("Failed to rename folder on disk (check permissions or open files)");
                 emit statusTextChanged();
                 return;
             }
+            if (m_scanner) m_scanner->setWatchSuppressed(false);
             newSourcePath = targetPath;
         }
     }
@@ -1052,7 +1061,10 @@ QVariantMap AppController::mergeFolderInto(qint64 sourceCollectionId, const QStr
     if (trashEmptySource && result["failed"].toInt() == 0) {
         QDir srcDir(srcClean);
         if (srcDir.exists() && srcDir.entryList(QDir::NoDotAndDotDot | QDir::AllEntries | QDir::Hidden).isEmpty()) {
-            if (m_scanner) m_scanner->setWatchSuppressed(true);
+            if (m_scanner) {
+                m_scanner->setWatchSuppressed(true);
+                m_scanner->unwatchTree(srcClean);
+            }
             if (QFile::moveToTrash(srcClean) || QDir().rmdir(srcClean)) {
                 m_db->deleteFolderCollection(sourceCollectionId);
                 sourceRemoved = true;
@@ -1075,11 +1087,17 @@ bool AppController::deleteFolderOnDisk(qint64 collectionId, const QString& folde
     const QString cleanPath = QDir::cleanPath(folderPath.trimmed());
     if (collectionId <= 0 || cleanPath.isEmpty()) return false;
 
-    if (m_scanner) m_scanner->setWatchSuppressed(true);
+    if (m_scanner) {
+        m_scanner->setWatchSuppressed(true);
+        m_scanner->unwatchTree(cleanPath);
+    }
 
     if (QFileInfo::exists(cleanPath)) {
         if (!QFile::moveToTrash(cleanPath)) {
-            if (m_scanner) m_scanner->setWatchSuppressed(false);
+            if (m_scanner) {
+                m_scanner->refreshWatchers();
+                m_scanner->setWatchSuppressed(false);
+            }
             m_statusText = tr("Could not move folder \"%1\" to Recycle Bin / Trash.").arg(QDir(cleanPath).dirName());
             emit statusTextChanged();
             return false;
