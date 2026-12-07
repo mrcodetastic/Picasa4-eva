@@ -22,7 +22,10 @@ public:
         NameRole,
         DisplayDateRole,
         ItemCountRole,
-        SourcePathRole
+        SourcePathRole,
+        DescriptionRole,
+        HasCustomDateRole,
+        DisplayDateEpochRole
     };
 
     explicit CollectionTreeModel(QObject* parent = nullptr);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QString>
 #include <QVariantList>
 
@@ -15,5 +16,6 @@ struct EmailDraftResult {
 class EmailDraftBuilder {
 public:
     static EmailDraftResult buildDraftEml(const QVariantList& selectionTray,
-                                          qint64 maxTotalBytes = 19LL * 1024 * 1024);
+                                          qint64 maxTotalBytes = 19LL * 1024 * 1024,
+                                          const QHash<qint64, QString>& collectionDescriptions = {});
 };

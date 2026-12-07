@@ -14,6 +14,8 @@ struct CollectionRecord {
     QString type; // "folder", "album", "person", "project"
     QString name;
     qint64 displayDate = 0;
+    bool hasCustomDate = false;
+    qint64 customDate = 0;
     qint64 minDate = 0;
     qint64 maxDate = 0;
     QString description;
@@ -81,6 +83,8 @@ public:
     qint64 createAlbum(const QString& name, const QString& description = {});
     QVector<CollectionRecord> getCollections(bool includeHidden = false, int sortMode = 0, bool reverseSort = false);
     bool updateCollectionDescription(qint64 collectionId, const QString& description);
+    bool setCollectionCustomDate(qint64 collectionId, bool useCustomDate, qint64 customDateEpoch);
+    QHash<qint64, QString> getCollectionDescriptions();
     bool renameCollection(qint64 collectionId, const QString& newName, const QString& newSourcePath = {});
     bool deleteAlbum(qint64 collectionId);
     bool deleteFolderCollection(qint64 collectionId);

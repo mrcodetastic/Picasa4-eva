@@ -60,6 +60,7 @@ bool DatabaseManager::runMigrations(QSqlDatabase& db) {
             type TEXT NOT NULL,
             name TEXT NOT NULL,
             display_date INTEGER NOT NULL DEFAULT 0,
+            custom_date INTEGER DEFAULT NULL,
             description TEXT DEFAULT '',
             source_path TEXT UNIQUE,
             sort_mode INTEGER DEFAULT 0,
@@ -358,7 +359,8 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
                COALESCE(fs.total_size, ms.total_size, 0) AS total_size,
                COALESCE(fs.min_date, ms.min_date, c.display_date) AS min_date,
                COALESCE(fs.max_date, ms.max_date, c.display_date) AS max_date,
-               COALESCE(fs.avg_date, ms.avg_date, c.display_date) AS avg_date
+               COALESCE(c.custom_date, fs.avg_date, ms.avg_date, c.display_date) AS effective_date,
+               c.custom_date
         FROM collections c
         LEFT JOIN folder_stats fs ON c.type = 'folder' AND fs.col_id = c.id
         LEFT JOIN member_stats ms ON c.type != 'folder' AND ms.col_id = c.id
@@ -376,11 +378,11 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
             orderClause = QString("total_size %1, item_count %1, c.name COLLATE NOCASE ASC").arg(reverseSort ? "ASC" : "DESC");
             break;
         case 3: // Name (A-Z by default)
-            orderClause = QString("c.name COLLATE NOCASE %1, avg_date DESC").arg(reverseSort ? "DESC" : "ASC");
+            orderClause = QString("c.name COLLATE NOCASE %1, effective_date DESC").arg(reverseSort ? "DESC" : "ASC");
             break;
-        case 0: // Date (newest average capture date first by default)
+        case 0: // Date (newest effective date first by default)
         default:
-            orderClause = QString("avg_date %1, c.name COLLATE NOCASE ASC").arg(reverseSort ? "ASC" : "DESC");
+            orderClause = QString("effective_date %1, c.name COLLATE NOCASE ASC").arg(reverseSort ? "ASC" : "DESC");
             break;
     }
 
@@ -401,9 +403,11 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
         r.itemCount = q.value(10).toInt();
         r.minDate = q.value(13).toLongLong();
         r.maxDate = q.value(14).toLongLong();
-        const qint64 avgDate = q.value(15).toLongLong();
-        if (avgDate > 0) {
-            r.displayDate = avgDate;
+        const qint64 effectiveDate = q.value(15).toLongLong();
+        r.hasCustomDate = !q.value(16).isNull();
+        r.customDate = r.hasCustomDate ? q.value(16).toLongLong() : 0;
+        if (r.hasCustomDate || effectiveDate > 0) {
+            r.displayDate = effectiveDate;
         }
         res.push_back(r);
     }
@@ -418,6 +422,32 @@ bool DatabaseManager::updateCollectionDescription(qint64 collectionId, const QSt
     q.bindValue(":d", description);
     q.bindValue(":id", collectionId);
     return q.exec();
+}
+
+bool DatabaseManager::setCollectionCustomDate(qint64 collectionId, bool useCustomDate, qint64 customDateEpoch) {
+    QMutexLocker lock(&m_writeMutex);
+    QSqlDatabase db = openConnection("write");
+    QSqlQuery q(db);
+    if (useCustomDate) {
+        q.prepare("UPDATE collections SET custom_date = :d WHERE id = :id");
+        q.bindValue(":d", customDateEpoch);
+    } else {
+        q.prepare("UPDATE collections SET custom_date = NULL WHERE id = :id");
+    }
+    q.bindValue(":id", collectionId);
+    return q.exec();
+}
+
+QHash<qint64, QString> DatabaseManager::getCollectionDescriptions() {
+    QHash<qint64, QString> res;
+    QSqlDatabase db = openConnection("read");
+    QSqlQuery q(db);
+    if (q.exec("SELECT id, description FROM collections WHERE description IS NOT NULL AND description != ''")) {
+        while (q.next()) {
+            res.insert(q.value(0).toLongLong(), q.value(1).toString());
+        }
+    }
+    return res;
 }
 
 bool DatabaseManager::renameCollection(qint64 collectionId, const QString& newName, const QString& newSourcePath) {
