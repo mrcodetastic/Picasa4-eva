@@ -1,0 +1,61 @@
+name: Build Recycled Viewport Demo (Windows)
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'examples/recycled-viewport-demo/**'
+      - '.github/workflows/build-demo-windows.yml'
+  workflow_dispatch:
+
+jobs:
+  build-demo-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt 6.8 (MSVC 2022 64-bit)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.1'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_msvc2022_64'
+          cache: true
+
+      - name: Setup MSVC Developer Command Prompt
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Ninja
+        run: choco install ninja -y
+
+      - name: Configure CMake
+        working-directory: examples/recycled-viewport-demo
+        run: |
+          cmake -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+
+      - name: Build Demo Application
+        working-directory: examples/recycled-viewport-demo
+        run: cmake --build build --config Release --parallel
+
+      - name: Package Portable Windows Demo (.zip)
+        working-directory: examples/recycled-viewport-demo
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/RecycledViewportDemo
+          Copy-Item build/RecycledViewportDemo.exe dist/RecycledViewportDemo/
+          windeployqt --release --qmldir . --no-translations --compiler-runtime dist/RecycledViewportDemo/RecycledViewportDemo.exe
+          Compress-Archive -Path dist/RecycledViewportDemo/* -DestinationPath RecycledViewportDemo-Windows-x64.zip -Force
+
+      - name: Upload Windows Demo Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RecycledViewportDemo-Windows-x64
+          path: examples/recycled-viewport-demo/RecycledViewportDemo-Windows-x64.zip
+          retention-days: 30
