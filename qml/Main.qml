@@ -2207,6 +2207,10 @@ ApplicationWindow {
                             }
                             galleryView.wheelRemaining += deltaY
                             wheelScrollAnim.running = true
+                            if (Math.abs(galleryView.wheelRemaining) > galleryView.height * 1.5) {
+                                appController.setFastScrolling(true)
+                                fastScrollSettleTimer.restart()
+                            }
                         }
                         event.accepted = true
                     }
@@ -2605,6 +2609,98 @@ ApplicationWindow {
                             }
                         }
                     }
+                    }
+                }
+            }
+
+            Timer {
+                id: fastScrollSettleTimer
+                interval: 60
+                repeat: false
+                onTriggered: {
+                    if (!galleryScrollBar.dragging && !galleryView.autoscrollActive) {
+                        appController.setFastScrolling(false)
+                        preloadTimer.restart()
+                    }
+                }
+            }
+
+            // Picasa 3-style floating Date & Folder HUD beside the scrollbar thumb while scrubbing
+            Rectangle {
+                id: scrollDateHud
+                property bool hudActive: galleryScrollBar.dragging || galleryView.autoscrollActive
+                property string hudTitle: ""
+                property string hudSubtitle: ""
+
+                function refreshHud() {
+                    var totalH = appController.galleryModel.totalContentHeight()
+                    if (totalH <= 0) return
+                    var probeY = Math.min(totalH - 1, appController.galleryModel.scrollY + Math.min(galleryView.height * 0.25, 120))
+                    var info = appController.galleryModel.collectionSummaryAtY(probeY)
+                    if (info && info.title) {
+                        hudTitle = info.title
+                        hudSubtitle = (info.dateText ? (info.dateText + "  •  ") : "") + (info.itemCount || 0) + qsTr(" items")
+                    }
+                }
+
+                onHudActiveChanged: {
+                    if (hudActive) {
+                        refreshHud()
+                        appController.setFastScrolling(true)
+                        fastScrollSettleTimer.stop()
+                    } else {
+                        fastScrollSettleTimer.restart()
+                    }
+                }
+
+                Connections {
+                    target: appController.galleryModel
+                    function onViewportChanged() {
+                        if (scrollDateHud.hudActive) {
+                            scrollDateHud.refreshHud()
+                        }
+                    }
+                }
+
+                anchors.right: galleryScrollBar.left
+                anchors.rightMargin: 10
+                y: Math.max(8, Math.min(parent.height - height - 8,
+                                        galleryScrollBar.thumbY + galleryScrollBar.thumbHeight / 2 - height / 2))
+                width: Math.min(340, Math.max(180, hudCol.implicitWidth + 28))
+                height: hudCol.implicitHeight + 18
+                radius: 8
+                z: 9
+                color: "#eb0f172a"
+                border.color: "#475569"
+                border.width: 1
+                opacity: hudActive && hudTitle.length > 0 ? 1.0 : 0.0
+                visible: opacity > 0.01
+
+                Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+
+                ColumnLayout {
+                    id: hudCol
+                    anchors.fill: parent
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
+                    anchors.topMargin: 9
+                    anchors.bottomMargin: 9
+                    spacing: 2
+
+                    Label {
+                        text: "📁 " + scrollDateHud.hudTitle
+                        color: "#f8fafc"
+                        font.pixelSize: 13
+                        font.bold: true
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                    Label {
+                        text: scrollDateHud.hudSubtitle
+                        color: "#cbd5e1"
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
                     }
                 }
             }

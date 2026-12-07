@@ -922,6 +922,21 @@ Rectangle {
                             width: canvasFlickable.contentWidth
                             height: canvasFlickable.contentHeight
 
+                            // Zero-latency underlay: immediately shows the already-cached L1 thumbnail
+                            // scaled to fit while the full-resolution image decodes asynchronously.
+                            Image {
+                                id: quickThumbUnderlay
+                                visible: !root.isVideo && mainImage.status !== Image.Ready && root.currentItem !== null
+                                anchors.centerIn: parent
+                                width: Math.max(64, canvasFlickable.width - 36)
+                                height: Math.max(64, canvasFlickable.height - 36)
+                                source: (!root.isVideo && root.currentItem && root.currentItem.thumbUrl) ? root.currentItem.thumbUrl : ""
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                                smooth: true
+                                rotation: root.userRotation
+                            }
+
                             Rectangle {
                                 visible: mainImage.status === Image.Ready
                                 width: canvasFlickable.scaledW

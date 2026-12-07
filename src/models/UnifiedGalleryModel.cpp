@@ -551,6 +551,18 @@ qint64 UnifiedGalleryModel::collectionIdAtY(double y) const {
     return (colIdx >= 0) ? m_collections[colIdx].col.id : 0;
 }
 
+QVariantMap UnifiedGalleryModel::collectionSummaryAtY(double y) const {
+    QVariantMap res;
+    const int colIdx = collectionIndexAtY(y + 1.0);
+    if (colIdx < 0 || colIdx >= m_collections.size()) return res;
+    const auto& s = m_collections[colIdx];
+    res["collectionId"] = s.col.id;
+    res["title"] = s.col.name;
+    res["dateText"] = s.dateText;
+    res["itemCount"] = s.col.itemCount;
+    return res;
+}
+
 int UnifiedGalleryModel::nextHeaderRow(double currentModelY) const {
     if (m_collections.isEmpty()) return -1;
     auto it = std::upper_bound(m_collections.cbegin(), m_collections.cend(), currentModelY + 4.0,

@@ -1320,6 +1320,12 @@ void AppController::setIdleThumbnailsPaused(bool paused) {
     }
 }
 
+void AppController::setFastScrolling(bool fast) {
+    if (m_thumbs) {
+        m_thumbs->setFastScrolling(fast);
+    }
+}
+
 void AppController::openDatabaseFolder() {
     if (!m_db) return;
     QString dbPath = m_db->databasePath();

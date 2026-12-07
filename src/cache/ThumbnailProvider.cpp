@@ -1,33 +1,54 @@
 #include "ThumbnailProvider.h"
 
-#include <QImageReader>
+#include <QBuffer>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
-#include <QRunnable>
-#include <QUrl>
-#include <QProcess>
+#include <QImageReader>
+#include <QMetaObject>
+#include <QMimeDatabase>
 #include <QPainter>
 #include <QPolygonF>
-#include <QMimeDatabase>
+#include <QProcess>
+#include <QRunnable>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QThread>
+#include <QUrl>
+#include <QDebug>
 #include <atomic>
 #include <memory>
 #include "WinImageDecoder.h"
 
 class ThumbnailResponse : public QQuickImageResponse, public QRunnable {
 public:
+    // Async decode response
     ThumbnailResponse(ThumbnailProvider* provider, const QString& filePath, int targetSize)
         : m_provider(provider), m_filePath(filePath), m_targetSize(targetSize) {
         setAutoDelete(false);
     }
 
+    // Immediate L1 RAM cache hit response (no worker thread hop)
+    explicit ThumbnailResponse(const QImage& cachedImage)
+        : m_provider(nullptr), m_targetSize(0), m_image(cachedImage) {
+        setAutoDelete(false);
+    }
+
     void cancel() override {
-        m_canceled.store(true, std::memory_order_relaxed);
+        m_canceled.store(true, std::memory_order_release);
+        if (m_provider) {
+            m_provider->notifyResponseCanceled();
+        }
     }
 
     void run() override {
-        if (!m_canceled.load(std::memory_order_relaxed)) {
-            m_image = m_provider->loadOrGenerateThumbnail(m_filePath, m_targetSize);
+        if (m_provider && !m_canceled.load(std::memory_order_acquire)) {
+            // Defer disk/source decoding while user is fast-scrubbing; canceled off-screen rows exit immediately.
+            if (m_provider->waitWhileFastScrolling(m_canceled) && !m_canceled.load(std::memory_order_acquire)) {
+                m_image = m_provider->loadOrGenerateThumbnail(m_filePath, m_targetSize);
+            }
         }
         emit finished();
     }
@@ -45,8 +66,11 @@ private:
 };
 
 ThumbnailProvider::ThumbnailProvider(const QString& cacheDir)
-    : m_cacheDir(cacheDir), m_l1Cache(512 * 1024) { // ~512MB cost budget in KB
+    : m_cacheDir(cacheDir),
+      m_blobDbPath(cacheDir + "/thumbcache.db"),
+      m_l1Cache(512 * 1024) { // ~512MB cost budget in KB
     QDir().mkpath(m_cacheDir);
+    initBlobDb();
     int threads = qMax(2, QThread::idealThreadCount() - 1);
     m_pool.setMaxThreadCount(threads);
     m_preloadPool.setMaxThreadCount(qMax(1, threads / 2));
@@ -55,7 +79,12 @@ ThumbnailProvider::ThumbnailProvider(const QString& cacheDir)
 
 ThumbnailProvider::~ThumbnailProvider() {
     m_stopIdle.store(true, std::memory_order_release);
+    m_fastScrolling.store(false, std::memory_order_release);
     m_idleGeneration.fetch_add(1, std::memory_order_acq_rel);
+    {
+        QMutexLocker lock(&m_scrollGateMutex);
+        m_scrollGateCond.wakeAll();
+    }
     m_idlePool.clear();
     m_preloadPool.clear();
     m_pool.clear();
@@ -64,15 +93,92 @@ ThumbnailProvider::~ThumbnailProvider() {
     m_pool.waitForDone();
 }
 
-QString ThumbnailProvider::diskCachePath(const QString& filePath, int targetSize) const {
-    QFileInfo fi(filePath);
-    QString key = QString("v2|%1|%2|%3").arg(filePath).arg(fi.lastModified().toSecsSinceEpoch()).arg(targetSize);
-    QByteArray hash = QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Md5).toHex();
-    QString sub = QString::fromLatin1(hash.left(2));
-    return QString("%1/%2/%3.jpg").arg(m_cacheDir, sub, QString::fromLatin1(hash));
+QSqlDatabase ThumbnailProvider::openBlobDb(const QString& role) const {
+    const QString conn = QString("thumbblob_%1_%2")
+        .arg(role)
+        .arg(reinterpret_cast<quintptr>(QThread::currentThreadId()));
+    if (QSqlDatabase::contains(conn)) {
+        return QSqlDatabase::database(conn);
+    }
+    QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", conn);
+    db.setDatabaseName(m_blobDbPath);
+    if (!db.open()) {
+        qWarning() << "Failed to open thumbnail blob DB:" << db.lastError().text();
+        return db;
+    }
+    QSqlQuery q(db);
+    q.exec("PRAGMA busy_timeout = 5000;");
+    q.exec("PRAGMA synchronous = NORMAL;");
+    q.exec("PRAGMA temp_store = MEMORY;");
+    q.exec("PRAGMA mmap_size = 268435456;");
+    return db;
 }
 
-QImage ThumbnailProvider::decodeAndSaveThumbnail(const QString& filePath, int targetSize, const QString& diskPath) {
+void ThumbnailProvider::initBlobDb() {
+    QSqlDatabase db = openBlobDb("init");
+    if (!db.isOpen()) return;
+    QSqlQuery q(db);
+    q.exec("PRAGMA journal_mode = WAL;");
+    if (!q.exec("CREATE TABLE IF NOT EXISTS thumbnails ("
+                "cache_key TEXT PRIMARY KEY, "
+                "jpeg_data BLOB NOT NULL"
+                ") WITHOUT ROWID;")) {
+        qWarning() << "Thumbnail blob table init failed:" << q.lastError().text();
+    }
+}
+
+QString ThumbnailProvider::blobCacheKey(const QString& filePath, int targetSize) const {
+    QFileInfo fi(filePath);
+    const QString key = QString("v2|%1|%2|%3")
+        .arg(filePath)
+        .arg(fi.lastModified().toSecsSinceEpoch())
+        .arg(targetSize);
+    return QString::fromLatin1(QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Md5).toHex());
+}
+
+bool ThumbnailProvider::hasBlobThumbnail(const QString& key) const {
+    QSqlDatabase db = openBlobDb("read");
+    if (!db.isOpen()) return false;
+    QSqlQuery q(db);
+    q.prepare("SELECT 1 FROM thumbnails WHERE cache_key = :k LIMIT 1");
+    q.bindValue(":k", key);
+    return q.exec() && q.next();
+}
+
+QImage ThumbnailProvider::loadBlobThumbnail(const QString& key) const {
+    QSqlDatabase db = openBlobDb("read");
+    if (!db.isOpen()) return {};
+    QSqlQuery q(db);
+    q.prepare("SELECT jpeg_data FROM thumbnails WHERE cache_key = :k LIMIT 1");
+    q.bindValue(":k", key);
+    if (q.exec() && q.next()) {
+        const QByteArray bytes = q.value(0).toByteArray();
+        QImage img;
+        if (!bytes.isEmpty() && img.loadFromData(bytes, "JPEG")) {
+            return img;
+        }
+    }
+    return {};
+}
+
+void ThumbnailProvider::saveBlobThumbnail(const QString& key, const QImage& img) {
+    if (img.isNull()) return;
+    QByteArray bytes;
+    QBuffer buf(&bytes);
+    if (!buf.open(QIODevice::WriteOnly) || !img.save(&buf, "JPEG", 82) || bytes.isEmpty()) {
+        return;
+    }
+    QMutexLocker lock(&m_dbWriteMutex);
+    QSqlDatabase db = openBlobDb("write");
+    if (!db.isOpen()) return;
+    QSqlQuery q(db);
+    q.prepare("INSERT OR REPLACE INTO thumbnails (cache_key, jpeg_data) VALUES (:k, :d)");
+    q.bindValue(":k", key);
+    q.bindValue(":d", bytes);
+    q.exec();
+}
+
+QImage ThumbnailProvider::decodeAndSaveThumbnail(const QString& filePath, int targetSize, const QString& blobKey) {
     QImage img;
     QImageReader reader(filePath);
     reader.setAutoTransform(true);
@@ -96,28 +202,31 @@ QImage ThumbnailProvider::decodeAndSaveThumbnail(const QString& filePath, int ta
         }
     }
 
-    // Fallback 3: Video thumbnail via ffmpeg (smart non-black frame selection)
+    // Fallback 3: Video thumbnail via ffmpeg (smart non-black frame selection with 4s total cap)
     if (img.isNull()) {
-        QMimeDatabase mimeDb;
+        static thread_local QMimeDatabase mimeDb;
         QMimeType mime = mimeDb.mimeTypeForFile(filePath, QMimeDatabase::MatchExtension);
         if (mime.isValid() && mime.name().startsWith(QLatin1String("video/"))) {
-            QDir().mkpath(QFileInfo(diskPath).absolutePath());
-            const QString tmpVidPath = diskPath + QString(".%1.tmp.jpg")
+            const QString tmpVidPath = QDir::tempPath() + QString("/picasa4eva_vid_%1.jpg")
                 .arg(reinterpret_cast<quintptr>(QThread::currentThreadId()));
+            QElapsedTimer ffmpegTimer;
+            ffmpegTimer.start();
             auto tryFfmpeg = [&](const QStringList& extraArgs) -> bool {
+                const int remainingMs = 4000 - static_cast<int>(ffmpegTimer.elapsed());
+                if (remainingMs <= 0) return false;
                 QProcess proc;
                 QStringList args = {"-y"};
                 args << extraArgs;
                 args << "-vframes" << "1"
                      << "-f" << "image2" << "-vcodec" << "mjpeg" << tmpVidPath;
                 proc.start("ffmpeg", args);
-                if (proc.waitForFinished(4000) && proc.exitCode() == 0 && QFileInfo::exists(tmpVidPath)) {
+                const bool finished = proc.waitForFinished(remainingMs);
+                if (!finished && proc.state() != QProcess::NotRunning) {
+                    proc.kill();
+                    proc.waitForFinished(1000);
+                }
+                if (finished && proc.exitCode() == 0 && QFileInfo::exists(tmpVidPath)) {
                     bool ok = img.load(tmpVidPath);
-                    if (ok) {
-                        if (!QFile::exists(diskPath)) {
-                            QFile::rename(tmpVidPath, diskPath);
-                        }
-                    }
                     QFile::remove(tmpVidPath);
                     return ok;
                 }
@@ -151,31 +260,22 @@ QImage ThumbnailProvider::decodeAndSaveThumbnail(const QString& filePath, int ta
         }
     }
 
-    if (!img.isNull() && !QFileInfo::exists(diskPath)) {
-        QDir().mkpath(QFileInfo(diskPath).absolutePath());
-        const QString tmpSavePath = diskPath + QString(".%1.tmp.jpg")
-            .arg(reinterpret_cast<quintptr>(QThread::currentThreadId()));
-        if (img.save(tmpSavePath, "JPEG", 82)) {
-            if (!QFile::rename(tmpSavePath, diskPath)) {
-                QFile::remove(tmpSavePath);
-            }
-        } else {
-            QFile::remove(tmpSavePath);
-        }
+    if (!img.isNull()) {
+        saveBlobThumbnail(blobKey, img);
     }
     return img;
 }
 
 bool ThumbnailProvider::ensureDiskThumbnail(const QString& filePath, int targetSize) {
     if (filePath.isEmpty() || !QFileInfo::exists(filePath)) return false;
-    const QString diskPath = diskCachePath(filePath, targetSize);
-    if (QFileInfo::exists(diskPath)) return false; // Already cached on disk
-    QImage img = decodeAndSaveThumbnail(filePath, targetSize, diskPath);
+    const QString key = blobCacheKey(filePath, targetSize);
+    if (hasBlobThumbnail(key)) return false; // Already cached in thumbcache.db
+    QImage img = decodeAndSaveThumbnail(filePath, targetSize, key);
     return !img.isNull();
 }
 
 QImage ThumbnailProvider::loadOrGenerateThumbnail(const QString& filePath, int targetSize) {
-    QString cacheKey = QString("%1@%2").arg(filePath).arg(targetSize);
+    const QString cacheKey = QString("%1@%2").arg(filePath).arg(targetSize);
 
     // L1 RAM Cache
     {
@@ -185,16 +285,13 @@ QImage ThumbnailProvider::loadOrGenerateThumbnail(const QString& filePath, int t
         }
     }
 
-    // L2 Disk Cache
-    QString diskPath = diskCachePath(filePath, targetSize);
-    QImage img;
-    if (QFileInfo::exists(diskPath)) {
-        img.load(diskPath);
-    }
+    // L2 Single-File SQLite Blob Cache (thumbcache.db)
+    const QString bKey = blobCacheKey(filePath, targetSize);
+    QImage img = loadBlobThumbnail(bKey);
 
-    // L3 Source Decode (DCT Scaled via QImageReader)
+    // L3 Source Decode (DCT Scaled via QImageReader / WIC / Shell / ffmpeg)
     if (img.isNull()) {
-        img = decodeAndSaveThumbnail(filePath, targetSize, diskPath);
+        img = decodeAndSaveThumbnail(filePath, targetSize, bKey);
     }
 
     if (!img.isNull()) {
@@ -205,10 +302,45 @@ QImage ThumbnailProvider::loadOrGenerateThumbnail(const QString& filePath, int t
     return img;
 }
 
+bool ThumbnailProvider::waitWhileFastScrolling(const std::atomic<bool>& canceled) {
+    if (!m_fastScrolling.load(std::memory_order_acquire)) return true;
+    QMutexLocker lock(&m_scrollGateMutex);
+    while (m_fastScrolling.load(std::memory_order_acquire)
+           && !canceled.load(std::memory_order_acquire)
+           && !m_stopIdle.load(std::memory_order_acquire)) {
+        m_scrollGateCond.wait(&m_scrollGateMutex, 40);
+    }
+    return !canceled.load(std::memory_order_acquire) && !m_stopIdle.load(std::memory_order_acquire);
+}
+
+void ThumbnailProvider::notifyResponseCanceled() {
+    QMutexLocker lock(&m_scrollGateMutex);
+    m_scrollGateCond.wakeAll();
+}
+
+void ThumbnailProvider::setFastScrolling(bool fast) {
+    const bool prev = m_fastScrolling.exchange(fast, std::memory_order_acq_rel);
+    if (prev && !fast) {
+        QMutexLocker lock(&m_scrollGateMutex);
+        m_scrollGateCond.wakeAll();
+    }
+}
+
 QQuickImageResponse* ThumbnailProvider::requestImageResponse(const QString& id, const QSize& requestedSize) {
-    QString filePath = QUrl::fromPercentEncoding(id.toUtf8());
+    const QString filePath = QUrl::fromPercentEncoding(id.toUtf8());
     int targetSize = requestedSize.isValid() ? qMax(requestedSize.width(), requestedSize.height()) : 320;
     targetSize = qBound(128, targetSize, 1024);
+
+    // Synchronous L1 RAM Cache fast path: instant delivery even while fast-scrolling
+    const QString cacheKey = QString("%1@%2").arg(filePath).arg(targetSize);
+    {
+        QMutexLocker lock(&m_cacheMutex);
+        if (QImage* cached = m_l1Cache.object(cacheKey)) {
+            auto* response = new ThumbnailResponse(*cached);
+            QMetaObject::invokeMethod(response, &QQuickImageResponse::finished, Qt::QueuedConnection);
+            return response;
+        }
+    }
 
     auto* response = new ThumbnailResponse(this, filePath, targetSize);
     m_pool.start(response, 10); // High priority for visible viewport items
@@ -218,16 +350,20 @@ QQuickImageResponse* ThumbnailProvider::requestImageResponse(const QString& id, 
 void ThumbnailProvider::preloadPaths(const QStringList& filePaths, int targetSize) {
     // Discard stale queued preloads from previous scroll positions so fast scrolling never backs up
     m_preloadPool.clear();
+    if (m_fastScrolling.load(std::memory_order_acquire)) return;
+
     int queued = 0;
     for (const QString& path : filePaths) {
         if (queued >= 40) break;
-        QString cacheKey = QString("%1@%2").arg(path).arg(targetSize);
+        const QString cacheKey = QString("%1@%2").arg(path).arg(targetSize);
         {
             QMutexLocker lock(&m_cacheMutex);
             if (m_l1Cache.contains(cacheKey)) continue;
         }
         m_preloadPool.start([this, path, targetSize]() {
-            loadOrGenerateThumbnail(path, targetSize);
+            if (!m_fastScrolling.load(std::memory_order_acquire)) {
+                loadOrGenerateThumbnail(path, targetSize);
+            }
         }, 1);
         ++queued;
     }
@@ -263,6 +399,7 @@ void ThumbnailProvider::startIdleWarmup(const QStringList& filePaths, int target
                 while (!m_stopIdle.load(std::memory_order_acquire) &&
                        m_idleGeneration.load(std::memory_order_acquire) == gen &&
                        (m_idlePaused.load(std::memory_order_acquire) ||
+                        m_fastScrolling.load(std::memory_order_acquire) ||
                         m_pool.activeThreadCount() > 0 ||
                         m_preloadPool.activeThreadCount() > 0)) {
                     QThread::msleep(200);
@@ -279,7 +416,7 @@ void ThumbnailProvider::startIdleWarmup(const QStringList& filePaths, int target
                 }
 
                 if (ensureDiskThumbnail(sharedPaths->at(idx), targetSize)) {
-                    // Gentle throttle after generating a new disk thumbnail so UI/disk stay responsive
+                    // Gentle throttle after generating a new blob thumbnail so UI/disk stay responsive
                     QThread::msleep(15);
                 }
             }
@@ -288,8 +425,17 @@ void ThumbnailProvider::startIdleWarmup(const QStringList& filePaths, int target
 }
 
 void ThumbnailProvider::clearCache() {
-    QMutexLocker lock(&m_cacheMutex);
-    m_l1Cache.clear();
+    {
+        QMutexLocker lock(&m_cacheMutex);
+        m_l1Cache.clear();
+    }
+    QMutexLocker dbLock(&m_dbWriteMutex);
+    QSqlDatabase db = openBlobDb("write");
+    if (db.isOpen()) {
+        QSqlQuery q(db);
+        q.exec("DELETE FROM thumbnails;");
+        q.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+    }
 }
 
 void ThumbnailProvider::cacheStats(qint64& usedKb, qint64& maxKb, int& itemCount) const {

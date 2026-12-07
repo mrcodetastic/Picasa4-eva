@@ -63,6 +63,7 @@ public:
     Q_INVOKABLE int rowAtY(double y) const;
     Q_INVOKABLE double collectionHeightAtY(double y) const;
     Q_INVOKABLE qint64 collectionIdAtY(double y) const;
+    Q_INVOKABLE QVariantMap collectionSummaryAtY(double y) const;
     Q_INVOKABLE int nextHeaderRow(double currentModelY) const;
     Q_INVOKABLE int prevHeaderRow(double currentModelY) const;
     Q_INVOKABLE int nextHeaderRowAfterRow(int rowIndex) const;
