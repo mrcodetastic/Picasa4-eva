@@ -31,6 +31,8 @@ ApplicationWindow {
     property bool settingsReady: false
     property var lastCollectionId: 0
     property var pendingRestoreCollectionId: 0
+    property var pendingRestoreAnchor: null
+    property var pendingRestoreMediaId: 0
     property real thumbZoomValue: 180
     property bool eKeyPressed: false
 
@@ -116,6 +118,7 @@ ApplicationWindow {
     function saveCurrentSettings() {
         if (!settingsReady) return
         var isMax = (window.visibility === Window.Maximized)
+        var anchor = appController.galleryModel.viewportAnchor()
         var patch = {
             leftPaneWidth: Math.round(leftPane.width),
             inspectorWidth: Math.round(inspectorOverlay.panelWidth),
@@ -126,7 +129,11 @@ ApplicationWindow {
             fontScale: window.fontScale,
             showCaptions: window.showCaptions,
             windowMaximized: isMax,
-            lastCollectionId: window.lastCollectionId ? Number(window.lastCollectionId) : 0
+            lastCollectionId: window.lastCollectionId ? Number(window.lastCollectionId) : 0,
+            anchorCollectionId: (anchor && anchor.collectionId) ? Number(anchor.collectionId) : 0,
+            anchorMediaIndex: (anchor && anchor.mediaIndex !== undefined) ? Number(anchor.mediaIndex) : -1,
+            anchorPixelOffset: (anchor && anchor.pixelOffset !== undefined) ? Number(anchor.pixelOffset) : 0,
+            lastSelectedMediaId: (window.lastSelectedItem && window.lastSelectedItem.id) ? Number(window.lastSelectedItem.id) : 0
         }
         if (!isMax && window.width >= 600 && window.height >= 400) {
             patch.windowWidth = Math.round(window.width)
@@ -137,26 +144,54 @@ ApplicationWindow {
 
     function restoreLastSessionSelection() {
         gridResizeTimer.stop()
+        if (galleryView.height > 0) {
+            appController.galleryModel.setViewportHeight(galleryView.height)
+        }
         galleryView.applyGridLayout(false)
 
         var targetColId = pendingRestoreCollectionId
+        var targetAnchor = pendingRestoreAnchor
+        var targetMediaId = pendingRestoreMediaId
         pendingRestoreCollectionId = 0
+        pendingRestoreAnchor = null
+        pendingRestoreMediaId = 0
         window.settingsReady = true
 
         Qt.callLater(function() {
-            var targetY = -1
-            if (targetColId > 0) {
-                var targetRow = appController.galleryModel.rowIndexForCollection(targetColId)
-                if (targetRow >= 0) {
-                    targetY = appController.galleryModel.yOffsetForRow(targetRow)
+            var restoredAnchor = false
+            if (targetAnchor && targetAnchor.collectionId > 0) {
+                restoredAnchor = appController.galleryModel.restoreViewportAnchor(
+                    targetAnchor.collectionId,
+                    targetAnchor.mediaIndex,
+                    targetAnchor.pixelOffset
+                )
+                if (restoredAnchor) {
+                    window.lastCollectionId = targetAnchor.collectionId
+                }
+            }
+            if (!restoredAnchor && targetColId > 0) {
+                if (appController.galleryModel.restoreViewportAnchor(targetColId, -1, 0)) {
+                    restoredAnchor = true
                     window.lastCollectionId = targetColId
                 }
             }
-            if (targetY >= 0) {
-                galleryView.jumpImmediateToModelY(targetY)
-            } else {
-                galleryView.updateScrollMetrics()
+
+            if (targetMediaId > 0) {
+                var item = appController.galleryModel.itemById(targetMediaId)
+                if (item && item.id) {
+                    var nextIds = {}
+                    nextIds[item.id] = true
+                    window.selectedIds = nextIds
+                    window.selectedItemsList = [item]
+                    window.lastSelectedItem = item
+                    if (item.collectionId && item.collectionId > 0 && !restoredAnchor) {
+                        window.lastCollectionId = item.collectionId
+                        galleryView.ensureMediaVisible(item.id)
+                    }
+                }
             }
+
+            galleryView.updateScrollMetrics()
             if (window.lastCollectionId > 0) {
                 collectionList.ensureCollectionVisible(window.lastCollectionId)
             }
@@ -168,6 +203,8 @@ ApplicationWindow {
             restoreSessionTimer.stop()
         }
         pendingRestoreCollectionId = 0
+        pendingRestoreAnchor = null
+        pendingRestoreMediaId = 0
         window.settingsReady = true
     }
 
@@ -185,7 +222,7 @@ ApplicationWindow {
 
     Timer {
         id: restoreSessionTimer
-        interval: 2000
+        interval: 120
         repeat: false
         onTriggered: window.restoreLastSessionSelection()
     }
@@ -198,6 +235,7 @@ ApplicationWindow {
     onInspectorTabChanged: scheduleSaveSettings()
     onInspectorPinnedChanged: scheduleSaveSettings()
     onInspectorVisibleChanged: scheduleSaveSettings()
+    onLastSelectedItemChanged: scheduleSaveSettings()
     onClosing: saveCurrentSettings()
 
     Component.onCompleted: {
@@ -229,8 +267,18 @@ ApplicationWindow {
                 window.lastCollectionId = s.lastCollectionId
                 window.pendingRestoreCollectionId = s.lastCollectionId
             }
+            if (s.anchorCollectionId !== undefined && s.anchorCollectionId > 0) {
+                window.pendingRestoreAnchor = {
+                    collectionId: Number(s.anchorCollectionId),
+                    mediaIndex: s.anchorMediaIndex !== undefined ? Number(s.anchorMediaIndex) : -1,
+                    pixelOffset: s.anchorPixelOffset !== undefined ? Number(s.anchorPixelOffset) : 0
+                }
+            }
+            if (s.lastSelectedMediaId !== undefined && s.lastSelectedMediaId > 0) {
+                window.pendingRestoreMediaId = Number(s.lastSelectedMediaId)
+            }
         }
-        if (window.pendingRestoreCollectionId > 0) {
+        if (window.pendingRestoreCollectionId > 0 || window.pendingRestoreAnchor !== null || window.pendingRestoreMediaId > 0) {
             restoreSessionTimer.start()
         } else {
             Qt.callLater(function() {
@@ -2118,6 +2166,7 @@ ApplicationWindow {
                     function onViewportChanged() {
                         galleryView.updateScrollMetrics()
                         preloadTimer.restart()
+                        window.scheduleSaveSettings()
                     }
                     function onGridLayoutChanged() {
                         galleryView.updateScrollMetrics()

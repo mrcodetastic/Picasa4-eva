@@ -133,6 +133,27 @@ void UnifiedGalleryModel::setViewportHeight(double h) {
     emit viewportChanged();
 }
 
+QVariantMap UnifiedGalleryModel::viewportAnchor() const {
+    QVariantMap m;
+    m["collectionId"] = m_anchorCollectionId;
+    m["mediaIndex"] = m_anchorMediaIndex;
+    m["pixelOffset"] = m_anchorPixelOffset;
+    return m;
+}
+
+bool UnifiedGalleryModel::restoreViewportAnchor(qint64 collectionId, int mediaIndex, double pixelOffset) {
+    if (collectionId <= 0 || !m_collectionIndexMap.contains(collectionId)) {
+        return false;
+    }
+    m_anchorCollectionId = collectionId;
+    m_anchorMediaIndex = mediaIndex;
+    m_anchorPixelOffset = qMax(0.0, pixelOffset);
+    restoreScrollFromAnchor();
+    refreshVisibleSlots();
+    emit viewportChanged();
+    return true;
+}
+
 QVector<CollectionRecord> UnifiedGalleryModel::rebuild(DatabaseManager* db, const QVector<CollectionRecord>& collections,
                                                        const QString& searchFilter, bool starredOnly, bool showHidden,
                                                        bool videosOnly, bool geotaggedOnly,

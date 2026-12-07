@@ -51,6 +51,9 @@ public:
     double viewportHeight() const { return m_viewportHeight; }
     Q_INVOKABLE void setViewportHeight(double h);
 
+    Q_INVOKABLE QVariantMap viewportAnchor() const;
+    Q_INVOKABLE bool restoreViewportAnchor(qint64 collectionId, int mediaIndex, double pixelOffset);
+
     QVector<CollectionRecord> rebuild(DatabaseManager* db, const QVector<CollectionRecord>& collections,
                                       const QString& searchFilter, bool starredOnly, bool showHidden,
                                       bool videosOnly = false, bool geotaggedOnly = false,
