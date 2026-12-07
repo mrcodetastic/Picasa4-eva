@@ -36,6 +36,7 @@ Rectangle {
     property real zoomFactor: 1.0
     property bool hasUserPanned: false
     property bool hasUserZoomed: false
+    property bool shortcutsEnabled: true
 
     // Computed media URL (debounced via renderToken for smooth slider dragging)
     property string activeImageUrl: ""
