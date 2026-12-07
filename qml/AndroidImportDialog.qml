@@ -8,7 +8,12 @@ Dialog {
     modal: true
     anchors.centerIn: parent
     width: Math.min(620, parent ? parent.width - 40 : 620)
-    height: Math.min(mainBodyLayout.implicitHeight + 185, parent ? parent.height - 40 : 680)
+    height: Math.min(
+                (root.header ? root.header.implicitHeight : 36)
+                + topBanner.implicitHeight
+                + mainBodyLayout.implicitHeight
+                + footerBar.implicitHeight + 2,
+                parent ? parent.height - 40 : 680)
     padding: 0
     closePolicy: appController.androidImportRunning ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
 
@@ -36,8 +41,7 @@ Dialog {
         albumNameInput.forceActiveFocus()
     }
 
-    Rectangle {
-        anchors.fill: parent
+    contentItem: Rectangle {
         color: "#f8fafc"
         radius: 10
         clip: true
@@ -48,6 +52,7 @@ Dialog {
 
             // Top Header Banner
             Rectangle {
+                id: topBanner
                 Layout.fillWidth: true
                 implicitHeight: 68
                 color: "#ffffff"
@@ -343,6 +348,7 @@ Dialog {
 
             // Bottom Footer Action Bar
             Rectangle {
+                id: footerBar
                 Layout.fillWidth: true
                 implicitHeight: Math.max(58, Math.round(34 * appController.uiFontScale) + 24)
                 color: "#ffffff"
