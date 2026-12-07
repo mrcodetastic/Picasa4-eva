@@ -22,9 +22,10 @@ jobs:
       - name: Install System Build Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libgl1-mesa-dev libxkbcommon-dev libvulkan-dev libfontconfig1-dev libfreetype-dev libdbus-1-3
+          sudo apt-get install -y ninja-build patchelf libgl1-mesa-dev libxkbcommon-dev libvulkan-dev libfontconfig1-dev libfreetype-dev libdbus-1-3
 
       - name: Install Qt 6.8 (GCC 64-bit)
+        id: install-qt
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.1'
@@ -36,15 +37,30 @@ jobs:
 
       - name: Configure CMake
         run: |
+          QT_ROOT="${QT_ROOT_DIR:-${Qt6_DIR:-}}"
+          if [ -z "$QT_ROOT" ] || [ ! -d "$QT_ROOT/lib" ]; then
+            QMAKE_BIN="$(command -v qmake6 || command -v qmake || true)"
+            if [ -n "$QMAKE_BIN" ]; then
+              QT_ROOT="$(dirname "$(dirname "$QMAKE_BIN")")"
+            fi
+          fi
+          echo "QT_ROOT=$QT_ROOT" >> "$GITHUB_ENV"
+          echo "Resolved QT_ROOT=$QT_ROOT"
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+            -DCMAKE_PREFIX_PATH="$QT_ROOT"
 
       - name: Build Application
         run: cmake --build build --config Release --parallel
 
       - name: Package Ubuntu .deb Release
         run: |
+          set -euo pipefail
+          test -n "${QT_ROOT:-}" || { echo "ERROR: QT_ROOT is empty"; exit 1; }
+          test -f "$QT_ROOT/lib/libQt6Core.so.6" || { echo "ERROR: libQt6Core.so.6 not found in $QT_ROOT/lib"; exit 1; }
+          test -d "$QT_ROOT/plugins/platforms" || { echo "ERROR: Qt plugins not found in $QT_ROOT/plugins"; exit 1; }
+          test -d "$QT_ROOT/qml/QtQuick" || { echo "ERROR: Qt QML modules not found in $QT_ROOT/qml"; exit 1; }
+
           PKG_DIR="pkg/picasa4-eva"
           rm -rf pkg
           mkdir -p "$PKG_DIR/DEBIAN"
@@ -58,10 +74,11 @@ jobs:
 
           cp build/bin/Picasa4-eva "$PKG_DIR/opt/picasa4-eva/Picasa4-eva"
           chmod 0755 "$PKG_DIR/opt/picasa4-eva/Picasa4-eva"
+          patchelf --set-rpath '$ORIGIN/lib' "$PKG_DIR/opt/picasa4-eva/Picasa4-eva"
 
-          cp -a "${{ env.Qt6_DIR }}/lib/"*.so* "$PKG_DIR/opt/picasa4-eva/lib/" || true
-          cp -a "${{ env.Qt6_DIR }}/plugins/"* "$PKG_DIR/opt/picasa4-eva/plugins/" || true
-          cp -a "${{ env.Qt6_DIR }}/qml/"* "$PKG_DIR/opt/picasa4-eva/qml/" || true
+          cp -a "$QT_ROOT/lib/"*.so* "$PKG_DIR/opt/picasa4-eva/lib/"
+          cp -a "$QT_ROOT/plugins/"* "$PKG_DIR/opt/picasa4-eva/plugins/"
+          cp -a "$QT_ROOT/qml/"* "$PKG_DIR/opt/picasa4-eva/qml/"
 
           cat << 'EOF' > "$PKG_DIR/opt/picasa4-eva/qt.conf"
           [Paths]
@@ -137,13 +154,27 @@ jobs:
 
           dpkg-deb --build --root-owner-group "$PKG_DIR" Picasa4-eva-Ubuntu-x64.deb
           dpkg-deb --info Picasa4-eva-Ubuntu-x64.deb
+          ls -lh Picasa4-eva-Ubuntu-x64.deb
 
       - name: Verify .deb Installation
         run: |
+          set -euo pipefail
           sudo apt-get install -y ./Picasa4-eva-Ubuntu-x64.deb
           test -x /usr/bin/picasa4-eva
           test -x /opt/picasa4-eva/Picasa4-eva
-          LD_LIBRARY_PATH="/opt/picasa4-eva/lib" ldd /opt/picasa4-eva/Picasa4-eva | grep -q "not found" && exit 1 || true
+          test -f /opt/picasa4-eva/lib/libQt6Core.so.6
+          test -f /opt/picasa4-eva/plugins/platforms/libqxcb.so
+          test -d /opt/picasa4-eva/qml/QtQuick
+          LDD_OUT="$(ldd /opt/picasa4-eva/Picasa4-eva)"
+          echo "$LDD_OUT"
+          if echo "$LDD_OUT" | grep -q "not found"; then
+            echo "ERROR: Missing shared libraries!"
+            exit 1
+          fi
+          if ! echo "$LDD_OUT" | grep -q "libQt6Core.so.6 => /opt/picasa4-eva/lib/libQt6Core.so.6"; then
+            echo "ERROR: libQt6Core.so.6 is not resolving from /opt/picasa4-eva/lib!"
+            exit 1
+          fi
 
       - name: Upload Ubuntu Artifact
         uses: actions/upload-artifact@v4
