@@ -1630,7 +1630,7 @@ ApplicationWindow {
 
     menuBar: MenuBar {
         Menu {
-            title: "&File"
+            title: qsTr("&File")
             width: implicitWidth + 25
             Action { text: qsTr("New Album..."); shortcut: "Ctrl+N"; onTriggered: newAlbumDialog.open() }
             Action { text: qsTr("Add Folder to Library..."); onTriggered: folderManagerDialog.open() }
@@ -1667,7 +1667,7 @@ ApplicationWindow {
             Action { text: qsTr("Exit"); onTriggered: Qt.quit() }
         }
         Menu {
-            title: "&View"
+            title: qsTr("&View")
             Action { text: qsTr("Small Thumbnails"); shortcut: "Ctrl+1"; onTriggered: window.thumbZoomValue = 130 }
             Action { text: qsTr("Normal Thumbnails"); shortcut: "Ctrl+2"; onTriggered: window.thumbZoomValue = 180 }
             Action {
@@ -1824,7 +1824,7 @@ ApplicationWindow {
             }
         }
         Menu {
-            title: "&Tools"
+            title: qsTr("&Tools")
             width: implicitWidth + 25
             Action { text: qsTr("Folder Manager..."); onTriggered: folderManagerDialog.open() }
             Action { text: qsTr("Import from Android..."); onTriggered: androidImportDialog.open() }
@@ -1844,7 +1844,7 @@ ApplicationWindow {
             }
         }
         Menu {
-            title: "&About"
+            title: qsTr("&About")
             Action { text: qsTr("Help Guide..."); shortcut: "F1"; onTriggered: helpGuideDialog.open() }
             MenuSeparator {}
             Action {

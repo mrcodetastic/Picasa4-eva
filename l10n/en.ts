@@ -4,82 +4,82 @@
 <context>
     <name>AndroidImportDialog</name>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="7"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="7" />
         <source>Import from Android (MTP)</source>
         <translation>Import from Android (MTP)</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="80"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="80" />
         <source>Import Photos &amp; Videos from Android</source>
         <translation>Import Photos &amp; Videos from Android</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="87"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="87" />
         <source>Copy new camera photos and videos over USB (MTP) into your library</source>
         <translation>Copy new camera photos and videos over USB (MTP) into your library</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="96"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="96" />
         <source>↻ Refresh</source>
         <translation>↻ Refresh</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="141"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="137" />
         <source>Connected Android Device (MTP)</source>
         <translation>Connected Android Device (MTP)</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="173"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="169" />
         <source>No Android devices detected. Connect your phone via USB, unlock it, select 'File Transfer (MTP)', and click Refresh.</source>
         <translation>No Android devices detected. Connect your phone via USB, unlock it, select 'File Transfer (MTP)', and click Refresh.</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="197"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="193" />
         <source>Default Import Target</source>
         <translation>Default Import Target</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="204"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="200" />
         <source>Configure...</source>
         <translation>Configure...</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="249"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="242" />
         <source>New Album / Subfolder Name</source>
         <translation>New Album / Subfolder Name</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="268"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="261" />
         <source>e.g. Trip to London 2026</source>
         <translation>e.g. Trip to London 2026</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="287"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="280" />
         <source>⚠ An album or subfolder with this name already exists. Please choose a different name.</source>
         <translation>⚠ An album or subfolder with this name already exists. Please choose a different name.</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="296"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="289" />
         <source>Destination: </source>
         <translation>Destination: </translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="301"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="294" />
         <source>Exclude duplicates (skip files whose content fingerprint is already indexed)</source>
         <translation>Exclude duplicates (skip files whose content fingerprint is already indexed)</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="356"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="349" />
         <source>Cancel Import</source>
         <translation>Cancel Import</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="356"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="349" />
         <source>Close</source>
         <translation>Close</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="372"/>
+        <location filename="../qml/AndroidImportDialog.qml" line="362" />
         <source>Start Import</source>
         <translation>Start Import</translation>
     </message>
@@ -87,102 +87,213 @@
 <context>
     <name>AppController</name>
     <message>
-        <location filename="../src/core/AppController.cpp" line="23"/>
+        <location filename="../src/core/AppController.cpp" line="55" />
         <source>Scanning: </source>
         <translation>Scanning: </translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="27"/>
-        <source>Scan complete (%1 items indexed)</source>
-        <translation>Scan complete (%1 items indexed)</translation>
+        <location filename="../src/core/AppController.cpp" line="60" />
+        <source>Scan complete (%1 total items indexed)</source>
+        <translation>Scan complete (%1 total items indexed)</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="50"/>
+        <location filename="../src/core/AppController.cpp" line="86" />
         <source>Android import failed: </source>
         <translation>Android import failed: </translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="260"/>
+        <location filename="../src/core/AppController.cpp" line="320" />
         <source>Relocated %1 item(s) from %2 to %3 (metadata preserved)</source>
         <translation>Relocated %1 item(s) from %2 to %3 (metadata preserved)</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="268"/>
+        <location filename="../src/core/AppController.cpp" line="328" />
         <source>Failed to relocate folder (destination may already exist in library)</source>
         <translation>Failed to relocate folder (destination may already exist in library)</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="368"/>
+        <location filename="../src/core/AppController.cpp" line="428" />
         <source>Created album "%1" with %2 item(s)</source>
         <translation>Created album "%1" with %2 item(s)</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="384"/>
+        <location filename="../src/core/AppController.cpp" line="444" />
         <source>Cannot rename folder: destination already exists</source>
         <translation>Cannot rename folder: destination already exists</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="389"/>
+        <location filename="../src/core/AppController.cpp" line="449" />
         <source>Failed to rename folder on disk (check permissions or open files)</source>
         <translation>Failed to rename folder on disk (check permissions or open files)</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="398"/>
+        <location filename="../src/core/AppController.cpp" line="458" />
         <source>Renamed to "%1"</source>
         <translation>Renamed to "%1"</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="404"/>
+        <location filename="../src/core/AppController.cpp" line="464" />
         <source>Failed to update collection name in database</source>
         <translation>Failed to update collection name in database</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="412"/>
+        <location filename="../src/core/AppController.cpp" line="472" />
         <source>Deleted album "%1"</source>
         <translation>Deleted album "%1"</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="416"/>
+        <location filename="../src/core/AppController.cpp" line="476" />
         <source>Failed to delete album</source>
         <translation>Failed to delete album</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="453"/>
+        <location filename="../src/core/AppController.cpp" line="498" />
+        <source>Cleared collection description</source>
+        <translation>Cleared collection description</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="499" />
+        <source>Updated collection description</source>
+        <translation>Updated collection description</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="503" />
+        <source>Failed to update collection description</source>
+        <translation>Failed to update collection description</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="512" />
+        <source>Collection date reset to automatic</source>
+        <translation>Collection date reset to automatic</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="515" />
+        <source>Collection date set to %1</source>
+        <translation>Collection date set to %1</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="520" />
+        <source>Failed to update collection date</source>
+        <translation>Failed to update collection date</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="544" />
         <source>Added %1 item(s) to album</source>
         <translation>Added %1 item(s) to album</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="467"/>
+        <location filename="../src/core/AppController.cpp" line="558" />
         <source>Added %1 tray item(s) to album</source>
         <translation>Added %1 tray item(s) to album</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="481"/>
+        <location filename="../src/core/AppController.cpp" line="572" />
         <source>Removed %1 item(s) from album</source>
         <translation>Removed %1 item(s) from album</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="527"/>
+        <location filename="../src/core/AppController.cpp" line="634" />
         <source>Could not move "%1" to Recycle Bin / Trash.</source>
         <translation>Could not move "%1" to Recycle Bin / Trash.</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="534"/>
+        <location filename="../src/core/AppController.cpp" line="641" />
         <source>Moved "%1" to Recycle Bin / Trash.</source>
         <translation>Moved "%1" to Recycle Bin / Trash.</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="549"/>
+        <location filename="../src/core/AppController.cpp" line="749" />
+        <source>Destination folder does not exist or could not be created.</source>
+        <translation>Destination folder does not exist or could not be created.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="762" />
+        <source>Failed to register destination folder in database.</source>
+        <translation>Failed to register destination folder in database.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="859" />
+        <source>Moved %1 item(s) to "%2" (%3 failed) — Ctrl+Z to undo</source>
+        <translation>Moved %1 item(s) to "%2" (%3 failed) — Ctrl+Z to undo</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="862" />
+        <source>Moved %1 item(s) to "%2" — Ctrl+Z to undo</source>
+        <translation>Moved %1 item(s) to "%2" — Ctrl+Z to undo</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="879" />
+        <source>Selected item(s) are already in "%1".</source>
+        <translation>Selected item(s) are already in "%1".</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="882" />
+        <source>Could not move selected item(s) to "%1".</source>
+        <translation>Could not move selected item(s) to "%1".</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="900" />
+        <location filename="../src/core/AppController.cpp" line="989" />
+        <source>Invalid folder name or parent directory.</source>
+        <translation>Invalid folder name or parent directory.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="973" />
+        <source>Undid move for %1 item(s) (%2 could not be restored).</source>
+        <translation>Undid move for %1 item(s) (%2 could not be restored).</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="974" />
+        <source>Undid move for %1 item(s).</source>
+        <translation>Undid move for %1 item(s).</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="976" />
+        <source>Could not undo last move.</source>
+        <translation>Could not undo last move.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="997" />
+        <source>A folder named "%1" already exists.</source>
+        <translation>A folder named "%1" already exists.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="1007" />
+        <source>Failed to create folder "%1" on disk.</source>
+        <translation>Failed to create folder "%1" on disk.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="1019" />
+        <source>Created folder "%1".</source>
+        <translation>Created folder "%1".</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="1083" />
+        <source>Could not move folder "%1" to Recycle Bin / Trash.</source>
+        <translation>Could not move folder "%1" to Recycle Bin / Trash.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="1108" />
+        <source>Moved folder "%1" to Recycle Bin / Trash.</source>
+        <translation>Moved folder "%1" to Recycle Bin / Trash.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="1260" />
+        <source>Organized %1 item(s) into %2 date subfolder(s) — Ctrl+Z to undo</source>
+        <translation>Organized %1 item(s) into %2 date subfolder(s) — Ctrl+Z to undo</translation>
+    </message>
+    <message>
+        <location filename="../src/core/AppController.cpp" line="1288" />
         <source>Exported %1 photo(s) to %2</source>
         <translation>Exported %1 photo(s) to %2</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="556"/>
+        <location filename="../src/core/AppController.cpp" line="1299" />
         <source>Preparing email draft for %1 item(s)...</source>
         <translation>Preparing email draft for %1 item(s)...</translation>
     </message>
     <message>
-        <location filename="../src/core/AppController.cpp" line="561"/>
+        <location filename="../src/core/AppController.cpp" line="1305" />
         <source>Failed to prepare email: </source>
         <translation>Failed to prepare email: </translation>
     </message>
@@ -190,22 +301,22 @@
 <context>
     <name>CollectionTreeModel</name>
     <message>
-        <location filename="../src/models/CollectionTreeModel.cpp" line="58"/>
+        <location filename="../src/models/CollectionTreeModel.cpp" line="64" />
         <source>Albums</source>
         <translation>Albums</translation>
     </message>
     <message>
-        <location filename="../src/models/CollectionTreeModel.cpp" line="59"/>
+        <location filename="../src/models/CollectionTreeModel.cpp" line="65" />
         <source>People</source>
         <translation>People</translation>
     </message>
     <message>
-        <location filename="../src/models/CollectionTreeModel.cpp" line="60"/>
+        <location filename="../src/models/CollectionTreeModel.cpp" line="66" />
         <source>Projects</source>
         <translation>Projects</translation>
     </message>
     <message>
-        <location filename="../src/models/CollectionTreeModel.cpp" line="61"/>
+        <location filename="../src/models/CollectionTreeModel.cpp" line="67" />
         <source>Folders</source>
         <translation>Folders</translation>
     </message>
@@ -213,117 +324,122 @@
 <context>
     <name>EditViewOverlay</name>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="395"/>
+        <location filename="../qml/EditViewOverlay.qml" line="468" />
         <source>← Back to Library</source>
         <translation>← Back to Library</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="406"/>
-        <source>🛠 Basic Fixes</source>
-        <translation>🛠 Basic Fixes</translation>
-    </message>
-    <message>
-        <location filename="../qml/EditViewOverlay.qml" line="414"/>
+        <location filename="../qml/EditViewOverlay.qml" line="487" />
         <source>Open External</source>
         <translation>Open External</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="423"/>
+        <location filename="../qml/EditViewOverlay.qml" line="492" />
+        <source>Move...</source>
+        <translation>Move...</translation>
+    </message>
+    <message>
+        <location filename="../qml/EditViewOverlay.qml" line="494" />
+        <source>Move to Folder (Ctrl+M) • Repeat Last Move (Shift+M)</source>
+        <translation>Move to Folder (Ctrl+M) • Repeat Last Move (Shift+M)</translation>
+    </message>
+    <message>
+        <location filename="../qml/EditViewOverlay.qml" line="512" />
         <source>Previous (Left Arrow)</source>
         <translation>Previous (Left Arrow)</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="466"/>
+        <location filename="../qml/EditViewOverlay.qml" line="564" />
         <source>Next (Right Arrow)</source>
         <translation>Next (Right Arrow)</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="502"/>
+        <location filename="../qml/EditViewOverlay.qml" line="606" />
         <source>Basic Fixes</source>
         <translation>Basic Fixes</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="520"/>
+        <location filename="../qml/EditViewOverlay.qml" line="624" />
         <source>✨ Feeling Lucky</source>
         <translation>✨ Feeling Lucky</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="533"/>
+        <location filename="../qml/EditViewOverlay.qml" line="637" />
         <source>Auto Contrast</source>
         <translation>Auto Contrast</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="546"/>
+        <location filename="../qml/EditViewOverlay.qml" line="650" />
         <source>Auto Colour</source>
         <translation>Auto Colour</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="559"/>
+        <location filename="../qml/EditViewOverlay.qml" line="663" />
         <source>Black &amp; White</source>
         <translation>Black &amp; White</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="572"/>
+        <location filename="../qml/EditViewOverlay.qml" line="676" />
         <source>↺ Rotate CCW</source>
         <translation>↺ Rotate CCW</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="579"/>
+        <location filename="../qml/EditViewOverlay.qml" line="683" />
         <source>↻ Rotate CW</source>
         <translation>↻ Rotate CW</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="593"/>
+        <location filename="../qml/EditViewOverlay.qml" line="697" />
         <source>Fill Light</source>
         <translation>Fill Light</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="611"/>
+        <location filename="../qml/EditViewOverlay.qml" line="715" />
         <source>Brightness</source>
         <translation>Brightness</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="629"/>
+        <location filename="../qml/EditViewOverlay.qml" line="733" />
         <source>Contrast</source>
         <translation>Contrast</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="647"/>
+        <location filename="../qml/EditViewOverlay.qml" line="751" />
         <source>Warmth</source>
         <translation>Warmth</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="666"/>
+        <location filename="../qml/EditViewOverlay.qml" line="770" />
         <source>Undo</source>
         <translation>Undo</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="673"/>
+        <location filename="../qml/EditViewOverlay.qml" line="777" />
         <source>Redo</source>
         <translation>Redo</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="688"/>
+        <location filename="../qml/EditViewOverlay.qml" line="792" />
         <source>Reset All</source>
         <translation>Reset All</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="705"/>
+        <location filename="../qml/EditViewOverlay.qml" line="809" />
         <source>Save Edits</source>
         <translation>Save Edits</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="734"/>
+        <location filename="../qml/EditViewOverlay.qml" line="838" />
         <source>Camera Information</source>
         <translation>Camera Information</translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="749"/>
+        <location filename="../qml/EditViewOverlay.qml" line="853" />
         <source>Focal Length: </source>
         <translation>Focal Length: </translation>
     </message>
     <message>
-        <location filename="../qml/EditViewOverlay.qml" line="772"/>
+        <location filename="../qml/EditViewOverlay.qml" line="876" />
         <source>No camera EXIF data</source>
         <translation>No camera EXIF data</translation>
     </message>
@@ -331,768 +447,1379 @@
 <context>
     <name>ExportHtmlDialog</name>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="8"/>
-        <source>Export Album to HTML File</source>
-        <translation>Export Album to HTML File</translation>
+        <location filename="../qml/ExportHtmlDialog.qml" line="8" />
+        <location filename="../qml/ExportHtmlDialog.qml" line="127" />
+        <source>Export to HTML File</source>
+        <translation>Export to HTML File</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="54"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="54" />
         <source>Save HTML Photo Gallery</source>
         <translation>Save HTML Photo Gallery</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="56"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="56" />
         <source>HTML Photo Gallery (*.html)</source>
         <translation>HTML Photo Gallery (*.html)</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="56"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="56" />
         <source>All Files (*)</source>
         <translation>All Files (*)</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="126"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="133" />
         <source>Generate a single self-contained, responsive interactive gallery for mobile, tablet &amp; desktop</source>
         <translation>Generate a single self-contained, responsive interactive gallery for mobile, tablet &amp; desktop</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="166"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="181" />
         <source>Album or Folder to Export</source>
         <translation>Album or Folder to Export</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="184"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="199" />
         <source>No albums or folders with photos are available to export.</source>
         <translation>No albums or folders with photos are available to export.</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="211"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="226" />
         <source>Gallery Title</source>
         <translation>Gallery Title</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="230"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="245" />
         <source>e.g. Summer Holiday 2026</source>
         <translation>e.g. Summer Holiday 2026</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="241"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="256" />
         <source>Embedded Image Resolution</source>
         <translation>Embedded Image Resolution</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="254"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="269" />
         <source>Balanced — Max 1600px (Recommended for sharing)</source>
         <translation>Balanced — Max 1600px (Recommended for sharing)</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="255"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="270" />
         <source>High Quality — Max 2048px</source>
         <translation>High Quality — Max 2048px</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="256"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="271" />
         <source>Compact — Max 1200px (Smallest file size)</source>
         <translation>Compact — Max 1200px (Smallest file size)</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="257"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="272" />
         <source>Original Resolution (Largest file size)</source>
         <translation>Original Resolution (Largest file size)</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="262"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="277" />
         <source>Photos are embedded directly inside a single .html file (Base64 JPEG) with dark/light mode, fullscreen lightbox, swipe/zoom, slideshow &amp; photo download.</source>
         <translation>Photos are embedded directly inside a single .html file (Base64 JPEG) with dark/light mode, fullscreen lightbox, swipe/zoom, slideshow &amp; photo download.</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="311"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="326" />
         <source>Open in Browser</source>
         <translation>Open in Browser</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="339"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="360" />
         <source>Cancel Export</source>
         <translation>Cancel Export</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="339"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="360" />
         <source>Close</source>
         <translation>Close</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="350"/>
+        <location filename="../qml/ExportHtmlDialog.qml" line="372" />
         <source>Exporting...</source>
         <translation>Exporting...</translation>
     </message>
     <message>
-        <location filename="../qml/ExportHtmlDialog.qml" line="350"/>
-        <source>Choose File &amp; Export...</source>
-        <translation>Choose File &amp; Export...</translation>
+        <location filename="../qml/ExportHtmlDialog.qml" line="372" />
+        <source>Choose File &amp;&amp; Export...</source>
+        <translation>Choose File &amp;&amp; Export...</translation>
     </message>
 </context>
 <context>
     <name>FolderManagerDialog</name>
     <message>
-        <location filename="../qml/FolderManagerDialog.qml" line="8"/>
+        <location filename="../qml/FolderManagerDialog.qml" line="8" />
         <source>Folder Manager</source>
         <translation>Folder Manager</translation>
     </message>
     <message>
-        <location filename="../qml/FolderManagerDialog.qml" line="27"/>
+        <location filename="../qml/FolderManagerDialog.qml" line="27" />
         <source>Select Folder to Scan</source>
         <translation>Select Folder to Scan</translation>
     </message>
     <message>
-        <location filename="../qml/FolderManagerDialog.qml" line="33"/>
+        <location filename="../qml/FolderManagerDialog.qml" line="33" />
         <source>Select New Location for: </source>
         <translation>Select New Location for: </translation>
     </message>
     <message>
-        <location filename="../qml/FolderManagerDialog.qml" line="74"/>
+        <location filename="../qml/FolderManagerDialog.qml" line="90" />
         <source>Watched Library Folders</source>
         <translation>Watched Library Folders</translation>
     </message>
     <message>
-        <location filename="../qml/FolderManagerDialog.qml" line="80"/>
+        <location filename="../qml/FolderManagerDialog.qml" line="96" />
         <source>Choose scan behavior, relocate moved drives without losing metadata, or pick one Default Import Target.</source>
         <translation>Choose scan behavior, relocate moved drives without losing metadata, or pick one Default Import Target.</translation>
     </message>
     <message>
-        <location filename="../qml/FolderManagerDialog.qml" line="89"/>
+        <location filename="../qml/FolderManagerDialog.qml" line="106" />
         <source>+ Add Folder...</source>
         <translation>+ Add Folder...</translation>
     </message>
     <message>
-        <location filename="../qml/FolderManagerDialog.qml" line="109"/>
+        <location filename="../qml/FolderManagerDialog.qml" line="125" />
         <source>No folders configured yet. Click '+ Add Folder...' to get started.</source>
         <translation>No folders configured yet. Click '+ Add Folder...' to get started.</translation>
     </message>
     <message>
-        <location filename="../qml/FolderManagerDialog.qml" line="180"/>
+        <location filename="../qml/FolderManagerDialog.qml" line="196" />
         <source>✓ Default Import Target</source>
         <translation>✓ Default Import Target</translation>
     </message>
     <message>
-        <location filename="../qml/FolderManagerDialog.qml" line="180"/>
+        <location filename="../qml/FolderManagerDialog.qml" line="196" />
         <source>Set as Import Target</source>
         <translation>Set as Import Target</translation>
     </message>
     <message>
-        <location filename="../qml/FolderManagerDialog.qml" line="212"/>
+        <location filename="../qml/FolderManagerDialog.qml" line="229" />
         <source>Remove from Scan</source>
         <translation>Remove from Scan</translation>
     </message>
     <message>
-        <location filename="../qml/FolderManagerDialog.qml" line="212"/>
+        <location filename="../qml/FolderManagerDialog.qml" line="229" />
         <source>Scan Once</source>
         <translation>Scan Once</translation>
     </message>
     <message>
-        <location filename="../qml/FolderManagerDialog.qml" line="212"/>
+        <location filename="../qml/FolderManagerDialog.qml" line="229" />
         <source>Scan Always</source>
         <translation>Scan Always</translation>
     </message>
     <message>
-        <location filename="../qml/FolderManagerDialog.qml" line="223"/>
+        <location filename="../qml/FolderManagerDialog.qml" line="240" />
         <source>Relocate...</source>
         <translation>Relocate...</translation>
     </message>
     <message>
-        <location filename="../qml/FolderManagerDialog.qml" line="224"/>
+        <location filename="../qml/FolderManagerDialog.qml" line="241" />
         <source>Update folder path in-place (preserves all stars, albums, edits &amp; metadata)</source>
         <translation>Update folder path in-place (preserves all stars, albums, edits &amp; metadata)</translation>
     </message>
     <message>
-        <location filename="../qml/FolderManagerDialog.qml" line="251"/>
-        <source>Delete</source>
-        <translation>Delete</translation>
+        <location filename="../qml/FolderManagerDialog.qml" line="268" />
+        <source>Remove</source>
+        <translation>Remove</translation>
+    </message>
+    <message>
+        <location filename="../qml/FolderManagerDialog.qml" line="269" />
+        <source>Remove this folder from the watchlist (does not delete files from disk)</source>
+        <translation>Remove this folder from the watchlist (does not delete files from disk)</translation>
+    </message>
+    <message>
+        <location filename="../qml/FolderManagerDialog.qml" line="299" />
+        <source>Close</source>
+        <translation>Close</translation>
     </message>
 </context>
 <context>
     <name>Main</name>
     <message>
-        <location filename="../qml/Main.qml" line="11"/>
+        <location filename="../qml/Main.qml" line="11" />
+        <location filename="../qml/Main.qml" line="1396" />
         <source>Picasa 4 (ever)</source>
         <translation>Picasa 4 (ever)</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="332"/>
+        <location filename="../qml/Main.qml" line="470" />
         <source>Select Export Destination</source>
         <translation>Select Export Destination</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="339"/>
+        <location filename="../qml/Main.qml" line="534" />
         <source>Add Selection to New Album</source>
         <translation>Add Selection to New Album</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="339"/>
+        <location filename="../qml/Main.qml" line="534" />
         <source>Create New Album</source>
         <translation>Create New Album</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="383"/>
+        <location filename="../qml/Main.qml" line="559" />
         <source>e.g. Trip to London 2026</source>
         <translation>e.g. Trip to London 2026</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="401"/>
+        <location filename="../qml/Main.qml" line="641" />
         <source>Rename Folder</source>
         <translation>Rename Folder</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="401"/>
+        <location filename="../qml/Main.qml" line="641" />
         <source>Rename Album</source>
         <translation>Rename Album</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="421"/>
+        <location filename="../qml/Main.qml" line="655" />
         <source>New Folder Name</source>
         <translation>New Folder Name</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="422"/>
+        <location filename="../qml/Main.qml" line="656" />
         <source>New Album Name</source>
         <translation>New Album Name</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="440"/>
+        <location filename="../qml/Main.qml" line="665" />
         <source>New name...</source>
         <translation>New name...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="455"/>
+        <location filename="../qml/Main.qml" line="1258" />
         <source>Picasa 4 (ever) Help Guide</source>
         <translation>Picasa 4 (ever) Help Guide</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="472"/>
-        <source>Quick Start &amp; Features</source>
-        <translation>Quick Start &amp; Features</translation>
-    </message>
-    <message>
-        <location filename="../qml/Main.qml" line="485"/>
+        <location filename="../qml/Main.qml" line="1297" />
         <source>&lt;b&gt;1. Browsing &amp;amp; Selecting Thumbnails&lt;/b&gt;&lt;br/&gt;</source>
         <translation>&lt;b&gt;1. Browsing &amp;amp; Selecting Thumbnails&lt;/b&gt;&lt;br/&gt;</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="509"/>
-        <source>About Picasa 4 (ever)</source>
-        <translation>About Picasa 4 (ever)</translation>
-    </message>
-    <message>
-        <location filename="../qml/Main.qml" line="527"/>
+        <location filename="../qml/Main.qml" line="1403" />
         <source>Fast, non-destructive photo and video library manager inspired by Google Picasa.</source>
         <translation>Fast, non-destructive photo and video library manager inspired by Google Picasa.</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="534"/>
-        <source>Database: </source>
-        <translation>Database: </translation>
-    </message>
-    <message>
-        <location filename="../qml/Main.qml" line="544"/>
+        <location filename="../qml/Main.qml" line="1453" />
         <source>Open GitHub Repo</source>
         <translation>Open GitHub Repo</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="548"/>
+        <location filename="../qml/Main.qml" line="1457" />
         <source>Open Database Folder</source>
         <translation>Open Database Folder</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="585"/>
+        <location filename="../qml/Main.qml" line="1635" />
+        <location filename="../qml/Main.qml" line="4581" />
         <source>New Album...</source>
         <translation>New Album...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="586"/>
+        <location filename="../qml/Main.qml" line="1636" />
         <source>Add Folder to Library...</source>
         <translation>Add Folder to Library...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="588"/>
-        <source>Export Selection...</source>
-        <translation>Export Selection...</translation>
-    </message>
-    <message>
-        <location filename="../qml/Main.qml" line="590"/>
-        <source>Email Selection...</source>
-        <translation>Email Selection...</translation>
-    </message>
-    <message>
-        <location filename="../qml/Main.qml" line="595"/>
+        <location filename="../qml/Main.qml" line="1667" />
         <source>Exit</source>
         <translation>Exit</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="599"/>
+        <location filename="../qml/Main.qml" line="1671" />
         <source>Small Thumbnails</source>
         <translation>Small Thumbnails</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="600"/>
+        <location filename="../qml/Main.qml" line="1672" />
         <source>Normal Thumbnails</source>
         <translation>Normal Thumbnails</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="602"/>
+        <location filename="../qml/Main.qml" line="1674" />
         <source>Edit View</source>
         <translation>Edit View</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="608"/>
+        <location filename="../qml/Main.qml" line="1681" />
+        <location filename="../qml/Main.qml" line="3613" />
+        <location filename="../qml/Main.qml" line="4928" />
         <source>Properties</source>
         <translation>Properties</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="614"/>
+        <location filename="../qml/Main.qml" line="1687" />
+        <location filename="../qml/Main.qml" line="3614" />
+        <location filename="../qml/Main.qml" line="4920" />
         <source>Location</source>
         <translation>Location</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="620"/>
+        <location filename="../qml/Main.qml" line="1693" />
+        <location filename="../qml/Main.qml" line="3615" />
+        <location filename="../qml/Main.qml" line="4912" />
         <source>People</source>
         <translation>People</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="627"/>
+        <location filename="../qml/Main.qml" line="1700" />
         <source>Thumbnail Captions</source>
         <translation>Thumbnail Captions</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="633"/>
+        <location filename="../qml/Main.qml" line="1706" />
         <source>Show Hidden Pictures</source>
         <translation>Show Hidden Pictures</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="640"/>
+        <location filename="../qml/Main.qml" line="1713" />
         <source>Sort Collections</source>
         <translation>Sort Collections</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="642"/>
+        <location filename="../qml/Main.qml" line="1715" />
+        <location filename="../qml/Main.qml" line="1755" />
         <source>Sort by Date</source>
         <translation>Sort by Date</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="648"/>
+        <location filename="../qml/Main.qml" line="1721" />
+        <location filename="../qml/Main.qml" line="1761" />
         <source>Sort by Recent Changes</source>
         <translation>Sort by Recent Changes</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="654"/>
+        <location filename="../qml/Main.qml" line="1727" />
+        <location filename="../qml/Main.qml" line="1767" />
         <source>Sort by Size</source>
         <translation>Sort by Size</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="660"/>
+        <location filename="../qml/Main.qml" line="1733" />
+        <location filename="../qml/Main.qml" line="1773" />
         <source>Sort by Name</source>
         <translation>Sort by Name</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="667"/>
+        <location filename="../qml/Main.qml" line="1740" />
+        <location filename="../qml/Main.qml" line="1780" />
         <source>Reverse Sort</source>
         <translation>Reverse Sort</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="673"/>
+        <location filename="../qml/Main.qml" line="1746" />
         <source>Group by Year</source>
         <translation>Group by Year</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="680"/>
+        <location filename="../qml/Main.qml" line="1753" />
         <source>Sort Thumbnails</source>
         <translation>Sort Thumbnails</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="715"/>
+        <location filename="../qml/Main.qml" line="1788" />
         <source>Interface Font Size</source>
         <translation>Interface Font Size</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="717"/>
+        <location filename="../qml/Main.qml" line="1790" />
         <source>Increase Font Size</source>
         <translation>Increase Font Size</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="722"/>
+        <location filename="../qml/Main.qml" line="1795" />
         <source>Decrease Font Size</source>
         <translation>Decrease Font Size</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="728"/>
+        <location filename="../qml/Main.qml" line="1801" />
         <source>Normal (100%)</source>
         <translation>Normal (100%)</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="734"/>
+        <location filename="../qml/Main.qml" line="1807" />
         <source>Medium (115%)</source>
         <translation>Medium (115%)</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="740"/>
+        <location filename="../qml/Main.qml" line="1813" />
         <source>Large (130%)</source>
         <translation>Large (130%)</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="746"/>
+        <location filename="../qml/Main.qml" line="1819" />
         <source>Extra Large (150%)</source>
         <translation>Extra Large (150%)</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="755"/>
+        <location filename="../qml/Main.qml" line="1829" />
         <source>Folder Manager...</source>
         <translation>Folder Manager...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="756"/>
+        <location filename="../qml/Main.qml" line="1830" />
         <source>Import from Android...</source>
         <translation>Import from Android...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="758"/>
-        <source>Export Album to HTML File...</source>
-        <translation>Export Album to HTML File...</translation>
-    </message>
-    <message>
-        <location filename="../qml/Main.qml" line="761"/>
+        <location filename="../qml/Main.qml" line="1835" />
         <source>Rescan All Folders</source>
         <translation>Rescan All Folders</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="764"/>
-        <source>Create Album from Selection...</source>
-        <translation>Create Album from Selection...</translation>
-    </message>
-    <message>
-        <location filename="../qml/Main.qml" line="774"/>
+        <location filename="../qml/Main.qml" line="1848" />
         <source>Help Guide...</source>
         <translation>Help Guide...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="777"/>
+        <location filename="../qml/Main.qml" line="1851" />
         <source>GitHub Repository (Picasa4-eva)</source>
         <translation>GitHub Repository (Picasa4-eva)</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="781"/>
+        <location filename="../qml/Main.qml" line="1855" />
         <source>About Picasa 4 (ever)...</source>
         <translation>About Picasa 4 (ever)...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="817"/>
+        <location filename="../qml/Main.qml" line="1891" />
         <source>Selection Tray - hover over a thumbnail and click + Add</source>
         <translation>Selection Tray - hover over a thumbnail and click + Add</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="884"/>
+        <location filename="../qml/Main.qml" line="1987" />
         <source> in tray</source>
         <translation> in tray</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="891"/>
-        <source>✉ Email Selection</source>
-        <translation>✉ Email Selection</translation>
-    </message>
-    <message>
-        <location filename="../qml/Main.qml" line="899"/>
-        <source>Add to Album ▾</source>
-        <translation>Add to Album ▾</translation>
-    </message>
-    <message>
-        <location filename="../qml/Main.qml" line="916"/>
-        <source>New Album from Selection...</source>
-        <translation>New Album from Selection...</translation>
-    </message>
-    <message>
-        <location filename="../qml/Main.qml" line="927"/>
-        <source>Clear</source>
-        <translation>Clear</translation>
-    </message>
-    <message>
-        <location filename="../qml/Main.qml" line="937"/>
+        <location filename="../qml/Main.qml" line="2046" />
         <source>🎬 Videos</source>
         <translation>🎬 Videos</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="938"/>
+        <location filename="../qml/Main.qml" line="2047" />
         <source>Show videos only</source>
         <translation>Show videos only</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="957"/>
+        <location filename="../qml/Main.qml" line="2066" />
         <source>★ Starred</source>
         <translation>★ Starred</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="957"/>
+        <location filename="../qml/Main.qml" line="2066" />
         <source>☆ Starred</source>
         <translation>☆ Starred</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="958"/>
+        <location filename="../qml/Main.qml" line="2067" />
         <source>Show starred media only</source>
         <translation>Show starred media only</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="977"/>
+        <location filename="../qml/Main.qml" line="2086" />
+        <location filename="../qml/Main.qml" line="3764" />
         <source>📍 Location</source>
         <translation>📍 Location</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="978"/>
+        <location filename="../qml/Main.qml" line="2087" />
         <source>Show media with embedded location only</source>
         <translation>Show media with embedded location only</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="990"/>
-        <source>Search photos, videos &amp; albums...</source>
-        <translation>Search photos, videos &amp; albums...</translation>
-    </message>
-    <message>
-        <location filename="../qml/Main.qml" line="1157"/>
+        <location filename="../qml/Main.qml" line="2292" />
         <source>Albums</source>
         <translation>Albums</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1949"/>
+        <location filename="../qml/Main.qml" line="3010" />
+        <location filename="../qml/Main.qml" line="3337" />
+        <location filename="../qml/Main.qml" line="4467" />
         <source> items</source>
         <translation> items</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2393"/>
+        <location filename="../qml/Main.qml" line="3644" />
         <source>Close panel</source>
         <translation>Close panel</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2413"/>
+        <location filename="../qml/Main.qml" line="3664" />
         <source>No item selected</source>
         <translation>No item selected</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2423"/>
+        <location filename="../qml/Main.qml" line="3674" />
         <source>Click a photo or video to view its EXIF and file properties.</source>
         <translation>Click a photo or video to view its EXIF and file properties.</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2437"/>
+        <location filename="../qml/Main.qml" line="3688" />
         <source>Type:</source>
         <translation>Type:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2440"/>
+        <location filename="../qml/Main.qml" line="3691" />
         <source>Dimensions:</source>
         <translation>Dimensions:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2443"/>
+        <location filename="../qml/Main.qml" line="3694" />
         <source>File Size:</source>
         <translation>File Size:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2446"/>
+        <location filename="../qml/Main.qml" line="3697" />
         <source>Date Taken:</source>
         <translation>Date Taken:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2449"/>
+        <location filename="../qml/Main.qml" line="3700" />
         <source>Camera:</source>
         <translation>Camera:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2452"/>
+        <location filename="../qml/Main.qml" line="3703" />
         <source>Focal Length:</source>
         <translation>Focal Length:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2453"/>
+        <location filename="../qml/Main.qml" line="3704" />
         <source> eq)</source>
         <translation> eq)</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2455"/>
+        <location filename="../qml/Main.qml" line="3706" />
         <source>Aperture:</source>
         <translation>Aperture:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2458"/>
+        <location filename="../qml/Main.qml" line="3709" />
         <source>Exposure:</source>
         <translation>Exposure:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2461"/>
+        <location filename="../qml/Main.qml" line="3712" />
         <source>ISO:</source>
         <translation>ISO:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2464"/>
+        <location filename="../qml/Main.qml" line="3715" />
         <source>Video Codec:</source>
         <translation>Video Codec:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2467"/>
+        <location filename="../qml/Main.qml" line="3718" />
         <source>Duration:</source>
         <translation>Duration:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2470"/>
+        <location filename="../qml/Main.qml" line="3721" />
         <source>GPS:</source>
         <translation>GPS:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2473"/>
+        <location filename="../qml/Main.qml" line="3724" />
         <source>Folder:</source>
         <translation>Folder:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2479"/>
+        <location filename="../qml/Main.qml" line="3730" />
         <source>Path: </source>
         <translation>Path: </translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2549"/>
+        <location filename="../qml/Main.qml" line="3800" />
         <source>Open in Browser</source>
         <translation>Open in Browser</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2567"/>
+        <location filename="../qml/Main.qml" line="3818" />
         <source>👤 People</source>
         <translation>👤 People</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2569"/>
+        <location filename="../qml/Main.qml" line="3820" />
         <source>No faces detected.</source>
         <translation>No faces detected.</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2569"/>
+        <location filename="../qml/Main.qml" line="3820" />
         <source>Select a photo or video to view people.</source>
         <translation>Select a photo or video to view people.</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2591"/>
+        <location filename="../qml/Main.qml" line="3846" />
         <source>Rename Folder...</source>
         <translation>Rename Folder...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2591"/>
+        <location filename="../qml/Main.qml" line="3846" />
         <source>Rename Album...</source>
         <translation>Rename Album...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2603"/>
+        <location filename="../qml/Main.qml" line="3895" />
         <source>Go to Folder on Disk</source>
         <translation>Go to Folder on Disk</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2609"/>
+        <location filename="../qml/Main.qml" line="3914" />
+        <location filename="../qml/Main.qml" line="3987" />
+        <location filename="../qml/Main.qml" line="4030" />
         <source>Delete Album</source>
         <translation>Delete Album</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2626"/>
+        <location filename="../qml/Main.qml" line="1832" />
+        <location filename="../qml/Main.qml" line="3931" />
         <source>Export to HTML File...</source>
         <translation>Export to HTML File...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2653"/>
+        <location filename="../qml/Main.qml" line="548" />
+        <source>Enter a name for the new album (tray items will be linked):</source>
+        <translation>Enter a name for the new album (tray items will be linked):</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="549" />
+        <source>Enter a name for the new album:</source>
+        <translation>Enter a name for the new album:</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="575" />
+        <location filename="../qml/Main.qml" line="681" />
+        <location filename="../qml/Main.qml" line="1032" />
+        <location filename="../qml/Main.qml" line="1203" />
+        <location filename="../qml/Main.qml" line="4029" />
+        <location filename="../qml/Main.qml" line="4150" />
+        <location filename="../qml/Main.qml" line="4321" />
+        <location filename="../qml/Main.qml" line="4484" />
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="578" />
+        <source>Create</source>
+        <translation>Create</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="684" />
+        <source>Rename</source>
+        <translation>Rename</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="708" />
+        <source>January</source>
+        <translation>January</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="708" />
+        <source>February</source>
+        <translation>February</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="708" />
+        <source>March</source>
+        <translation>March</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="708" />
+        <source>April</source>
+        <translation>April</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="709" />
+        <source>May</source>
+        <translation>May</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="709" />
+        <source>June</source>
+        <translation>June</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="709" />
+        <source>July</source>
+        <translation>July</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="709" />
+        <source>August</source>
+        <translation>August</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="710" />
+        <source>September</source>
+        <translation>September</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="710" />
+        <source>October</source>
+        <translation>October</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="710" />
+        <source>November</source>
+        <translation>November</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="710" />
+        <source>December</source>
+        <translation>December</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="713" />
+        <source>Su</source>
+        <translation>Su</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="713" />
+        <source>Mo</source>
+        <translation>Mo</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="713" />
+        <source>Tu</source>
+        <translation>Tu</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="713" />
+        <source>We</source>
+        <translation>We</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="713" />
+        <source>Th</source>
+        <translation>Th</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="713" />
+        <source>Fr</source>
+        <translation>Fr</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="713" />
+        <source>Sa</source>
+        <translation>Sa</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="814" />
+        <source>Set Folder Date</source>
+        <translation>Set Folder Date</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="815" />
+        <source>Edit Album Date</source>
+        <translation>Edit Album Date</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="837" />
+        <source>Automatic (average date of items)</source>
+        <translation>Automatic (average date of items)</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="998" />
+        <source>Selected: </source>
+        <translation>Selected: </translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1005" />
+        <source>Today</source>
+        <translation>Today</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1035" />
+        <location filename="../qml/Main.qml" line="1206" />
+        <source>Save</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1110" />
+        <source>Edit Folder Description</source>
+        <translation>Edit Folder Description</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1111" />
+        <source>Edit Album Description</source>
+        <translation>Edit Album Description</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1132" />
+        <source>Short summary (displayed in the gallery header and email)</source>
+        <translation>Short summary (displayed in the gallery header and email)</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1154" />
+        <source>Enter a short description (optional)...</source>
+        <translation>Enter a short description (optional)...</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1264" />
+        <source>Quick Start, Shortcuts &amp; Features</source>
+        <translation>Quick Start, Shortcuts &amp; Features</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1338" />
+        <location filename="../qml/Main.qml" line="1491" />
+        <source>Close</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1435" />
+        <source>Built:</source>
+        <translation>Built:</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1438" />
+        <source>Process RAM:</source>
+        <translation>Process RAM:</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1441" />
+        <source>Thumbnail Cache:</source>
+        <translation>Thumbnail Cache:</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1444" />
+        <source>Edit Image Cache:</source>
+        <translation>Edit Image Cache:</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1461" />
+        <source>Vacuum Thumbcache</source>
+        <translation>Vacuum Thumbcache</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1633" />
+        <source>&amp;File</source>
+        <translation>&amp;File</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1639" />
+        <source>Export Selection Tray...</source>
+        <translation>Export Selection Tray...</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1648" />
+        <source>Email Selection Tray...</source>
+        <translation>Email Selection Tray...</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1654" />
+        <source>Export Selected...</source>
+        <translation>Export Selected...</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1662" />
+        <source>Email Selected...</source>
+        <translation>Email Selected...</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1670" />
+        <source>&amp;View</source>
+        <translation>&amp;View</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1827" />
+        <source>&amp;Tools</source>
+        <translation>&amp;Tools</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1838" />
+        <source>Create Album from Selection Tray...</source>
+        <translation>Create Album from Selection Tray...</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1847" />
+        <source>&amp;About</source>
+        <translation>&amp;About</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="1996" />
+        <source>✉ Email Tray</source>
+        <translation>✉ Email Tray</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="2006" />
+        <source>Add Tray to Album ▾</source>
+        <translation>Add Tray to Album ▾</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="2023" />
+        <source>New Album from Tray...</source>
+        <translation>New Album from Tray...</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="2036" />
+        <source>Clear Tray</source>
+        <translation>Clear Tray</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="2099" />
+        <source>Search (Enter or 5+ chars)...</source>
+        <translation>Search (Enter or 5+ chars)...</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="3857" />
+        <source>Set Folder Date...</source>
+        <translation>Set Folder Date...</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="3858" />
+        <source>Edit Album Date...</source>
+        <translation>Edit Album Date...</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="3868" />
+        <source>Edit Folder Description...</source>
+        <translation>Edit Folder Description...</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="3869" />
+        <source>Edit Album Description...</source>
+        <translation>Edit Album Description...</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="3879" />
+        <source>Merge into Folder...</source>
+        <translation>Merge into Folder...</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="3887" />
+        <source>Organize by Date...</source>
+        <translation>Organize by Date...</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="3901" />
+        <source>Delete Folder (Move to Recycle Bin)...</source>
+        <translation>Delete Folder (Move to Recycle Bin)...</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4000" />
         <source>Album "</source>
         <translation>Album "</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2662"/>
+        <location filename="../qml/Main.qml" line="4010" />
         <source>Are you sure you want to delete this album? Your original photos and videos on disk will not be deleted.</source>
         <translation>Are you sure you want to delete this album? Your original photos and videos on disk will not be deleted.</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2675"/>
+        <location filename="../qml/Main.qml" line="4110" />
+        <source>New Subfolder</source>
+        <translation>New Subfolder</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4123" />
+        <source>Create a new folder inside "</source>
+        <translation>Create a new folder inside "</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4133" />
+        <source>Subfolder name</source>
+        <translation>Subfolder name</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4153" />
+        <source>Create Folder</source>
+        <translation>Create Folder</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4220" />
+        <source>Move Folder to Recycle Bin</source>
+        <translation>Move Folder to Recycle Bin</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4233" />
+        <source>Folder "</source>
+        <translation>Folder "</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4233" />
+        <source>" contains </source>
+        <translation>" contains </translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4235" />
+        <source> indexed item.</source>
+        <translation> indexed item.</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4235" />
+        <source> indexed items.</source>
+        <translation> indexed items.</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4270" />
+        <source>⚠ Warning: This folder contains 1 subfolder which will ALSO be moved to the Recycle Bin:</source>
+        <translation>⚠ Warning: This folder contains 1 subfolder which will ALSO be moved to the Recycle Bin:</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4271" />
+        <source>⚠ Warning: This folder contains %1 subfolders which will ALSO be moved to the Recycle Bin:</source>
+        <translation>⚠ Warning: This folder contains %1 subfolders which will ALSO be moved to the Recycle Bin:</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4289" />
+        <source>• ...and %1 more</source>
+        <translation>• ...and %1 more</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4302" />
+        <source>Move this entire folder and its contents on disk to the Recycle Bin / Trash?</source>
+        <translation>Move this entire folder and its contents on disk to the Recycle Bin / Trash?</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4403" />
+        <source>Organize Folder by Date</source>
+        <translation>Organize Folder by Date</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4407" />
+        <source>Group files in "</source>
+        <translation>Group files in "</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4407" />
+        <source>" into date subfolders (undoable with Ctrl+Z)</source>
+        <translation>" into date subfolders (undoable with Ctrl+Z)</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4426" />
+        <source>Group by:</source>
+        <translation>Group by:</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4431" />
+        <source>Month (YYYY-MM)</source>
+        <translation>Month (YYYY-MM)</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4431" />
+        <source>Year (YYYY)</source>
+        <translation>Year (YYYY)</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4431" />
+        <source>Day (YYYY-MM-DD)</source>
+        <translation>Day (YYYY-MM-DD)</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4440" />
+        <source>Preview: %1 item(s) → %2 subfolder(s)</source>
+        <translation>Preview: %1 item(s) → %2 subfolder(s)</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4467" />
+        <source> item</source>
+        <translation> item</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4487" />
+        <source>Organize Files</source>
+        <translation>Organize Files</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4526" />
+        <source>📁 Move 1 item</source>
+        <translation>📁 Move 1 item</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4527" />
+        <source>📁 Move %1 items</source>
+        <translation>📁 Move %1 items</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4548" />
         <source>View and Edit</source>
         <translation>View and Edit</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2677"/>
+        <location filename="../qml/Main.qml" line="4550" />
         <source>Add to Selection (</source>
         <translation>Add to Selection (</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2677"/>
+        <location filename="../qml/Main.qml" line="4550" />
         <source>Add to Selection</source>
         <translation>Add to Selection</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2690"/>
+        <location filename="../qml/Main.qml" line="4560" />
         <source>Add to Album (</source>
         <translation>Add to Album (</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2690"/>
+        <location filename="../qml/Main.qml" line="4560" />
         <source>Add to Album</source>
         <translation>Add to Album</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2751"/>
+        <location filename="../qml/Main.qml" line="4617" />
+        <source>Move to Folder... (</source>
+        <translation>Move to Folder... (</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4618" />
+        <source>Move to Folder...   Ctrl+M</source>
+        <translation>Move to Folder...   Ctrl+M</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4626" />
+        <source>Move to New Folder... (</source>
+        <translation>Move to New Folder... (</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4627" />
+        <source>Move to New Folder...   Ctrl+Shift+M</source>
+        <translation>Move to New Folder...   Ctrl+Shift+M</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4635" />
         <source>Rotate Clockwise</source>
         <translation>Rotate Clockwise</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2752"/>
+        <location filename="../qml/Main.qml" line="4642" />
         <source>Rotate Counterclockwise</source>
         <translation>Rotate Counterclockwise</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2753"/>
+        <location filename="../qml/Main.qml" line="4649" />
         <source>Toggle Star</source>
         <translation>Toggle Star</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2754"/>
+        <location filename="../qml/Main.qml" line="4656" />
         <source>Hide</source>
         <translation>Hide</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2756"/>
+        <location filename="../qml/Main.qml" line="4663" />
         <source>Locate on Disk</source>
         <translation>Locate on Disk</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2757"/>
+        <location filename="../qml/Main.qml" line="5053" />
+        <source>▶ Video</source>
+        <translation>▶ Video</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4322" />
         <source>Move to Recycle Bin</source>
         <translation>Move to Recycle Bin</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2785"/>
+        <location filename="../qml/Main.qml" line="4666" />
+        <source>Move to Recycle Bin (</source>
+        <translation>Move to Recycle Bin (</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4667" />
+        <source>Move to Recycle Bin   Ctrl+D</source>
+        <translation>Move to Recycle Bin   Ctrl+D</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4711" />
+        <source>1 selected  •  </source>
+        <translation>1 selected  •  </translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4711" />
+        <source>1 selected</source>
+        <translation>1 selected</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="4713" />
         <source> selected</source>
         <translation> selected</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2837"/>
+        <location filename="../qml/Main.qml" line="4768" />
         <source>Fit</source>
         <translation>Fit</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2864"/>
+        <location filename="../qml/Main.qml" line="4795" />
         <source>Fill</source>
         <translation>Fill</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2909"/>
+        <location filename="../qml/Main.qml" line="4840" />
         <source>Zoom:</source>
         <translation>Zoom:</translation>
     </message>
 </context>
 <context>
+    <name>MoveToFolderDialog</name>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="37" />
+        <source>Merge Folder "</source>
+        <translation>Merge Folder "</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="37" />
+        <source>"</source>
+        <translation>"</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="40" />
+        <source>Move 1 Item to New Folder</source>
+        <translation>Move 1 Item to New Folder</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="40" />
+        <source>Move %1 Items to New Folder</source>
+        <translation>Move %1 Items to New Folder</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="42" />
+        <source>Move 1 Item to Folder</source>
+        <translation>Move 1 Item to Folder</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="42" />
+        <source>Move %1 Items to Folder</source>
+        <translation>Move %1 Items to Folder</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="46" />
+        <source>Choose a destination folder to move all items into</source>
+        <translation>Choose a destination folder to move all items into</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="47" />
+        <source>Create a new folder on disk and move selected items into it</source>
+        <translation>Create a new folder on disk and move selected items into it</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="48" />
+        <source>Filter existing folders or create a new folder on disk</source>
+        <translation>Filter existing folders or create a new folder on disk</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="132" />
+        <source>Next to current folder (</source>
+        <translation>Next to current folder (</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="134" />
+        <source>Subfolder of current folder (</source>
+        <translation>Subfolder of current folder (</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="137" />
+        <source>Default Import Folder (</source>
+        <translation>Default Import Folder (</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="142" />
+        <source>Watched root (</source>
+        <translation>Watched root (</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="301" />
+        <source>Type to filter folders... (↑/↓ to navigate, Enter to move)</source>
+        <translation>Type to filter folders... (↑/↓ to navigate, Enter to move)</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="333" />
+        <source>Hide New Folder</source>
+        <translation>Hide New Folder</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="333" />
+        <source>+ New Folder</source>
+        <translation>+ New Folder</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="365" />
+        <source>Parent:</source>
+        <translation>Parent:</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="387" />
+        <source>New folder name (e.g. 2024-07 Summer Trip)</source>
+        <translation>New folder name (e.g. 2024-07 Summer Trip)</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="395" />
+        <source>+ Date</source>
+        <translation>+ Date</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="397" />
+        <source>Insert date prefix: </source>
+        <translation>Insert date prefix: </translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="411" />
+        <location filename="../qml/MoveToFolderDialog.qml" line="586" />
+        <source>Create &amp;&amp; Move</source>
+        <translation>Create &amp;&amp; Move</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="489" />
+        <source>Recent</source>
+        <translation>Recent</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="527" />
+        <source>No matching folders found. Click "+ New Folder" to create one.</source>
+        <translation>No matching folders found. Click "+ New Folder" to create one.</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="538" />
+        <source>Move source folder to Recycle Bin once empty</source>
+        <translation>Move source folder to Recycle Bin once empty</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="571" />
+        <source>Double-click or press Enter to move</source>
+        <translation>Double-click or press Enter to move</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="579" />
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="594" />
+        <source>Merge Here</source>
+        <translation>Merge Here</translation>
+    </message>
+    <message>
+        <location filename="../qml/MoveToFolderDialog.qml" line="594" />
+        <source>Move Here</source>
+        <translation>Move Here</translation>
+    </message>
+</context>
+<context>
     <name>OsmMapView</name>
     <message>
-        <location filename="../qml/OsmMapView.qml" line="153"/>
+        <location filename="../qml/OsmMapView.qml" line="153" />
         <source>Re-center on photo</source>
         <translation>Re-center on photo</translation>
     </message>
     <message>
-        <location filename="../qml/OsmMapView.qml" line="174"/>
+        <location filename="../qml/OsmMapView.qml" line="174" />
         <source>© OpenStreetMap contributors</source>
         <translation>© OpenStreetMap contributors</translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <location filename="../src/main.cpp" line="33" />
+        <source>The database schema has changed. Please delete the database folder %1 and restart the application.</source>
+        <translation>The database schema has changed. Please delete the database folder %1 and restart the application.</translation>
     </message>
 </context>
 </TS>
