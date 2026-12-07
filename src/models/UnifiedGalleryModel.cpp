@@ -872,10 +872,20 @@ bool UnifiedGalleryModel::updateMediaProperty(qint64 mediaId, const QString& key
 }
 
 QHash<qint64, int> UnifiedGalleryModel::removeMediaById(qint64 mediaId) {
-    QHash<qint64, int> affectedCounts;
-    if (mediaId <= 0) return affectedCounts;
+    if (mediaId <= 0) return {};
+    return removeMediaByIds({mediaId});
+}
 
-    // Remove from any cached or filtered collections and update counts
+QHash<qint64, int> UnifiedGalleryModel::removeMediaByIds(const QSet<qint64>& mediaIds) {
+    QHash<qint64, int> affectedCounts;
+    if (mediaIds.isEmpty()) return affectedCounts;
+
+    qint64 primaryDeletedColId = 0;
+    int firstDeletedIdxInPrimary = -1;
+    int deletedBeforeAnchor = 0;
+    bool anchorWasDeleted = false;
+
+    // Remove from any cached or filtered collections and update counts in one batch
     for (int i = m_collections.size() - 1; i >= 0; --i) {
         const qint64 colId = m_collections[i].col.id;
         QVector<MediaRecord>* vec = m_hasFilter
@@ -884,13 +894,41 @@ QHash<qint64, int> UnifiedGalleryModel::removeMediaById(qint64 mediaId) {
 
         if (!vec) continue;
         bool removed = false;
+        int firstDeletedHere = -1;
+        int deletedBeforeAnchorHere = 0;
+        bool anchorDeletedHere = false;
+
+        for (int m = 0; m < vec->size(); ++m) {
+            if (mediaIds.contains((*vec)[m].id)) {
+                if (firstDeletedHere < 0) firstDeletedHere = m;
+                if (colId == m_anchorCollectionId && m_anchorMediaIndex >= 0) {
+                    if (m < m_anchorMediaIndex) {
+                        ++deletedBeforeAnchorHere;
+                    } else if (m == m_anchorMediaIndex) {
+                        anchorDeletedHere = true;
+                    }
+                }
+            }
+        }
+
+        if (firstDeletedHere < 0) continue;
+
         for (int m = vec->size() - 1; m >= 0; --m) {
-            if ((*vec)[m].id == mediaId) {
+            if (mediaIds.contains((*vec)[m].id)) {
                 vec->removeAt(m);
                 removed = true;
             }
         }
         if (!removed) continue;
+
+        if (colId == m_anchorCollectionId || primaryDeletedColId == 0) {
+            primaryDeletedColId = colId;
+            firstDeletedIdxInPrimary = firstDeletedHere;
+            if (colId == m_anchorCollectionId) {
+                deletedBeforeAnchor = deletedBeforeAnchorHere;
+                anchorWasDeleted = anchorDeletedHere;
+            }
+        }
 
         m_collections[i].col.itemCount = vec->size();
         affectedCounts.insert(colId, m_collections[i].col.itemCount);
@@ -904,6 +942,31 @@ QHash<qint64, int> UnifiedGalleryModel::removeMediaById(qint64 mediaId) {
     if (!affectedCounts.isEmpty()) {
         recomputeSpans();
         ++m_contentGeneration;
+
+        // Keep viewport positioned at the thumbnail just before the deleted items
+        // instead of letting shifted-up items push the user past the deletion point.
+        if (primaryDeletedColId > 0 && m_collectionIndexMap.contains(primaryDeletedColId)) {
+            const int targetIdx = qMax(0, firstDeletedIdxInPrimary - 1);
+            if (primaryDeletedColId == m_anchorCollectionId) {
+                if (anchorWasDeleted || deletedBeforeAnchor > 0) {
+                    m_anchorMediaIndex = targetIdx;
+                    m_anchorPixelOffset = 0.0;
+                }
+            } else {
+                // Deletions occurred in a collection other than the current anchor;
+                // jump to the thumbnail just before the deletions if not already visible.
+                const auto& span = m_collections[m_collectionIndexMap.value(primaryDeletedColId)];
+                const double rHeight = thumbRowHeight();
+                const int targetRow = targetIdx / m_columns;
+                const double targetY = span.headerY + m_headerHeight + targetRow * rHeight;
+                if (targetY < m_scrollY || targetY + rHeight > m_scrollY + m_viewportHeight) {
+                    m_anchorCollectionId = primaryDeletedColId;
+                    m_anchorMediaIndex = targetIdx;
+                    m_anchorPixelOffset = 0.0;
+                }
+            }
+        }
+
         restoreScrollFromAnchor();
         refreshVisibleSlots();
         emit viewportChanged();

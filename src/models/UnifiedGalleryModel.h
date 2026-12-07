@@ -90,6 +90,7 @@ public:
 
     bool updateMediaProperty(qint64 mediaId, const QString& key, const QVariant& value);
     QHash<qint64, int> removeMediaById(qint64 mediaId);
+    QHash<qint64, int> removeMediaByIds(const QSet<qint64>& mediaIds);
     QHash<qint64, int> moveMediaInPlace(const QHash<qint64, MediaRecord>& movedRecordsById);
 
 signals:

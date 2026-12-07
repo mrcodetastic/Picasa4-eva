@@ -705,13 +705,7 @@ void AppController::deleteItemsFromDisk(const QVariantList& items) {
     }
     if (trayChanged) emit selectionTrayChanged();
 
-    QHash<qint64, int> affectedCollections;
-    for (const auto& t : targets) {
-        const auto affected = m_galleryModel.removeMediaById(t.id);
-        for (auto it = affected.cbegin(); it != affected.cend(); ++it) {
-            affectedCollections.insert(it.key(), it.value());
-        }
-    }
+    const auto affectedCollections = m_galleryModel.removeMediaByIds(targetIds);
     for (auto it = affectedCollections.cbegin(); it != affectedCollections.cend(); ++it) {
         m_collectionModel.updateCollectionItemCount(it.key(), it.value());
     }
