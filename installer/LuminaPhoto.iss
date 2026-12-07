@@ -1,6 +1,6 @@
 ; Picasa 4 (ever) (Picasa4-eva) Windows Installer Script for Inno Setup 6
 #ifndef AppVersion
-  #define AppVersion "1.3.0"
+  #define AppVersion "1.3.1"
 #endif
 
 #define AppName "Picasa 4 (ever)"
