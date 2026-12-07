@@ -1808,7 +1808,7 @@ ApplicationWindow {
             SplitView.fillWidth: true
             color: "#e5e7eb"
 
-            ListView {
+            Item {
                 id: galleryView
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
@@ -1819,8 +1819,6 @@ ApplicationWindow {
                 activeFocusOnTab: true
                 KeyNavigation.tab: videosFilterBtn
                 KeyNavigation.backtab: collectionList
-                model: appController.galleryModel
-                cacheBuffer: 1200
 
                 function ensureMediaVisible(mediaId) {
                     if (!mediaId || mediaId <= 0) return
@@ -1900,7 +1898,6 @@ ApplicationWindow {
                 property real smoothDuration: 0.32
                 property real smoothStartModelY: 0.0
                 property real smoothTargetModelY: 0.0
-                property real savedModelRatio: -1
                 property real wheelRemaining: 0.0
 
                 property bool autoscrollActive: false
@@ -1911,37 +1908,10 @@ ApplicationWindow {
 
                 property real scrollProgress: 0.0
                 property real currentCollectionThumbRatio: 1.0
-                property real resetRestoreModelY: -1
-                property var resetRestoreMediaId: 0
-                property real resetRestoreMediaOffset: 80.0
-                property bool ignoreFilterResetRestore: false
-                property bool restoringFromReset: false
                 property bool lockCollectionFromScroll: false
 
-                function clampContentY(y) {
-                    var minY = galleryView.originY
-                    var maxY = galleryView.originY + Math.max(0, galleryView.contentHeight - galleryView.height)
-                    return Math.max(minY, Math.min(y, maxY))
-                }
-
-                function currentAnchor() {
-                    var probeY = galleryView.contentY + 4
-                    var idx = galleryView.indexAt(galleryView.width * 0.5, probeY)
-                    if (idx < 0) idx = galleryView.indexAt(16, probeY)
-                    if (idx >= 0) {
-                        var item = galleryView.itemAtIndex(idx)
-                        if (item) {
-                            var offsetInRow = galleryView.contentY - item.y
-                            var modelY = appController.galleryModel.yOffsetForRow(idx) + offsetInRow
-                            return { row: idx, itemY: item.y, offsetInRow: offsetInRow, modelY: Math.max(0, modelY) }
-                        }
-                    }
-                    var fallbackModelY = Math.max(0, galleryView.contentY - galleryView.originY)
-                    return { row: 0, itemY: galleryView.originY, offsetInRow: 0, modelY: fallbackModelY }
-                }
-
                 function currentTrueModelY() {
-                    return currentAnchor().modelY
+                    return appController.galleryModel.scrollY
                 }
 
                 function updateScrollMetrics() {
@@ -1950,7 +1920,7 @@ ApplicationWindow {
                     if (totalH <= viewH + 1) {
                         galleryView.scrollProgress = 0.0
                         galleryView.currentCollectionThumbRatio = 1.0
-                        if (window.settingsReady && !galleryView.restoringFromReset && !galleryView.lockCollectionFromScroll && !smoothScrollAnim.running && totalH > 0) {
+                        if (window.settingsReady && !galleryView.lockCollectionFromScroll && !smoothScrollAnim.running && totalH > 0) {
                             var shortColId = appController.galleryModel.collectionIdAtY(Math.min(totalH - 1, 120))
                             if (shortColId > 0 && shortColId !== window.lastCollectionId) {
                                 window.lastCollectionId = shortColId
@@ -1960,7 +1930,7 @@ ApplicationWindow {
                         return
                     }
                     var maxModelY = Math.max(1, totalH - viewH)
-                    var curModelY = Math.max(0, Math.min(currentTrueModelY(), maxModelY))
+                    var curModelY = Math.max(0, Math.min(appController.galleryModel.scrollY, maxModelY))
                     galleryView.scrollProgress = curModelY / maxModelY
 
                     // Probe slightly below the top edge so the thumb reflects the main collection in view
@@ -1968,7 +1938,7 @@ ApplicationWindow {
                     var colH = appController.galleryModel.collectionHeightAtY(probeModelY)
                     var rawRatio = viewH / Math.max(1, colH)
                     galleryView.currentCollectionThumbRatio = Math.max(0.08, Math.min(0.50, rawRatio))
-                    if (window.settingsReady && !galleryView.restoringFromReset && !galleryView.lockCollectionFromScroll && !smoothScrollAnim.running) {
+                    if (window.settingsReady && !galleryView.lockCollectionFromScroll && !smoothScrollAnim.running) {
                         var curColId = appController.galleryModel.collectionIdAtY(probeModelY)
                         if (curColId > 0 && curColId !== window.lastCollectionId) {
                             window.lastCollectionId = curColId
@@ -1996,69 +1966,29 @@ ApplicationWindow {
                     stopSmoothScroll()
                     stopWheelScroll()
                     stopAutoscroll()
-                    galleryView.cancelFlick()
                 }
 
                 function jumpImmediateToModelY(targetModelY) {
-                    var totalH = appController.galleryModel.totalContentHeight()
-                    var maxModelY = Math.max(0, totalH - galleryView.height)
-                    var clampedModelY = Math.max(0, Math.min(targetModelY, maxModelY))
-                    var rowIdx = appController.galleryModel.rowAtY(clampedModelY)
-                    if (rowIdx < 0) return
-                    var rowModelY = appController.galleryModel.yOffsetForRow(rowIdx)
-                    var offsetInRow = clampedModelY - rowModelY
-                    galleryView.positionViewAtIndex(rowIdx, ListView.Beginning)
-                    var item = galleryView.itemAtIndex(rowIdx)
-                    if (item) {
-                        galleryView.contentY = galleryView.clampContentY(item.y + offsetInRow)
-                    }
+                    appController.galleryModel.setScrollY(targetModelY)
                     galleryView.updateScrollMetrics()
-                }
-
-                function preserveScrollAndRun(fn) {
-                    if (!window.settingsReady) {
-                        fn()
-                        return
-                    }
-                    var totalH = appController.galleryModel.totalContentHeight()
-                    var denom = Math.max(1, totalH - height)
-                    if (savedModelRatio < 0) {
-                        var curY = currentTrueModelY()
-                        savedModelRatio = curY > 0 ? Math.min(1.0, curY / denom) : 0.0
-                    }
-                    stopAllScrolling()
-                    fn()
-                    Qt.callLater(function() {
-                        if (galleryView.savedModelRatio >= 0) {
-                            var newTotal = appController.galleryModel.totalContentHeight()
-                            var newMax = Math.max(0, newTotal - galleryView.height)
-                            galleryView.jumpImmediateToModelY(galleryView.savedModelRatio * newMax)
-                            galleryView.savedModelRatio = -1
-                        }
-                    })
+                    preloadTimer.restart()
                 }
 
                 function scrollToRow(rowIdx) {
                     if (rowIdx < 0) return
                     stopWheelScroll()
                     stopAutoscroll()
-                    galleryView.cancelFlick()
 
                     var totalH = appController.galleryModel.totalContentHeight()
                     var maxModelY = Math.max(0, totalH - galleryView.height)
                     var rowModelY = appController.galleryModel.yOffsetForRow(rowIdx)
                     var targetModelY = Math.max(0, Math.min(rowModelY, maxModelY))
-                    var startModelY = currentTrueModelY()
+                    var startModelY = appController.galleryModel.scrollY
 
                     if (Math.abs(targetModelY - startModelY) < 1.5) {
                         smoothScrollAnim.running = false
                         smoothTargetRow = -1
-                        var existingItem = galleryView.itemAtIndex(rowIdx)
-                        if (existingItem) {
-                            galleryView.contentY = galleryView.clampContentY(existingItem.y + (targetModelY - rowModelY))
-                        } else {
-                            jumpImmediateToModelY(targetModelY)
-                        }
+                        jumpImmediateToModelY(targetModelY)
                         return
                     }
 
@@ -2131,7 +2061,7 @@ ApplicationWindow {
 
                 Timer {
                     id: gridResizeTimer
-                    interval: 80
+                    interval: 40
                     repeat: false
                     onTriggered: galleryView.applyGridLayout(true)
                 }
@@ -2142,13 +2072,7 @@ ApplicationWindow {
                     var grid = computeGridLayout(width, window.thumbZoomValue)
                     if (appController.galleryModel.columns !== grid.columns
                             || Math.abs(appController.galleryModel.thumbSize - grid.thumbSize) > 0.5) {
-                        if (preserveScroll) {
-                            preserveScrollAndRun(function() {
-                                appController.galleryModel.setGridLayout(grid.columns, grid.thumbSize)
-                            })
-                        } else {
-                            appController.galleryModel.setGridLayout(grid.columns, grid.thumbSize)
-                        }
+                        appController.galleryModel.setGridLayout(grid.columns, grid.thumbSize)
                     }
                 }
 
@@ -2158,94 +2082,29 @@ ApplicationWindow {
                     }
                 }
 
-                onHeightChanged: updateScrollMetrics()
-
-                Component.onCompleted: Qt.callLater(updateScrollMetrics)
-
-                onContentYChanged: {
-                    updateScrollMetrics()
-                    preloadTimer.restart()
+                onHeightChanged: {
+                    if (height > 0) {
+                        appController.galleryModel.setViewportHeight(height)
+                        updateScrollMetrics()
+                    }
                 }
 
-                Connections {
-                    target: appController
-                    function onFilterChanged() {
-                        galleryView.ignoreFilterResetRestore = true
-                        galleryView.resetRestoreModelY = -1
-                        galleryView.resetRestoreMediaId = 0
+                Component.onCompleted: {
+                    if (height > 0) {
+                        appController.galleryModel.setViewportHeight(height)
                     }
-                    function onSortChanged() {
-                        galleryView.ignoreFilterResetRestore = true
-                        galleryView.resetRestoreModelY = -1
-                        galleryView.resetRestoreMediaId = 0
-                    }
+                    Qt.callLater(updateScrollMetrics)
                 }
 
                 Connections {
                     target: appController.galleryModel
-                    function onModelAboutToBeReset() {
-                        if (!window.settingsReady) return
-                        if (galleryView.ignoreFilterResetRestore) {
-                            galleryView.ignoreFilterResetRestore = false
-                            galleryView.resetRestoreModelY = -1
-                            galleryView.resetRestoreMediaId = 0
-                            return
-                        }
-                        if (galleryView.savedModelRatio < 0) {
-                            var curY = galleryView.currentTrueModelY()
-                            galleryView.resetRestoreModelY = curY
-                            galleryView.resetRestoreMediaId = 0
-                            if (window.lastSelectedItem && window.lastSelectedItem.id) {
-                                var selRow = appController.galleryModel.rowIndexForMedia(window.lastSelectedItem.id)
-                                if (selRow >= 0) {
-                                    var selY = appController.galleryModel.yOffsetForRow(selRow)
-                                    if (selY >= curY - 120 && selY <= curY + galleryView.height) {
-                                        galleryView.resetRestoreMediaId = window.lastSelectedItem.id
-                                        galleryView.resetRestoreMediaOffset = selY - curY
-                                    }
-                                }
-                            }
-                            galleryView.restoringFromReset = true
-                        }
+                    function onViewportChanged() {
+                        galleryView.updateScrollMetrics()
+                        preloadTimer.restart()
                     }
-                    function onModelReset() {
-                        if (!window.settingsReady) {
-                            Qt.callLater(galleryView.updateScrollMetrics)
-                            return
-                        }
-                        if (galleryView.resetRestoreModelY >= 0 || galleryView.resetRestoreMediaId > 0) {
-                            var targetY = galleryView.resetRestoreModelY
-                            var mediaId = galleryView.resetRestoreMediaId
-                            var mediaOffset = galleryView.resetRestoreMediaOffset
-                            galleryView.resetRestoreModelY = -1
-                            galleryView.resetRestoreMediaId = 0
-                            var finalY = targetY
-                            if (mediaId > 0) {
-                                var newRow = appController.galleryModel.rowIndexForMedia(mediaId)
-                                if (newRow >= 0) {
-                                    finalY = Math.max(0, appController.galleryModel.yOffsetForRow(newRow) - mediaOffset)
-                                }
-                            }
-                            // Defer until after ListView finishes its own internal modelReset layout pass
-                            // (otherwise ListView resets contentY back to 0 right after this signal handler).
-                            Qt.callLater(function() {
-                                if (finalY >= 0) {
-                                    galleryView.jumpImmediateToModelY(finalY)
-                                }
-                                galleryView.restoringFromReset = false
-                                galleryView.updateScrollMetrics()
-                                if (window.lastCollectionId > 0) {
-                                    collectionList.ensureCollectionVisible(window.lastCollectionId)
-                                }
-                            })
-                        } else {
-                            galleryView.restoringFromReset = false
-                            Qt.callLater(galleryView.updateScrollMetrics)
-                        }
+                    function onGridLayoutChanged() {
+                        galleryView.updateScrollMetrics()
                     }
-                    function onGridLayoutChanged() { Qt.callLater(galleryView.updateScrollMetrics) }
-                    function onRowsRemoved() { Qt.callLater(galleryView.updateScrollMetrics) }
-                    function onRowsInserted() { Qt.callLater(galleryView.updateScrollMetrics) }
                 }
 
                 Timer {
@@ -2270,34 +2129,11 @@ ApplicationWindow {
                         var desiredModelY = galleryView.smoothStartModelY
                                             + (galleryView.smoothTargetModelY - galleryView.smoothStartModelY) * easedT
 
-                        var targetRow = galleryView.smoothTargetRow
-                        var rowModelY = appController.galleryModel.yOffsetForRow(targetRow)
-                        var targetItem = galleryView.itemAtIndex(targetRow)
-
-                        if (targetItem) {
-                            var desiredContentY = targetItem.y + (desiredModelY - rowModelY)
-                            galleryView.contentY = galleryView.clampContentY(desiredContentY)
-                        } else {
-                            var anchor = galleryView.currentAnchor()
-                            var delta = desiredModelY - anchor.modelY
-                            var minY = galleryView.originY
-                            var maxY = galleryView.originY + Math.max(0, galleryView.contentHeight - galleryView.height)
-                            var candidateY = galleryView.contentY + delta
-                            if (Math.abs(delta) > galleryView.height * 2.5 || candidateY <= minY || candidateY >= maxY) {
-                                galleryView.jumpImmediateToModelY(desiredModelY)
-                            } else {
-                                galleryView.contentY = candidateY
-                            }
-                        }
+                        appController.galleryModel.setScrollY(desiredModelY)
 
                         if (t >= 1.0) {
                             running = false
-                            var finalItem = galleryView.itemAtIndex(targetRow)
-                            if (finalItem) {
-                                galleryView.contentY = galleryView.clampContentY(finalItem.y + (galleryView.smoothTargetModelY - rowModelY))
-                            } else {
-                                galleryView.jumpImmediateToModelY(galleryView.smoothTargetModelY)
-                            }
+                            appController.galleryModel.setScrollY(galleryView.smoothTargetModelY)
                             galleryView.smoothTargetRow = -1
                             galleryView.updateScrollMetrics()
                         }
@@ -2320,10 +2156,10 @@ ApplicationWindow {
                         if (Math.abs(galleryView.wheelRemaining - step) < 0.5) {
                             step = galleryView.wheelRemaining
                         }
-                        var nextY = galleryView.contentY + step
-                        var clampedY = galleryView.clampContentY(nextY)
-                        galleryView.contentY = clampedY
-                        if (Math.abs(clampedY - nextY) > 0.5) {
+                        var prevY = appController.galleryModel.scrollY
+                        appController.galleryModel.scrollBy(step)
+                        var actualDelta = appController.galleryModel.scrollY - prevY
+                        if (Math.abs(actualDelta - step) > 0.5) {
                             galleryView.wheelRemaining = 0.0
                             running = false
                         } else {
@@ -2343,7 +2179,7 @@ ApplicationWindow {
                         var eff = Math.abs(dy) - 12
                         var speed = Math.min(12000.0, (eff * 4.5) + (eff * eff * 0.045))
                         var step = (dy > 0 ? 1 : -1) * speed * dt
-                        galleryView.contentY = galleryView.clampContentY(galleryView.contentY + step)
+                        appController.galleryModel.scrollBy(step)
                     }
                 }
 
@@ -2357,12 +2193,11 @@ ApplicationWindow {
                         galleryView.lockCollectionFromScroll = false
                         galleryView.stopSmoothScroll()
                         galleryView.stopAutoscroll()
-                        galleryView.cancelFlick()
 
                         if (event.pixelDelta && event.pixelDelta.y !== 0) {
                             galleryView.stopWheelScroll()
                             var pixelStep = -event.pixelDelta.y * 2.2
-                            galleryView.contentY = galleryView.clampContentY(galleryView.contentY + pixelStep)
+                            appController.galleryModel.scrollBy(pixelStep)
                         } else if (event.angleDelta && event.angleDelta.y !== 0) {
                             var notches = event.angleDelta.y / 120.0
                             var stepPerNotch = Math.max(280, (appController.galleryModel.thumbSize + 16) * 1.75)
@@ -2398,7 +2233,6 @@ ApplicationWindow {
                             galleryView.lockCollectionFromScroll = false
                             galleryView.stopSmoothScroll()
                             galleryView.stopWheelScroll()
-                            galleryView.cancelFlick()
                             galleryView.forceActiveFocus()
                             galleryView.autoscrollOriginX = mouse.x
                             galleryView.autoscrollOriginY = mouse.y
@@ -2468,13 +2302,21 @@ ApplicationWindow {
                     }
                 }
 
-                delegate: Item {
-                    width: galleryView.width
-                    height: model.rowHeight
+                // Fixed recycled pool of on-screen rows (Picasa 3 anchor-based virtual viewport)
+                Repeater {
+                    id: viewportRowPool
+                    model: appController.galleryModel
 
-                    // Collection Header Row
-                    Rectangle {
-                        visible: model.isHeader
+                    delegate: Item {
+                        visible: model.slotVisible
+                        x: 0
+                        y: model.slotY
+                        width: galleryView.width
+                        height: model.rowHeight
+
+                        // Collection Header Row
+                        Rectangle {
+                            visible: model.isHeader
                         anchors.fill: parent
                         anchors.margins: 6
                         color: "#f8fafc"
@@ -2762,6 +2604,7 @@ ApplicationWindow {
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

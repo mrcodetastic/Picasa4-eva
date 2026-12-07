@@ -1,27 +1,19 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QCache>
+#include <QHash>
 #include <QVariantList>
+#include <QVector>
 #include "db/DatabaseManager.h"
-
-struct GalleryRow {
-    bool isHeader = false;
-    qint64 collectionId = 0;
-    QString collectionType;
-    QString title;
-    QString dateText;
-    QString description;
-    QString sourcePath;
-    int itemCount = 0;
-    double yOffset = 0.0;
-    double rowHeight = 0.0;
-    QVariantList items; // For thumbnail rows
-};
 
 class UnifiedGalleryModel : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int columns READ columns WRITE setColumns NOTIFY gridLayoutChanged)
     Q_PROPERTY(double thumbSize READ thumbSize WRITE setThumbSize NOTIFY gridLayoutChanged)
+    Q_PROPERTY(double scrollY READ scrollY WRITE setScrollY NOTIFY viewportChanged)
+    Q_PROPERTY(double viewportHeight READ viewportHeight WRITE setViewportHeight NOTIFY viewportChanged)
+    Q_PROPERTY(double contentHeight READ totalContentHeight NOTIFY viewportChanged)
 
 public:
     enum Roles {
@@ -34,7 +26,9 @@ public:
         SourcePathRole,
         ItemCountRole,
         ItemsRole,
-        RowHeightRole
+        RowHeightRole,
+        SlotVisibleRole,
+        SlotYRole
     };
 
     explicit UnifiedGalleryModel(QObject* parent = nullptr);
@@ -49,6 +43,13 @@ public:
     double thumbSize() const { return m_thumbSize; }
     void setThumbSize(double sz);
     Q_INVOKABLE void setGridLayout(int cols, double sz);
+
+    double scrollY() const { return m_scrollY; }
+    Q_INVOKABLE void setScrollY(double y);
+    Q_INVOKABLE void scrollBy(double deltaY);
+
+    double viewportHeight() const { return m_viewportHeight; }
+    Q_INVOKABLE void setViewportHeight(double h);
 
     QVector<CollectionRecord> rebuild(DatabaseManager* db, const QVector<CollectionRecord>& collections,
                                       const QString& searchFilter, bool starredOnly, bool showHidden,
@@ -84,26 +85,81 @@ public:
 
 signals:
     void gridLayoutChanged();
+    void viewportChanged();
 
 private:
-    void recalculateLayout();
-    void updateRowHeightsOnly();
-    void rebuildOffsetsOnly();
+    static constexpr int POOL_SIZE = 32;
+    static constexpr double HEADER_HEIGHT = 76.0;
+    static constexpr double ROW_VERTICAL_PADDING = 16.0;
 
-    struct CachedCollection {
+    struct CollectionSpan {
         CollectionRecord col;
-        QVector<MediaRecord> media;
+        QString dateText;
+        int headerRow = 0;
+        int thumbRowCount = 0;
+        double headerY = 0.0;
+        double totalHeight = 0.0;
     };
 
-    QVector<CachedCollection> m_source;
-    QVector<GalleryRow> m_rows;
-    QVector<double> m_headerYOffsets;
-    QVector<int> m_headerRows;
-    QVector<double> m_collectionHeights;
-    QHash<qint64, double> m_collectionYMap;
-    QHash<qint64, int> m_collectionRowMap;
+    struct ViewportSlot {
+        bool visible = false;
+        double y = 0.0;
+        double rowHeight = 0.0;
+        bool isHeader = false;
+        qint64 collectionId = 0;
+        QString collectionType;
+        QString title;
+        QString dateText;
+        QString description;
+        QString sourcePath;
+        int itemCount = 0;
+        QVariantList items;
+        int assignedLogicalRow = -1;
+        quint64 assignedGeneration = 0;
+    };
+
+    double thumbRowHeight() const { return m_thumbSize + ROW_VERTICAL_PADDING; }
+    double maxScrollY() const { return qMax(0.0, m_totalHeight - m_viewportHeight); }
+
+    void recomputeSpans();
+    void updateAnchorFromScroll();
+    void restoreScrollFromAnchor();
+    void refreshVisibleSlots();
+
+    int collectionIndexAtY(double y) const;
+    int collectionIndexForRow(int logicalRow) const;
+    const QVector<MediaRecord>& mediaForCollection(int colIdx) const;
+    QVariantMap makeItemMap(const CollectionRecord& col, const MediaRecord& m) const;
+    bool locateMedia(qint64 mediaId, int& outColIdx, int& outMediaIdx) const;
+
+    DatabaseManager* m_db = nullptr;
+    QString m_searchFilter;
+    bool m_hasFilter = false;
+    bool m_starredOnly = false;
+    bool m_showHidden = false;
+    bool m_videosOnly = false;
+    bool m_geotaggedOnly = false;
+    int m_mediaSortMode = 0;
+    bool m_mediaSortReversed = false;
+
+    QVector<CollectionSpan> m_collections;
+    QHash<qint64, int> m_collectionIndexMap;
+    int m_totalLogicalRows = 0;
+    double m_totalHeight = 0.0;
+
+    mutable QCache<qint64, QVector<MediaRecord>> m_mediaCache;
+    QHash<qint64, QVector<MediaRecord>> m_filteredMedia;
+
+    QVector<ViewportSlot> m_slots;
+    quint64 m_contentGeneration = 1;
+
     int m_columns = 5;
     double m_thumbSize = 180.0;
-    double m_totalHeight = 0.0;
-    static constexpr double HEADER_HEIGHT = 76.0;
+    double m_scrollY = 0.0;
+    double m_viewportHeight = 800.0;
+
+    // Anchor: keeps the exact visible photo pinned when background scans or resizes occur
+    qint64 m_anchorCollectionId = 0;
+    int m_anchorMediaIndex = -1;
+    double m_anchorPixelOffset = 0.0;
 };

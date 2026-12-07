@@ -1,112 +1,9 @@
 #include "UnifiedGalleryModel.h"
+
 #include <QDateTime>
 #include <QUrl>
 #include <algorithm>
-
-UnifiedGalleryModel::UnifiedGalleryModel(QObject* parent) : QAbstractListModel(parent) {}
-
-int UnifiedGalleryModel::rowCount(const QModelIndex& parent) const {
-    if (parent.isValid()) return 0;
-    return m_rows.size();
-}
-
-QVariant UnifiedGalleryModel::data(const QModelIndex& index, int role) const {
-    if (!index.isValid() || index.row() >= m_rows.size()) return {};
-    const auto& r = m_rows[index.row()];
-    switch (role) {
-        case IsHeaderRole: return r.isHeader;
-        case CollectionIdRole: return r.collectionId;
-        case CollectionTypeRole: return r.collectionType;
-        case TitleRole: return r.title;
-        case DateTextRole: return r.dateText;
-        case DescriptionRole: return r.description;
-        case SourcePathRole: return r.sourcePath;
-        case ItemCountRole: return r.itemCount;
-        case ItemsRole: return r.items;
-        case RowHeightRole: return r.rowHeight;
-        default: return {};
-    }
-}
-
-QHash<int, QByteArray> UnifiedGalleryModel::roleNames() const {
-    return {
-        {IsHeaderRole, "isHeader"},
-        {CollectionIdRole, "collectionId"},
-        {CollectionTypeRole, "collectionType"},
-        {TitleRole, "title"},
-        {DateTextRole, "dateText"},
-        {DescriptionRole, "description"},
-        {SourcePathRole, "sourcePath"},
-        {ItemCountRole, "itemCount"},
-        {ItemsRole, "items"},
-        {RowHeightRole, "rowHeight"}
-    };
-}
-
-void UnifiedGalleryModel::setColumns(int cols) {
-    cols = qMax(1, cols);
-    if (m_columns != cols) {
-        m_columns = cols;
-        recalculateLayout();
-        emit gridLayoutChanged();
-    }
-}
-
-void UnifiedGalleryModel::setThumbSize(double sz) {
-    sz = qBound(80.0, sz, 480.0);
-    if (!qFuzzyCompare(m_thumbSize, sz)) {
-        m_thumbSize = sz;
-        updateRowHeightsOnly();
-        emit gridLayoutChanged();
-    }
-}
-
-void UnifiedGalleryModel::setGridLayout(int cols, double sz) {
-    cols = qMax(1, cols);
-    sz = qBound(80.0, sz, 480.0);
-    const bool colsChanged = (m_columns != cols);
-    const bool thumbChanged = !qFuzzyCompare(m_thumbSize, sz);
-    if (!colsChanged && !thumbChanged) return;
-
-    m_columns = cols;
-    m_thumbSize = sz;
-    if (colsChanged) {
-        recalculateLayout();
-    } else {
-        updateRowHeightsOnly();
-    }
-    emit gridLayoutChanged();
-}
-
-QVector<CollectionRecord> UnifiedGalleryModel::rebuild(DatabaseManager* db, const QVector<CollectionRecord>& collections,
-                                                       const QString& searchFilter, bool starredOnly, bool showHidden,
-                                                       bool videosOnly, bool geotaggedOnly,
-                                                       int mediaSortMode, bool mediaSortReversed) {
-    m_source.clear();
-    QVector<CollectionRecord> matchedCols;
-    const QString trimmed = searchFilter.trimmed();
-    const bool hasFilter = !trimmed.isEmpty() || starredOnly || videosOnly || geotaggedOnly;
-
-    for (const auto& c : collections) {
-        const bool titleMatches = !trimmed.isEmpty() &&
-            (c.name.contains(trimmed, Qt::CaseInsensitive) ||
-             c.description.contains(trimmed, Qt::CaseInsensitive));
-
-        // If the collection/album title matches the search query, show all items in it (still applying toggle filters)
-        const QString itemSearch = titleMatches ? QString() : trimmed;
-        auto media = db->getMediaForCollection(c.id, c.type, itemSearch, starredOnly, showHidden,
-                                               mediaSortMode, mediaSortReversed, videosOnly, geotaggedOnly);
-
-        if (!media.isEmpty() || (!hasFilter && c.type == "album") || (titleMatches && !starredOnly && !videosOnly && !geotaggedOnly)) {
-            CollectionRecord filteredCol = c;
-            filteredCol.itemCount = media.size();
-            m_source.push_back({filteredCol, media});
-            matchedCols.push_back(filteredCol);
-        }
-    }
-    recalculateLayout();
-    return matchedCols;
-}
+#include <cmath>
 
 namespace {
 QString formatDateRange(qint64 minEpoch, qint64 maxEpoch, qint64 fallbackEpoch) {
@@ -133,193 +30,779 @@ QString formatDateRange(qint64 minEpoch, qint64 maxEpoch, qint64 fallbackEpoch) 
 }
 } // namespace
 
-void UnifiedGalleryModel::recalculateLayout() {
-    beginResetModel();
-    m_rows.clear();
-    m_headerYOffsets.clear();
-    m_headerRows.clear();
-    m_collectionHeights.clear();
-    m_collectionYMap.clear();
-    m_collectionRowMap.clear();
-    m_totalHeight = 0.0;
+UnifiedGalleryModel::UnifiedGalleryModel(QObject* parent)
+    : QAbstractListModel(parent), m_mediaCache(16), m_slots(POOL_SIZE) {}
 
-    double currentY = 0.0;
-    const double thumbRowHeight = m_thumbSize + 16.0;
-
-    for (const auto& entry : m_source) {
-        const double collectionStartY = currentY;
-        qint64 minD = 0;
-        qint64 maxD = 0;
-        for (const auto& m : entry.media) {
-            qint64 d = m.dateTaken > 0 ? m.dateTaken : m.fileMtime;
-            if (d > 0) {
-                if (minD == 0 || d < minD) minD = d;
-                if (maxD == 0 || d > maxD) maxD = d;
-            }
-        }
-        if (minD == 0) minD = entry.col.minDate;
-        if (maxD == 0) maxD = entry.col.maxDate;
-
-        GalleryRow header;
-        header.isHeader = true;
-        header.collectionId = entry.col.id;
-        header.collectionType = entry.col.type;
-        header.title = entry.col.name;
-        header.dateText = formatDateRange(minD, maxD, entry.col.displayDate);
-        header.description = entry.col.description;
-        header.sourcePath = entry.col.sourcePath;
-        header.itemCount = entry.media.size();
-        header.yOffset = currentY;
-        header.rowHeight = HEADER_HEIGHT;
-
-        m_headerYOffsets.push_back(currentY);
-        m_headerRows.push_back(m_rows.size());
-        m_collectionYMap.insert(entry.col.id, currentY);
-        m_collectionRowMap.insert(entry.col.id, m_rows.size());
-        m_rows.push_back(header);
-        currentY += HEADER_HEIGHT;
-
-        for (int i = 0; i < entry.media.size(); i += m_columns) {
-            GalleryRow row;
-            row.isHeader = false;
-            row.collectionId = entry.col.id;
-            row.yOffset = currentY;
-            row.rowHeight = thumbRowHeight;
-
-            for (int j = i; j < qMin(i + m_columns, entry.media.size()); ++j) {
-                const auto& m = entry.media[j];
-                QString encodedPath = QString::fromUtf8(QUrl::toPercentEncoding(m.fullPath));
-                QVariantMap map;
-                map["id"] = m.id;
-                map["collectionId"] = entry.col.id;
-                map["collectionType"] = entry.col.type;
-                map["collectionName"] = entry.col.name;
-                map["filename"] = m.filename;
-                map["fullPath"] = m.fullPath;
-                map["thumbUrl"] = "image://thumb/" + encodedPath;
-                map["mediaUrlBase"] = "image://media/" + encodedPath;
-                map["fileSize"] = m.fileSize;
-                map["width"] = m.width;
-                map["height"] = m.height;
-                map["rotation"] = m.rotation;
-                map["isStarred"] = m.isStarred;
-                map["isHidden"] = m.isHidden;
-                map["hasGps"] = m.hasGps;
-                map["mediaType"] = m.mediaType;
-                map["editStackJson"] = m.editStackJson;
-                row.items.push_back(map);
-            }
-            m_rows.push_back(row);
-            currentY += thumbRowHeight;
-        }
-
-        m_collectionHeights.push_back(currentY - collectionStartY);
-    }
-
-    m_totalHeight = currentY;
-    endResetModel();
+int UnifiedGalleryModel::rowCount(const QModelIndex& parent) const {
+    if (parent.isValid()) return 0;
+    return POOL_SIZE;
 }
 
-void UnifiedGalleryModel::updateRowHeightsOnly() {
-    if (m_rows.isEmpty()) return;
+QVariant UnifiedGalleryModel::data(const QModelIndex& index, int role) const {
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_slots.size()) return {};
+    const auto& s = m_slots[index.row()];
+    switch (role) {
+        case IsHeaderRole: return s.isHeader;
+        case CollectionIdRole: return s.collectionId;
+        case CollectionTypeRole: return s.collectionType;
+        case TitleRole: return s.title;
+        case DateTextRole: return s.dateText;
+        case DescriptionRole: return s.description;
+        case SourcePathRole: return s.sourcePath;
+        case ItemCountRole: return s.itemCount;
+        case ItemsRole: return s.items;
+        case RowHeightRole: return s.rowHeight;
+        case SlotVisibleRole: return s.visible;
+        case SlotYRole: return s.y;
+        default: return {};
+    }
+}
 
-    m_headerYOffsets.clear();
-    m_collectionHeights.clear();
-    m_collectionYMap.clear();
+QHash<int, QByteArray> UnifiedGalleryModel::roleNames() const {
+    return {
+        {IsHeaderRole, "isHeader"},
+        {CollectionIdRole, "collectionId"},
+        {CollectionTypeRole, "collectionType"},
+        {TitleRole, "title"},
+        {DateTextRole, "dateText"},
+        {DescriptionRole, "description"},
+        {SourcePathRole, "sourcePath"},
+        {ItemCountRole, "itemCount"},
+        {ItemsRole, "items"},
+        {RowHeightRole, "rowHeight"},
+        {SlotVisibleRole, "slotVisible"},
+        {SlotYRole, "slotY"}
+    };
+}
 
-    const double thumbRowHeight = m_thumbSize + 16.0;
-    double currentY = 0.0;
-    double colStartY = 0.0;
-    bool inCol = false;
+void UnifiedGalleryModel::setColumns(int cols) {
+    setGridLayout(cols, m_thumbSize);
+}
 
-    for (auto& r : m_rows) {
-        r.yOffset = currentY;
-        if (r.isHeader) {
-            if (inCol) {
-                m_collectionHeights.push_back(currentY - colStartY);
+void UnifiedGalleryModel::setThumbSize(double sz) {
+    setGridLayout(m_columns, sz);
+}
+
+void UnifiedGalleryModel::setGridLayout(int cols, double sz) {
+    cols = qMax(1, cols);
+    sz = qBound(80.0, sz, 480.0);
+    const bool colsChanged = (m_columns != cols);
+    const bool thumbChanged = !qFuzzyCompare(m_thumbSize, sz);
+    if (!colsChanged && !thumbChanged) return;
+
+    m_columns = cols;
+    m_thumbSize = sz;
+    recomputeSpans();
+    restoreScrollFromAnchor();
+    if (colsChanged) {
+        ++m_contentGeneration;
+    } else {
+        // Row items did not change — just update row heights on active slots
+        const double rHeight = thumbRowHeight();
+        for (int i = 0; i < m_slots.size(); ++i) {
+            if (m_slots[i].visible && !m_slots[i].isHeader) {
+                m_slots[i].rowHeight = rHeight;
+                emit dataChanged(index(i), index(i), {RowHeightRole});
             }
-            colStartY = currentY;
-            inCol = true;
-            m_headerYOffsets.push_back(currentY);
-            m_collectionYMap.insert(r.collectionId, currentY);
+        }
+    }
+    refreshVisibleSlots();
+    emit gridLayoutChanged();
+    emit viewportChanged();
+}
+
+void UnifiedGalleryModel::setScrollY(double y) {
+    const double clamped = qBound(0.0, y, maxScrollY());
+    if (qFuzzyCompare(m_scrollY + 1.0, clamped + 1.0)) return;
+    m_scrollY = clamped;
+    updateAnchorFromScroll();
+    refreshVisibleSlots();
+    emit viewportChanged();
+}
+
+void UnifiedGalleryModel::scrollBy(double deltaY) {
+    setScrollY(m_scrollY + deltaY);
+}
+
+void UnifiedGalleryModel::setViewportHeight(double h) {
+    h = qMax(1.0, h);
+    if (qFuzzyCompare(m_viewportHeight, h)) return;
+    m_viewportHeight = h;
+    m_scrollY = qBound(0.0, m_scrollY, maxScrollY());
+    refreshVisibleSlots();
+    emit viewportChanged();
+}
+
+QVector<CollectionRecord> UnifiedGalleryModel::rebuild(DatabaseManager* db, const QVector<CollectionRecord>& collections,
+                                                       const QString& searchFilter, bool starredOnly, bool showHidden,
+                                                       bool videosOnly, bool geotaggedOnly,
+                                                       int mediaSortMode, bool mediaSortReversed) {
+    const QString trimmed = searchFilter.trimmed();
+    const bool hasFilter = !trimmed.isEmpty() || starredOnly || videosOnly || geotaggedOnly;
+
+    const bool queryChanged = (m_searchFilter != trimmed)
+        || (m_starredOnly != starredOnly)
+        || (m_showHidden != showHidden)
+        || (m_videosOnly != videosOnly)
+        || (m_geotaggedOnly != geotaggedOnly)
+        || (m_mediaSortMode != mediaSortMode)
+        || (m_mediaSortReversed != mediaSortReversed);
+
+    m_db = db;
+    m_searchFilter = trimmed;
+    m_hasFilter = hasFilter;
+    m_starredOnly = starredOnly;
+    m_showHidden = showHidden;
+    m_videosOnly = videosOnly;
+    m_geotaggedOnly = geotaggedOnly;
+    m_mediaSortMode = mediaSortMode;
+    m_mediaSortReversed = mediaSortReversed;
+
+    m_collections.clear();
+    m_filteredMedia.clear();
+    m_mediaCache.clear();
+
+    QVector<CollectionRecord> matchedCols;
+    m_collections.reserve(collections.size());
+    matchedCols.reserve(collections.size());
+
+    if (!hasFilter) {
+        // Fast path: ZERO media_items queries! Only load lightweight collection headers + counts.
+        for (const auto& c : collections) {
+            if (c.itemCount > 0 || c.type == "album") {
+                CollectionSpan span;
+                span.col = c;
+                span.dateText = formatDateRange(c.minDate, c.maxDate, c.displayDate);
+                m_collections.push_back(std::move(span));
+                matchedCols.push_back(c);
+            }
+        }
+    } else {
+        for (const auto& c : collections) {
+            const bool titleMatches = !trimmed.isEmpty() &&
+                (c.name.contains(trimmed, Qt::CaseInsensitive) ||
+                 c.description.contains(trimmed, Qt::CaseInsensitive));
+            const QString itemSearch = titleMatches ? QString() : trimmed;
+            auto media = db->getMediaForCollection(c.id, c.type, itemSearch, starredOnly, showHidden,
+                                                   mediaSortMode, mediaSortReversed, videosOnly, geotaggedOnly);
+            if (!media.isEmpty() || (titleMatches && !starredOnly && !videosOnly && !geotaggedOnly)) {
+                CollectionRecord filteredCol = c;
+                filteredCol.itemCount = media.size();
+                CollectionSpan span;
+                span.col = filteredCol;
+                span.dateText = formatDateRange(c.minDate, c.maxDate, c.displayDate);
+                m_collections.push_back(std::move(span));
+                m_filteredMedia.insert(filteredCol.id, std::move(media));
+                matchedCols.push_back(filteredCol);
+            }
+        }
+    }
+
+    recomputeSpans();
+    ++m_contentGeneration;
+
+    if (queryChanged) {
+        m_scrollY = 0.0;
+        updateAnchorFromScroll();
+    } else if (m_anchorCollectionId > 0) {
+        restoreScrollFromAnchor();
+    } else {
+        m_scrollY = qBound(0.0, m_scrollY, maxScrollY());
+        updateAnchorFromScroll();
+    }
+
+    refreshVisibleSlots();
+    emit viewportChanged();
+    return matchedCols;
+}
+
+void UnifiedGalleryModel::recomputeSpans() {
+    m_collectionIndexMap.clear();
+    m_collectionIndexMap.reserve(m_collections.size());
+
+    const double rHeight = thumbRowHeight();
+    int curRow = 0;
+    double curY = 0.0;
+
+    for (int i = 0; i < m_collections.size(); ++i) {
+        auto& s = m_collections[i];
+        s.headerRow = curRow;
+        s.headerY = curY;
+        s.thumbRowCount = (s.col.itemCount + m_columns - 1) / m_columns;
+        s.totalHeight = HEADER_HEIGHT + s.thumbRowCount * rHeight;
+        m_collectionIndexMap.insert(s.col.id, i);
+        curRow += 1 + s.thumbRowCount;
+        curY += s.totalHeight;
+    }
+
+    m_totalLogicalRows = curRow;
+    m_totalHeight = curY;
+}
+
+void UnifiedGalleryModel::updateAnchorFromScroll() {
+    if (m_collections.isEmpty()) {
+        m_anchorCollectionId = 0;
+        m_anchorMediaIndex = -1;
+        m_anchorPixelOffset = 0.0;
+        return;
+    }
+
+    const int colIdx = collectionIndexAtY(m_scrollY);
+    if (colIdx < 0) return;
+
+    const auto& s = m_collections[colIdx];
+    m_anchorCollectionId = s.col.id;
+    const double relY = m_scrollY - s.headerY;
+    if (relY < HEADER_HEIGHT || s.thumbRowCount == 0) {
+        m_anchorMediaIndex = -1;
+        m_anchorPixelOffset = qMax(0.0, relY);
+    } else {
+        const double rHeight = thumbRowHeight();
+        const int localRow = qBound(0, static_cast<int>((relY - HEADER_HEIGHT) / rHeight), s.thumbRowCount - 1);
+        m_anchorMediaIndex = localRow * m_columns;
+        m_anchorPixelOffset = (relY - HEADER_HEIGHT) - localRow * rHeight;
+    }
+}
+
+void UnifiedGalleryModel::restoreScrollFromAnchor() {
+    if (m_collections.isEmpty() || m_anchorCollectionId <= 0) {
+        m_scrollY = qBound(0.0, m_scrollY, maxScrollY());
+        return;
+    }
+
+    const int colIdx = m_collectionIndexMap.value(m_anchorCollectionId, -1);
+    if (colIdx < 0) {
+        m_scrollY = qBound(0.0, m_scrollY, maxScrollY());
+        updateAnchorFromScroll();
+        return;
+    }
+
+    const auto& s = m_collections[colIdx];
+    double targetY = s.headerY;
+    if (m_anchorMediaIndex < 0 || s.thumbRowCount == 0) {
+        targetY += qBound(0.0, m_anchorPixelOffset, HEADER_HEIGHT);
+    } else {
+        const double rHeight = thumbRowHeight();
+        const int clampedMedia = qBound(0, m_anchorMediaIndex, qMax(0, s.col.itemCount - 1));
+        const int localRow = clampedMedia / m_columns;
+        targetY += HEADER_HEIGHT + localRow * rHeight + qBound(0.0, m_anchorPixelOffset, rHeight);
+    }
+    m_scrollY = qBound(0.0, targetY, maxScrollY());
+}
+
+void UnifiedGalleryModel::refreshVisibleSlots() {
+    if (m_totalLogicalRows <= 0 || m_collections.isEmpty()) {
+        for (int i = 0; i < POOL_SIZE; ++i) {
+            if (m_slots[i].visible) {
+                m_slots[i].visible = false;
+                m_slots[i].assignedLogicalRow = -1;
+                emit dataChanged(index(i), index(i), {SlotVisibleRole});
+            }
+        }
+        return;
+    }
+
+    const double overscan = thumbRowHeight();
+    const double minY = qMax(0.0, m_scrollY - overscan);
+    const double maxY = qMin(m_totalHeight, m_scrollY + m_viewportHeight + overscan);
+
+    int firstRow = rowAtY(minY);
+    int lastRow = rowAtY(qMax(minY, maxY - 1.0));
+    if (firstRow < 0) firstRow = 0;
+    if (lastRow < firstRow) lastRow = firstRow;
+    if (lastRow - firstRow + 1 > POOL_SIZE) {
+        lastRow = firstRow + POOL_SIZE - 1;
+    }
+
+    bool slotUsed[POOL_SIZE] = {};
+    const double rHeight = thumbRowHeight();
+
+    for (int logicalRow = firstRow; logicalRow <= lastRow; ++logicalRow) {
+        const int colIdx = collectionIndexForRow(logicalRow);
+        if (colIdx < 0) continue;
+
+        const auto& span = m_collections[colIdx];
+        const int localIdx = logicalRow - span.headerRow;
+        const bool isHeader = (localIdx == 0);
+        const double rowY = isHeader ? span.headerY : (span.headerY + HEADER_HEIGHT + (localIdx - 1) * rHeight);
+        const double slotY = rowY - m_scrollY;
+
+        const int slotIdx = logicalRow % POOL_SIZE;
+        slotUsed[slotIdx] = true;
+        auto& slot = m_slots[slotIdx];
+
+        if (slot.visible && slot.assignedLogicalRow == logicalRow && slot.assignedGeneration == m_contentGeneration) {
+            if (!qFuzzyCompare(slot.y + 1.0, slotY + 1.0)) {
+                slot.y = slotY;
+                emit dataChanged(index(slotIdx), index(slotIdx), {SlotYRole});
+            }
+            continue;
+        }
+
+        slot.visible = true;
+        slot.y = slotY;
+        slot.isHeader = isHeader;
+        slot.collectionId = span.col.id;
+        slot.collectionType = span.col.type;
+        slot.assignedLogicalRow = logicalRow;
+        slot.assignedGeneration = m_contentGeneration;
+
+        if (isHeader) {
+            slot.rowHeight = HEADER_HEIGHT;
+            slot.title = span.col.name;
+            slot.dateText = span.dateText;
+            slot.description = span.col.description;
+            slot.sourcePath = span.col.sourcePath;
+            slot.itemCount = span.col.itemCount;
+            slot.items.clear();
         } else {
-            r.rowHeight = thumbRowHeight;
+            slot.rowHeight = rHeight;
+            slot.title.clear();
+            slot.dateText.clear();
+            slot.description.clear();
+            slot.sourcePath.clear();
+            slot.itemCount = span.col.itemCount;
+
+            const auto& media = mediaForCollection(colIdx);
+            const int startM = (localIdx - 1) * m_columns;
+            const int endM = qMin(startM + m_columns, static_cast<int>(media.size()));
+            QVariantList rowItems;
+            rowItems.reserve(qMax(0, endM - startM));
+            for (int j = startM; j < endM; ++j) {
+                rowItems.push_back(makeItemMap(span.col, media[j]));
+            }
+            slot.items = std::move(rowItems);
         }
-        currentY += r.rowHeight;
+
+        emit dataChanged(index(slotIdx), index(slotIdx));
     }
-    if (inCol) {
-        m_collectionHeights.push_back(currentY - colStartY);
+
+    for (int i = 0; i < POOL_SIZE; ++i) {
+        if (!slotUsed[i] && m_slots[i].visible) {
+            m_slots[i].visible = false;
+            m_slots[i].assignedLogicalRow = -1;
+            emit dataChanged(index(i), index(i), {SlotVisibleRole});
+        }
     }
-    m_totalHeight = currentY;
-    emit dataChanged(index(0), index(m_rows.size() - 1), {RowHeightRole});
 }
 
-void UnifiedGalleryModel::rebuildOffsetsOnly() {
-    m_headerYOffsets.clear();
-    m_headerRows.clear();
-    m_collectionHeights.clear();
-    m_collectionYMap.clear();
-    m_collectionRowMap.clear();
+int UnifiedGalleryModel::collectionIndexAtY(double y) const {
+    if (m_collections.isEmpty()) return -1;
+    if (y <= 0.0) return 0;
+    auto it = std::upper_bound(m_collections.cbegin(), m_collections.cend(), y,
+                               [](double val, const CollectionSpan& s) { return val < s.headerY; });
+    if (it == m_collections.cbegin()) return 0;
+    return static_cast<int>(std::distance(m_collections.cbegin(), std::prev(it)));
+}
 
-    double currentY = 0.0;
-    double colStartY = 0.0;
-    bool inCol = false;
+int UnifiedGalleryModel::collectionIndexForRow(int logicalRow) const {
+    if (m_collections.isEmpty() || logicalRow < 0 || logicalRow >= m_totalLogicalRows) return -1;
+    auto it = std::upper_bound(m_collections.cbegin(), m_collections.cend(), logicalRow,
+                               [](int val, const CollectionSpan& s) { return val < s.headerRow; });
+    if (it == m_collections.cbegin()) return 0;
+    return static_cast<int>(std::distance(m_collections.cbegin(), std::prev(it)));
+}
 
-    for (int i = 0; i < m_rows.size(); ++i) {
-        auto& r = m_rows[i];
-        r.yOffset = currentY;
-        if (r.isHeader) {
-            if (inCol) {
-                m_collectionHeights.push_back(currentY - colStartY);
+const QVector<MediaRecord>& UnifiedGalleryModel::mediaForCollection(int colIdx) const {
+    static const QVector<MediaRecord> empty;
+    if (colIdx < 0 || colIdx >= m_collections.size()) return empty;
+
+    const auto& col = m_collections[colIdx].col;
+    if (m_hasFilter) {
+        auto it = m_filteredMedia.constFind(col.id);
+        return (it != m_filteredMedia.constEnd()) ? it.value() : empty;
+    }
+
+    if (auto* cached = m_mediaCache.object(col.id)) {
+        return *cached;
+    }
+    if (!m_db) return empty;
+
+    auto* loaded = new QVector<MediaRecord>(
+        m_db->getMediaForCollection(col.id, col.type, {}, false, m_showHidden,
+                                    m_mediaSortMode, m_mediaSortReversed, false, false));
+    m_mediaCache.insert(col.id, loaded, 1);
+    return *loaded;
+}
+
+QVariantMap UnifiedGalleryModel::makeItemMap(const CollectionRecord& col, const MediaRecord& m) const {
+    const QString encodedPath = QString::fromUtf8(QUrl::toPercentEncoding(m.fullPath));
+    QVariantMap map;
+    map["id"] = m.id;
+    map["collectionId"] = col.id;
+    map["collectionType"] = col.type;
+    map["collectionName"] = col.name;
+    map["filename"] = m.filename;
+    map["fullPath"] = m.fullPath;
+    map["thumbUrl"] = "image://thumb/" + encodedPath;
+    map["mediaUrlBase"] = "image://media/" + encodedPath;
+    map["fileSize"] = m.fileSize;
+    map["width"] = m.width;
+    map["height"] = m.height;
+    map["rotation"] = m.rotation;
+    map["isStarred"] = m.isStarred;
+    map["isHidden"] = m.isHidden;
+    map["hasGps"] = m.hasGps;
+    map["mediaType"] = m.mediaType;
+    map["editStackJson"] = m.editStackJson;
+    return map;
+}
+
+bool UnifiedGalleryModel::locateMedia(qint64 mediaId, int& outColIdx, int& outMediaIdx) const {
+    if (mediaId <= 0 || m_collections.isEmpty()) return false;
+
+    // 1. Fast path: check currently cached / visible collections first
+    for (int i = 0; i < m_slots.size(); ++i) {
+        const auto& s = m_slots[i];
+        if (!s.visible || s.isHeader) continue;
+        const int colIdx = m_collectionIndexMap.value(s.collectionId, -1);
+        if (colIdx < 0) continue;
+        const auto& media = mediaForCollection(colIdx);
+        for (int j = 0; j < media.size(); ++j) {
+            if (media[j].id == mediaId) {
+                outColIdx = colIdx;
+                outMediaIdx = j;
+                return true;
             }
-            colStartY = currentY;
-            inCol = true;
-            m_headerYOffsets.push_back(currentY);
-            m_headerRows.push_back(i);
-            m_collectionYMap.insert(r.collectionId, currentY);
-            m_collectionRowMap.insert(r.collectionId, i);
         }
-        currentY += r.rowHeight;
     }
-    if (inCol) {
-        m_collectionHeights.push_back(currentY - colStartY);
+
+    // 2. Direct DB lookup to find the folder collection containing mediaId
+    if (m_db) {
+        const MediaRecord rec = m_db->getMediaById(mediaId);
+        if (rec.id > 0) {
+            const int colIdx = m_collectionIndexMap.value(rec.folderCollectionId, -1);
+            if (colIdx >= 0) {
+                const auto& media = mediaForCollection(colIdx);
+                for (int j = 0; j < media.size(); ++j) {
+                    if (media[j].id == mediaId) {
+                        outColIdx = colIdx;
+                        outMediaIdx = j;
+                        return true;
+                    }
+                }
+            }
+        }
     }
-    m_totalHeight = currentY;
+
+    // 3. Fallback for virtual albums
+    for (int c = 0; c < m_collections.size(); ++c) {
+        if (m_collections[c].col.type == "folder") continue;
+        const auto& media = mediaForCollection(c);
+        for (int j = 0; j < media.size(); ++j) {
+            if (media[j].id == mediaId) {
+                outColIdx = c;
+                outMediaIdx = j;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+double UnifiedGalleryModel::yOffsetForCollection(qint64 collectionId) const {
+    const int idx = m_collectionIndexMap.value(collectionId, -1);
+    return (idx >= 0) ? m_collections[idx].headerY : 0.0;
+}
+
+int UnifiedGalleryModel::rowIndexForCollection(qint64 collectionId) const {
+    const int idx = m_collectionIndexMap.value(collectionId, -1);
+    return (idx >= 0) ? m_collections[idx].headerRow : -1;
+}
+
+double UnifiedGalleryModel::yOffsetForRow(int rowIndex) const {
+    const int colIdx = collectionIndexForRow(rowIndex);
+    if (colIdx < 0) return 0.0;
+    const auto& s = m_collections[colIdx];
+    const int localIdx = rowIndex - s.headerRow;
+    if (localIdx <= 0) return s.headerY;
+    return s.headerY + HEADER_HEIGHT + (localIdx - 1) * thumbRowHeight();
+}
+
+double UnifiedGalleryModel::rowHeightForRow(int rowIndex) const {
+    const int colIdx = collectionIndexForRow(rowIndex);
+    if (colIdx < 0) return 0.0;
+    return (rowIndex == m_collections[colIdx].headerRow) ? HEADER_HEIGHT : thumbRowHeight();
+}
+
+double UnifiedGalleryModel::totalContentHeight() const {
+    return m_totalHeight;
+}
+
+int UnifiedGalleryModel::rowAtY(double y) const {
+    const int colIdx = collectionIndexAtY(y);
+    if (colIdx < 0) return -1;
+    const auto& s = m_collections[colIdx];
+    const double relY = y - s.headerY;
+    if (relY < HEADER_HEIGHT || s.thumbRowCount == 0) {
+        return s.headerRow;
+    }
+    const int localRow = qBound(0, static_cast<int>((relY - HEADER_HEIGHT) / thumbRowHeight()), s.thumbRowCount - 1);
+    return s.headerRow + 1 + localRow;
+}
+
+double UnifiedGalleryModel::collectionHeightAtY(double y) const {
+    const int colIdx = collectionIndexAtY(y + 1.0);
+    return (colIdx >= 0) ? m_collections[colIdx].totalHeight : m_totalHeight;
+}
+
+qint64 UnifiedGalleryModel::collectionIdAtY(double y) const {
+    const int colIdx = collectionIndexAtY(y + 1.0);
+    return (colIdx >= 0) ? m_collections[colIdx].col.id : 0;
+}
+
+int UnifiedGalleryModel::nextHeaderRow(double currentModelY) const {
+    if (m_collections.isEmpty()) return -1;
+    auto it = std::upper_bound(m_collections.cbegin(), m_collections.cend(), currentModelY + 4.0,
+                               [](double val, const CollectionSpan& s) { return val < s.headerY; });
+    if (it == m_collections.cend()) return m_collections.last().headerRow;
+    return it->headerRow;
+}
+
+int UnifiedGalleryModel::prevHeaderRow(double currentModelY) const {
+    if (m_collections.isEmpty()) return -1;
+    for (int i = m_collections.size() - 1; i >= 0; --i) {
+        if (m_collections[i].headerY < currentModelY - 4.0) {
+            return m_collections[i].headerRow;
+        }
+    }
+    return m_collections.first().headerRow;
+}
+
+int UnifiedGalleryModel::nextHeaderRowAfterRow(int rowIndex) const {
+    if (m_collections.isEmpty()) return -1;
+    auto it = std::upper_bound(m_collections.cbegin(), m_collections.cend(), rowIndex,
+                               [](int val, const CollectionSpan& s) { return val < s.headerRow; });
+    if (it == m_collections.cend()) return m_collections.last().headerRow;
+    return it->headerRow;
+}
+
+int UnifiedGalleryModel::prevHeaderRowBeforeRow(int rowIndex) const {
+    if (m_collections.isEmpty()) return -1;
+    auto it = std::lower_bound(m_collections.cbegin(), m_collections.cend(), rowIndex,
+                               [](const CollectionSpan& s, int val) { return s.headerRow < val; });
+    if (it == m_collections.cbegin()) return m_collections.first().headerRow;
+    return std::prev(it)->headerRow;
+}
+
+double UnifiedGalleryModel::nextHeaderY(double currentY) const {
+    const int row = nextHeaderRow(currentY);
+    return (row >= 0) ? yOffsetForRow(row) : 0.0;
+}
+
+double UnifiedGalleryModel::prevHeaderY(double currentY) const {
+    const int row = prevHeaderRow(currentY);
+    return (row >= 0) ? yOffsetForRow(row) : 0.0;
+}
+
+QStringList UnifiedGalleryModel::pathsNearY(double currentY, double viewportHeight) const {
+    QStringList paths;
+    if (m_collections.isEmpty()) return paths;
+
+    const double minY = qMax(0.0, currentY - viewportHeight);
+    const double maxY = qMin(m_totalHeight, currentY + viewportHeight * 3.0);
+    const int startCol = qMax(0, collectionIndexAtY(minY));
+    const int endCol = qMax(startCol, collectionIndexAtY(maxY));
+    const double rHeight = thumbRowHeight();
+
+    for (int c = startCol; c <= endCol && c < m_collections.size(); ++c) {
+        const auto& span = m_collections[c];
+        if (span.thumbRowCount <= 0) continue;
+        const auto& media = mediaForCollection(c);
+        const int firstLocal = qMax(0, static_cast<int>((minY - (span.headerY + HEADER_HEIGHT)) / rHeight));
+        const int lastLocal = qMin(span.thumbRowCount - 1, static_cast<int>((maxY - (span.headerY + HEADER_HEIGHT)) / rHeight));
+        const int startM = firstLocal * m_columns;
+        const int endM = qMin((lastLocal + 1) * m_columns, static_cast<int>(media.size()));
+        for (int j = startM; j < endM; ++j) {
+            paths.push_back(media[j].fullPath);
+        }
+    }
+    return paths;
+}
+
+QVariantList UnifiedGalleryModel::itemsForCollection(qint64 collectionId) const {
+    QVariantList result;
+    const int colIdx = m_collectionIndexMap.value(collectionId, -1);
+    if (colIdx < 0) return result;
+    const auto& col = m_collections[colIdx].col;
+    const auto& media = mediaForCollection(colIdx);
+    result.reserve(media.size());
+    for (const auto& m : media) {
+        result.push_back(makeItemMap(col, m));
+    }
+    return result;
+}
+
+QVariantList UnifiedGalleryModel::itemsInRange(qint64 fromId, qint64 toId) const {
+    QVariantList result;
+    int colA = -1, idxA = -1, colB = -1, idxB = -1;
+    if (!locateMedia(fromId, colA, idxA) || !locateMedia(toId, colB, idxB)) {
+        return result;
+    }
+    if (colA > colB || (colA == colB && idxA > idxB)) {
+        qSwap(colA, colB);
+        qSwap(idxA, idxB);
+    }
+
+    for (int c = colA; c <= colB; ++c) {
+        const auto& col = m_collections[c].col;
+        const auto& media = mediaForCollection(c);
+        const int start = (c == colA) ? idxA : 0;
+        const int end = (c == colB) ? qMin(idxB, static_cast<int>(media.size()) - 1) : (static_cast<int>(media.size()) - 1);
+        for (int j = start; j <= end; ++j) {
+            result.push_back(makeItemMap(col, media[j]));
+        }
+    }
+    return result;
+}
+
+QVariantMap UnifiedGalleryModel::itemById(qint64 mediaId) const {
+    int colIdx = -1, mediaIdx = -1;
+    if (!locateMedia(mediaId, colIdx, mediaIdx)) return {};
+    const auto& media = mediaForCollection(colIdx);
+    if (mediaIdx < 0 || mediaIdx >= media.size()) return {};
+    return makeItemMap(m_collections[colIdx].col, media[mediaIdx]);
+}
+
+int UnifiedGalleryModel::rowIndexForMedia(qint64 mediaId) const {
+    int colIdx = -1, mediaIdx = -1;
+    if (!locateMedia(mediaId, colIdx, mediaIdx)) return -1;
+    return m_collections[colIdx].headerRow + 1 + (mediaIdx / m_columns);
+}
+
+QVariantMap UnifiedGalleryModel::firstItemInCollection(qint64 collectionId) const {
+    const int colIdx = m_collectionIndexMap.value(collectionId, -1);
+    if (colIdx < 0) return {};
+    const auto& media = mediaForCollection(colIdx);
+    if (media.isEmpty()) return {};
+    return makeItemMap(m_collections[colIdx].col, media.first());
+}
+
+QVariantMap UnifiedGalleryModel::firstVisibleItem(double currentModelY) const {
+    if (m_collections.isEmpty()) return {};
+    const int row = rowAtY(currentModelY + 4.0);
+    const int colIdx = collectionIndexForRow(row);
+    if (colIdx < 0) return {};
+
+    const auto& span = m_collections[colIdx];
+    const int localIdx = row - span.headerRow;
+    if (localIdx > 0 && span.thumbRowCount > 0) {
+        const auto& media = mediaForCollection(colIdx);
+        const int mediaIdx = (localIdx - 1) * m_columns;
+        if (mediaIdx >= 0 && mediaIdx < media.size()) {
+            return makeItemMap(span.col, media[mediaIdx]);
+        }
+    }
+    // Header row at top — pick first item in this or subsequent collection
+    for (int c = colIdx; c < m_collections.size(); ++c) {
+        const auto& media = mediaForCollection(c);
+        if (!media.isEmpty()) {
+            return makeItemMap(m_collections[c].col, media.first());
+        }
+    }
+    return {};
+}
+
+QVariantMap UnifiedGalleryModel::adjacentMediaItem(qint64 currentMediaId, int dx, int dy) const {
+    int colIdx = -1, mediaIdx = -1;
+    if (!locateMedia(currentMediaId, colIdx, mediaIdx)) {
+        return firstVisibleItem(m_scrollY);
+    }
+
+    const auto& curMedia = mediaForCollection(colIdx);
+    if (dx > 0) {
+        if (mediaIdx + 1 < curMedia.size()) {
+            return makeItemMap(m_collections[colIdx].col, curMedia[mediaIdx + 1]);
+        }
+        for (int c = colIdx + 1; c < m_collections.size(); ++c) {
+            const auto& m = mediaForCollection(c);
+            if (!m.isEmpty()) return makeItemMap(m_collections[c].col, m.first());
+        }
+        return makeItemMap(m_collections[colIdx].col, curMedia[mediaIdx]);
+    }
+
+    if (dx < 0) {
+        if (mediaIdx - 1 >= 0) {
+            return makeItemMap(m_collections[colIdx].col, curMedia[mediaIdx - 1]);
+        }
+        for (int c = colIdx - 1; c >= 0; --c) {
+            const auto& m = mediaForCollection(c);
+            if (!m.isEmpty()) return makeItemMap(m_collections[c].col, m.last());
+        }
+        return makeItemMap(m_collections[colIdx].col, curMedia[mediaIdx]);
+    }
+
+    if (dy != 0) {
+        const int curCol = mediaIdx % m_columns;
+        const int curRow = mediaIdx / m_columns;
+        const int targetRow = curRow + (dy > 0 ? 1 : -1);
+        const int curRowCount = (curMedia.size() + m_columns - 1) / m_columns;
+        if (targetRow >= 0 && targetRow < curRowCount) {
+            const int targetIdx = qMin(targetRow * m_columns + curCol, static_cast<int>(curMedia.size()) - 1);
+            return makeItemMap(m_collections[colIdx].col, curMedia[targetIdx]);
+        }
+        const int step = dy > 0 ? 1 : -1;
+        for (int c = colIdx + step; c >= 0 && c < m_collections.size(); c += step) {
+            const auto& m = mediaForCollection(c);
+            if (m.isEmpty()) continue;
+            const int rowsInCol = (m.size() + m_columns - 1) / m_columns;
+            const int rowInTarget = (step > 0) ? 0 : (rowsInCol - 1);
+            const int targetIdx = qMin(rowInTarget * m_columns + curCol, static_cast<int>(m.size()) - 1);
+            return makeItemMap(m_collections[c].col, m[targetIdx]);
+        }
+    }
+
+    return makeItemMap(m_collections[colIdx].col, curMedia[mediaIdx]);
 }
 
 bool UnifiedGalleryModel::updateMediaProperty(qint64 mediaId, const QString& key, const QVariant& value) {
     if (mediaId <= 0) return false;
     bool updated = false;
 
-    // 1) Keep m_source in sync so future grid resizes preserve the updated value
-    for (auto& entry : m_source) {
-        for (auto& m : entry.media) {
-            if (m.id == mediaId) {
-                if (key == "rotation") m.rotation = value.toInt();
-                else if (key == "isStarred") m.isStarred = value.toBool();
-                else if (key == "isHidden") m.isHidden = value.toBool();
-                else if (key == "editStackJson") m.editStackJson = value.toString();
+    auto applyToRecord = [&](MediaRecord& m) {
+        if (key == "rotation") m.rotation = value.toInt();
+        else if (key == "isStarred") m.isStarred = value.toBool();
+        else if (key == "isHidden") m.isHidden = value.toBool();
+        else if (key == "editStackJson") m.editStackJson = value.toString();
+    };
+
+    if (m_hasFilter) {
+        for (auto& vec : m_filteredMedia) {
+            for (auto& m : vec) {
+                if (m.id == mediaId) {
+                    applyToRecord(m);
+                    updated = true;
+                }
+            }
+        }
+    } else {
+        for (const qint64 colId : m_mediaCache.keys()) {
+            if (auto* vec = m_mediaCache.object(colId)) {
+                for (auto& m : *vec) {
+                    if (m.id == mediaId) {
+                        applyToRecord(m);
+                        updated = true;
+                    }
+                }
             }
         }
     }
 
-    // 2) Update only the specific row(s) containing mediaId via dataChanged (no model reset)
-    for (int i = 0; i < m_rows.size(); ++i) {
-        auto& r = m_rows[i];
-        if (r.isHeader) continue;
-        bool rowModified = false;
-        for (int c = 0; c < r.items.size(); ++c) {
-            QVariantMap map = r.items[c].toMap();
+    for (int i = 0; i < m_slots.size(); ++i) {
+        auto& s = m_slots[i];
+        if (!s.visible || s.isHeader) continue;
+        bool rowChanged = false;
+        for (int c = 0; c < s.items.size(); ++c) {
+            QVariantMap map = s.items[c].toMap();
             if (map.value("id").toLongLong() == mediaId) {
                 map[key] = value;
-                r.items[c] = map;
-                rowModified = true;
+                s.items[c] = map;
+                rowChanged = true;
                 updated = true;
             }
         }
-        if (rowModified) {
-            QModelIndex idx = index(i);
-            emit dataChanged(idx, idx, {ItemsRole});
+        if (rowChanged) {
+            emit dataChanged(index(i), index(i), {ItemsRole});
         }
     }
     return updated;
@@ -329,101 +812,39 @@ QHash<qint64, int> UnifiedGalleryModel::removeMediaById(qint64 mediaId) {
     QHash<qint64, int> affectedCounts;
     if (mediaId <= 0) return affectedCounts;
 
-    // Helper to build item map matching recalculateLayout()
-    auto makeItemMap = [](const CollectionRecord& col, const MediaRecord& m) {
-        QString encodedPath = QString::fromUtf8(QUrl::toPercentEncoding(m.fullPath));
-        QVariantMap map;
-        map["id"] = m.id;
-        map["collectionId"] = col.id;
-        map["collectionType"] = col.type;
-        map["collectionName"] = col.name;
-        map["filename"] = m.filename;
-        map["fullPath"] = m.fullPath;
-        map["thumbUrl"] = "image://thumb/" + encodedPath;
-        map["mediaUrlBase"] = "image://media/" + encodedPath;
-        map["fileSize"] = m.fileSize;
-        map["width"] = m.width;
-        map["height"] = m.height;
-        map["rotation"] = m.rotation;
-        map["isStarred"] = m.isStarred;
-        map["isHidden"] = m.isHidden;
-        map["hasGps"] = m.hasGps;
-        map["mediaType"] = m.mediaType;
-        map["editStackJson"] = m.editStackJson;
-        return map;
-    };
+    // Remove from any cached or filtered collections and update counts
+    for (int i = m_collections.size() - 1; i >= 0; --i) {
+        const qint64 colId = m_collections[i].col.id;
+        QVector<MediaRecord>* vec = m_hasFilter
+            ? (m_filteredMedia.contains(colId) ? &m_filteredMedia[colId] : nullptr)
+            : m_mediaCache.object(colId);
 
-    for (int sIdx = m_source.size() - 1; sIdx >= 0; --sIdx) {
-        auto& entry = m_source[sIdx];
-        int firstRemovedPos = -1;
-        for (int mIdx = entry.media.size() - 1; mIdx >= 0; --mIdx) {
-            if (entry.media[mIdx].id == mediaId) {
-                entry.media.removeAt(mIdx);
-                firstRemovedPos = mIdx;
+        if (!vec) continue;
+        bool removed = false;
+        for (int m = vec->size() - 1; m >= 0; --m) {
+            if ((*vec)[m].id == mediaId) {
+                vec->removeAt(m);
+                removed = true;
             }
         }
-        if (firstRemovedPos < 0) continue;
+        if (!removed) continue;
 
-        entry.col.itemCount = entry.media.size();
-        affectedCounts.insert(entry.col.id, entry.col.itemCount);
-
-        const int headerIdx = m_collectionRowMap.value(entry.col.id, -1);
-        if (headerIdx < 0 || headerIdx >= m_rows.size()) continue;
-
-        int lastRowIdx = headerIdx;
-        while (lastRowIdx + 1 < m_rows.size() && !m_rows[lastRowIdx + 1].isHeader) {
-            ++lastRowIdx;
+        m_collections[i].col.itemCount = vec->size();
+        affectedCounts.insert(colId, m_collections[i].col.itemCount);
+        if (vec->isEmpty() && m_collections[i].col.type != "album") {
+            m_collections.removeAt(i);
+            m_mediaCache.remove(colId);
+            m_filteredMedia.remove(colId);
         }
-        const int oldThumbRowCount = lastRowIdx - headerIdx;
-
-        // If a folder becomes empty, remove its header and thumbnail rows cleanly
-        if (entry.media.isEmpty() && entry.col.type != "album") {
-            beginRemoveRows(QModelIndex(), headerIdx, lastRowIdx);
-            m_rows.remove(headerIdx, lastRowIdx - headerIdx + 1);
-            endRemoveRows();
-            m_source.removeAt(sIdx);
-            rebuildOffsetsOnly();
-            continue;
-        }
-
-        // Update header item count in-place
-        m_rows[headerIdx].itemCount = entry.media.size();
-        emit dataChanged(index(headerIdx), index(headerIdx), {ItemCountRole});
-
-        const int newThumbRowCount = (entry.media.size() + m_columns - 1) / m_columns;
-        const int firstAffectedThumbRow = firstRemovedPos / m_columns;
-
-        // Update only thumbnail rows from the deleted item's row onward
-        for (int tr = firstAffectedThumbRow; tr < newThumbRowCount; ++tr) {
-            const int rowIdx = headerIdx + 1 + tr;
-            QVariantList rowItems;
-            const int startM = tr * m_columns;
-            const int endM = qMin(startM + m_columns, entry.media.size());
-            rowItems.reserve(endM - startM);
-            for (int j = startM; j < endM; ++j) {
-                rowItems.push_back(makeItemMap(entry.col, entry.media[j]));
-            }
-            m_rows[rowIdx].items = rowItems;
-        }
-
-        if (firstAffectedThumbRow < newThumbRowCount) {
-            emit dataChanged(index(headerIdx + 1 + firstAffectedThumbRow),
-                             index(headerIdx + newThumbRowCount),
-                             {ItemsRole});
-        }
-
-        // If the collection shrank by one or more trailing rows, remove only those trailing rows
-        if (newThumbRowCount < oldThumbRowCount) {
-            const int remStart = headerIdx + 1 + newThumbRowCount;
-            const int remEnd = lastRowIdx;
-            beginRemoveRows(QModelIndex(), remStart, remEnd);
-            m_rows.remove(remStart, remEnd - remStart + 1);
-            endRemoveRows();
-        }
-
-        rebuildOffsetsOnly();
     }
 
+    if (!affectedCounts.isEmpty()) {
+        recomputeSpans();
+        ++m_contentGeneration;
+        restoreScrollFromAnchor();
+        refreshVisibleSlots();
+        emit viewportChanged();
+    }
     return affectedCounts;
 }
 
@@ -431,477 +852,53 @@ QHash<qint64, int> UnifiedGalleryModel::moveMediaInPlace(const QHash<qint64, Med
     QHash<qint64, int> affectedCounts;
     if (movedRecordsById.isEmpty()) return affectedCounts;
 
-    auto makeItemMap = [](const CollectionRecord& col, const MediaRecord& m) {
-        QString encodedPath = QString::fromUtf8(QUrl::toPercentEncoding(m.fullPath));
-        QVariantMap map;
-        map["id"] = m.id;
-        map["collectionId"] = col.id;
-        map["collectionType"] = col.type;
-        map["collectionName"] = col.name;
-        map["filename"] = m.filename;
-        map["fullPath"] = m.fullPath;
-        map["thumbUrl"] = "image://thumb/" + encodedPath;
-        map["mediaUrlBase"] = "image://media/" + encodedPath;
-        map["fileSize"] = m.fileSize;
-        map["width"] = m.width;
-        map["height"] = m.height;
-        map["rotation"] = m.rotation;
-        map["isStarred"] = m.isStarred;
-        map["isHidden"] = m.isHidden;
-        map["hasGps"] = m.hasGps;
-        map["mediaType"] = m.mediaType;
-        map["editStackJson"] = m.editStackJson;
-        return map;
-    };
+    // Group moved records by destination collection
+    QHash<qint64, int> destAddedCount;
+    for (auto it = movedRecordsById.constBegin(); it != movedRecordsById.constEnd(); ++it) {
+        destAddedCount[it.value().folderCollectionId] += 1;
+    }
 
-    const double thumbStride = m_thumbSize + 10.0;
-
-    // 1. Remove moved items from their source folders and update paths in virtual albums
-    for (int sIdx = m_source.size() - 1; sIdx >= 0; --sIdx) {
-        auto& entry = m_source[sIdx];
-        const int headerIdx = m_collectionRowMap.value(entry.col.id, -1);
-
-        if (entry.col.type != "folder") {
-            bool anyUpdated = false;
-            int minRow = INT_MAX;
-            int maxRow = -1;
-            for (int mIdx = 0; mIdx < entry.media.size(); ++mIdx) {
-                auto it = movedRecordsById.constFind(entry.media[mIdx].id);
-                if (it != movedRecordsById.constEnd()) {
-                    entry.media[mIdx].fullPath = it->fullPath;
-                    entry.media[mIdx].filename = it->filename;
-                    entry.media[mIdx].folderCollectionId = it->folderCollectionId;
-                    if (headerIdx >= 0) {
-                        const int rowIdx = headerIdx + 1 + (mIdx / m_columns);
-                        const int colIdx = mIdx % m_columns;
-                        if (rowIdx < m_rows.size() && colIdx < m_rows[rowIdx].items.size()) {
-                            m_rows[rowIdx].items[colIdx] = makeItemMap(entry.col, entry.media[mIdx]);
-                            minRow = qMin(minRow, rowIdx);
-                            maxRow = qMax(maxRow, rowIdx);
-                            anyUpdated = true;
-                        }
-                    }
-                }
-            }
-            if (anyUpdated && minRow <= maxRow) {
-                emit dataChanged(index(minRow), index(maxRow), {ItemsRole});
-            }
+    // Remove from source folders & invalidate affected cached collections so they reload cleanly on demand
+    for (int i = m_collections.size() - 1; i >= 0; --i) {
+        auto& span = m_collections[i];
+        const qint64 colId = span.col.id;
+        if (span.col.type != "folder") {
+            m_mediaCache.remove(colId);
             continue;
         }
-
-        int firstRemovedPos = -1;
-        for (int mIdx = entry.media.size() - 1; mIdx >= 0; --mIdx) {
-            auto it = movedRecordsById.constFind(entry.media[mIdx].id);
-            if (it != movedRecordsById.constEnd() && it->folderCollectionId != entry.col.id) {
-                entry.media.removeAt(mIdx);
-                firstRemovedPos = mIdx;
-            }
-        }
-        if (firstRemovedPos < 0) continue;
-
-        entry.col.itemCount = entry.media.size();
-        affectedCounts.insert(entry.col.id, entry.col.itemCount);
-
-        if (headerIdx < 0 || headerIdx >= m_rows.size()) continue;
-
-        int lastRowIdx = headerIdx;
-        while (lastRowIdx + 1 < m_rows.size() && !m_rows[lastRowIdx + 1].isHeader) {
-            ++lastRowIdx;
-        }
-        const int oldThumbRowCount = lastRowIdx - headerIdx;
-
-        if (entry.media.isEmpty()) {
-            beginRemoveRows(QModelIndex(), headerIdx, lastRowIdx);
-            m_rows.remove(headerIdx, lastRowIdx - headerIdx + 1);
-            endRemoveRows();
-            m_source.removeAt(sIdx);
-            rebuildOffsetsOnly();
-            continue;
-        }
-
-        m_rows[headerIdx].itemCount = entry.media.size();
-        emit dataChanged(index(headerIdx), index(headerIdx), {ItemCountRole});
-
-        const int newThumbRowCount = (entry.media.size() + m_columns - 1) / m_columns;
-        const int firstAffectedThumbRow = firstRemovedPos / m_columns;
-
-        for (int tr = firstAffectedThumbRow; tr < newThumbRowCount; ++tr) {
-            const int rowIdx = headerIdx + 1 + tr;
-            QVariantList rowItems;
-            const int startM = tr * m_columns;
-            const int endM = qMin(startM + m_columns, entry.media.size());
-            rowItems.reserve(endM - startM);
-            for (int j = startM; j < endM; ++j) {
-                rowItems.push_back(makeItemMap(entry.col, entry.media[j]));
-            }
-            m_rows[rowIdx].items = rowItems;
-        }
-
-        if (firstAffectedThumbRow < newThumbRowCount) {
-            emit dataChanged(index(headerIdx + 1 + firstAffectedThumbRow),
-                             index(headerIdx + newThumbRowCount),
-                             {ItemsRole});
-        }
-
-        if (newThumbRowCount < oldThumbRowCount) {
-            const int remStart = headerIdx + 1 + newThumbRowCount;
-            const int remEnd = lastRowIdx;
-            beginRemoveRows(QModelIndex(), remStart, remEnd);
-            m_rows.remove(remStart, remEnd - remStart + 1);
-            endRemoveRows();
-        }
-
-        rebuildOffsetsOnly();
-    }
-
-    // 2. Append moved items into destination folders that are already in the model
-    QHash<qint64, QVector<MediaRecord>> additionsByDest;
-    for (auto it = movedRecordsById.cbegin(); it != movedRecordsById.cend(); ++it) {
-        additionsByDest[it->folderCollectionId].push_back(it.value());
-    }
-
-    for (int sIdx = 0; sIdx < m_source.size(); ++sIdx) {
-        auto& entry = m_source[sIdx];
-        if (entry.col.type != "folder") continue;
-        auto addIt = additionsByDest.constFind(entry.col.id);
-        if (addIt == additionsByDest.constEnd() || addIt->isEmpty()) continue;
-
-        QSet<qint64> existingIds;
-        existingIds.reserve(entry.media.size());
-        for (const auto& m : entry.media) {
-            existingIds.insert(m.id);
-        }
-
-        const int oldMediaCount = entry.media.size();
-        for (const auto& rec : addIt.value()) {
-            if (!existingIds.contains(rec.id)) {
-                entry.media.push_back(rec);
-                existingIds.insert(rec.id);
-            }
-        }
-        if (entry.media.size() == oldMediaCount) continue;
-
-        entry.col.itemCount = entry.media.size();
-        affectedCounts.insert(entry.col.id, entry.col.itemCount);
-
-        const int headerIdx = m_collectionRowMap.value(entry.col.id, -1);
-        if (headerIdx < 0 || headerIdx >= m_rows.size()) continue;
-
-        int lastRowIdx = headerIdx;
-        while (lastRowIdx + 1 < m_rows.size() && !m_rows[lastRowIdx + 1].isHeader) {
-            ++lastRowIdx;
-        }
-        const int oldThumbRowCount = lastRowIdx - headerIdx;
-        const int newThumbRowCount = (entry.media.size() + m_columns - 1) / m_columns;
-
-        m_rows[headerIdx].itemCount = entry.media.size();
-        emit dataChanged(index(headerIdx), index(headerIdx), {ItemCountRole});
-
-        const int firstAffectedThumbRow = oldMediaCount / m_columns;
-        const int existingUpdateEnd = qMin(oldThumbRowCount, newThumbRowCount);
-        for (int tr = firstAffectedThumbRow; tr < existingUpdateEnd; ++tr) {
-            const int rowIdx = headerIdx + 1 + tr;
-            QVariantList rowItems;
-            const int startM = tr * m_columns;
-            const int endM = qMin(startM + m_columns, entry.media.size());
-            rowItems.reserve(endM - startM);
-            for (int j = startM; j < endM; ++j) {
-                rowItems.push_back(makeItemMap(entry.col, entry.media[j]));
-            }
-            m_rows[rowIdx].items = rowItems;
-        }
-        if (firstAffectedThumbRow < existingUpdateEnd) {
-            emit dataChanged(index(headerIdx + 1 + firstAffectedThumbRow),
-                             index(headerIdx + existingUpdateEnd),
-                             {ItemsRole});
-        }
-
-        if (newThumbRowCount > oldThumbRowCount) {
-            const int insStart = headerIdx + 1 + oldThumbRowCount;
-            const int insEnd = headerIdx + newThumbRowCount;
-            beginInsertRows(QModelIndex(), insStart, insEnd);
-            for (int tr = oldThumbRowCount; tr < newThumbRowCount; ++tr) {
-                GalleryRow trow;
-                trow.isHeader = false;
-                trow.collectionId = entry.col.id;
-                trow.collectionType = entry.col.type;
-                trow.rowHeight = thumbStride;
-                const int startM = tr * m_columns;
-                const int endM = qMin(startM + m_columns, entry.media.size());
-                trow.items.reserve(endM - startM);
-                for (int j = startM; j < endM; ++j) {
-                    trow.items.push_back(makeItemMap(entry.col, entry.media[j]));
+        if (auto* vec = m_mediaCache.object(colId)) {
+            int removedHere = 0;
+            for (int m = vec->size() - 1; m >= 0; --m) {
+                auto it = movedRecordsById.constFind((*vec)[m].id);
+                if (it != movedRecordsById.constEnd() && it.value().folderCollectionId != colId) {
+                    vec->removeAt(m);
+                    ++removedHere;
                 }
-                m_rows.insert(headerIdx + 1 + tr, trow);
             }
-            endInsertRows();
+            if (removedHere > 0) {
+                span.col.itemCount = qMax(0, span.col.itemCount - removedHere);
+                affectedCounts.insert(colId, span.col.itemCount);
+                if (span.col.itemCount == 0) {
+                    m_collections.removeAt(i);
+                    m_mediaCache.remove(colId);
+                }
+            }
         }
-
-        rebuildOffsetsOnly();
     }
 
+    for (auto& span : m_collections) {
+        const int added = destAddedCount.value(span.col.id, 0);
+        if (added > 0) {
+            span.col.itemCount += added;
+            affectedCounts.insert(span.col.id, span.col.itemCount);
+            m_mediaCache.remove(span.col.id);
+        }
+    }
+
+    recomputeSpans();
+    ++m_contentGeneration;
+    restoreScrollFromAnchor();
+    refreshVisibleSlots();
+    emit viewportChanged();
     return affectedCounts;
-}
-
-double UnifiedGalleryModel::yOffsetForCollection(qint64 collectionId) const {
-    return m_collectionYMap.value(collectionId, 0.0);
-}
-
-int UnifiedGalleryModel::rowIndexForCollection(qint64 collectionId) const {
-    return m_collectionRowMap.value(collectionId, -1);
-}
-
-double UnifiedGalleryModel::yOffsetForRow(int rowIndex) const {
-    if (rowIndex < 0 || rowIndex >= m_rows.size()) return 0.0;
-    return m_rows[rowIndex].yOffset;
-}
-
-double UnifiedGalleryModel::totalContentHeight() const {
-    return m_totalHeight;
-}
-
-int UnifiedGalleryModel::rowAtY(double y) const {
-    if (m_rows.isEmpty()) return -1;
-    if (y <= 0.0) return 0;
-    auto it = std::upper_bound(m_rows.cbegin(), m_rows.cend(), y,
-                               [](double val, const GalleryRow& r) { return val < r.yOffset; });
-    if (it == m_rows.cbegin()) return 0;
-    return static_cast<int>(std::distance(m_rows.cbegin(), std::prev(it)));
-}
-
-double UnifiedGalleryModel::collectionHeightAtY(double y) const {
-    if (m_headerYOffsets.isEmpty()) return m_totalHeight;
-    if (y <= 0.0) return m_collectionHeights.first();
-    auto it = std::upper_bound(m_headerYOffsets.cbegin(), m_headerYOffsets.cend(), y + 1.0);
-    if (it == m_headerYOffsets.cbegin()) return m_collectionHeights.first();
-    int idx = static_cast<int>(std::distance(m_headerYOffsets.cbegin(), std::prev(it)));
-    return m_collectionHeights[idx];
-}
-
-qint64 UnifiedGalleryModel::collectionIdAtY(double y) const {
-    if (m_headerYOffsets.isEmpty()) return 0;
-    if (y <= 0.0) return m_rows[m_headerRows.first()].collectionId;
-    auto it = std::upper_bound(m_headerYOffsets.cbegin(), m_headerYOffsets.cend(), y + 1.0);
-    if (it == m_headerYOffsets.cbegin()) return m_rows[m_headerRows.first()].collectionId;
-    int idx = static_cast<int>(std::distance(m_headerYOffsets.cbegin(), std::prev(it)));
-    return m_rows[m_headerRows[idx]].collectionId;
-}
-
-int UnifiedGalleryModel::nextHeaderRow(double currentModelY) const {
-    if (m_headerYOffsets.isEmpty()) return -1;
-    auto it = std::upper_bound(m_headerYOffsets.cbegin(), m_headerYOffsets.cend(), currentModelY + 4.0);
-    if (it == m_headerYOffsets.cend()) return m_headerRows.last();
-    int idx = static_cast<int>(std::distance(m_headerYOffsets.cbegin(), it));
-    return m_headerRows[idx];
-}
-
-int UnifiedGalleryModel::prevHeaderRow(double currentModelY) const {
-    if (m_headerYOffsets.isEmpty()) return -1;
-    for (int i = m_headerYOffsets.size() - 1; i >= 0; --i) {
-        if (m_headerYOffsets[i] < currentModelY - 4.0) return m_headerRows[i];
-    }
-    return m_headerRows.first();
-}
-
-int UnifiedGalleryModel::nextHeaderRowAfterRow(int rowIndex) const {
-    if (m_headerRows.isEmpty()) return -1;
-    auto it = std::upper_bound(m_headerRows.cbegin(), m_headerRows.cend(), rowIndex);
-    if (it == m_headerRows.cend()) return m_headerRows.last();
-    return *it;
-}
-
-int UnifiedGalleryModel::prevHeaderRowBeforeRow(int rowIndex) const {
-    if (m_headerRows.isEmpty()) return -1;
-    auto it = std::lower_bound(m_headerRows.cbegin(), m_headerRows.cend(), rowIndex);
-    if (it == m_headerRows.cbegin()) return m_headerRows.first();
-    return *std::prev(it);
-}
-
-double UnifiedGalleryModel::nextHeaderY(double currentY) const {
-    for (double y : m_headerYOffsets) {
-        if (y > currentY + 4.0) return y;
-    }
-    return m_headerYOffsets.isEmpty() ? 0.0 : m_headerYOffsets.last();
-}
-
-double UnifiedGalleryModel::prevHeaderY(double currentY) const {
-    for (int i = m_headerYOffsets.size() - 1; i >= 0; --i) {
-        if (m_headerYOffsets[i] < currentY - 4.0) return m_headerYOffsets[i];
-    }
-    return 0.0;
-}
-
-QStringList UnifiedGalleryModel::pathsNearY(double currentY, double viewportHeight) const {
-    QStringList paths;
-    double minY = currentY - viewportHeight;
-    double maxY = currentY + viewportHeight * 3.0;
-    for (const auto& r : m_rows) {
-        if (!r.isHeader && r.yOffset >= minY && r.yOffset <= maxY) {
-            for (const auto& v : r.items) {
-                paths << v.toMap()["fullPath"].toString();
-            }
-        }
-    }
-    return paths;
-}
-
-QVariantList UnifiedGalleryModel::itemsForCollection(qint64 collectionId) const {
-    QVariantList result;
-    for (const auto& r : m_rows) {
-        if (!r.isHeader && r.collectionId == collectionId) {
-            for (const auto& item : r.items) {
-                result.push_back(item);
-            }
-        }
-    }
-    return result;
-}
-
-QVariantList UnifiedGalleryModel::itemsInRange(qint64 fromId, qint64 toId) const {
-    QVariantList flat;
-    int idxA = -1;
-    int idxB = -1;
-    for (const auto& r : m_rows) {
-        if (!r.isHeader) {
-            for (const auto& item : r.items) {
-                qint64 id = item.toMap().value("id").toLongLong();
-                if (id == fromId && idxA < 0) idxA = flat.size();
-                if (id == toId && idxB < 0) idxB = flat.size();
-                flat.push_back(item);
-            }
-        }
-    }
-    QVariantList result;
-    if (idxA < 0 || idxB < 0) return result;
-    int start = qMin(idxA, idxB);
-    int end = qMax(idxA, idxB);
-    for (int i = start; i <= end; ++i) {
-        result.push_back(flat[i]);
-    }
-    return result;
-}
-
-QVariantMap UnifiedGalleryModel::itemById(qint64 mediaId) const {
-    if (mediaId <= 0) return {};
-    for (const auto& r : m_rows) {
-        if (!r.isHeader) {
-            for (const auto& item : r.items) {
-                QVariantMap m = item.toMap();
-                if (m.value("id").toLongLong() == mediaId) {
-                    return m;
-                }
-            }
-        }
-    }
-    return {};
-}
-
-int UnifiedGalleryModel::rowIndexForMedia(qint64 mediaId) const {
-    if (mediaId <= 0) return -1;
-    for (int i = 0; i < m_rows.size(); ++i) {
-        const auto& r = m_rows[i];
-        if (!r.isHeader) {
-            for (const auto& item : r.items) {
-                if (item.toMap().value("id").toLongLong() == mediaId) {
-                    return i;
-                }
-            }
-        }
-    }
-    return -1;
-}
-
-double UnifiedGalleryModel::rowHeightForRow(int rowIndex) const {
-    if (rowIndex < 0 || rowIndex >= m_rows.size()) return 0.0;
-    return m_rows[rowIndex].rowHeight;
-}
-
-QVariantMap UnifiedGalleryModel::firstItemInCollection(qint64 collectionId) const {
-    if (collectionId <= 0) return {};
-    for (const auto& r : m_rows) {
-        if (!r.isHeader && r.collectionId == collectionId && !r.items.isEmpty()) {
-            return r.items.first().toMap();
-        }
-    }
-    return {};
-}
-
-QVariantMap UnifiedGalleryModel::firstVisibleItem(double currentModelY) const {
-    QVariantMap fallback;
-    for (const auto& r : m_rows) {
-        if (!r.isHeader && !r.items.isEmpty()) {
-            if (fallback.isEmpty()) {
-                fallback = r.items.first().toMap();
-            }
-            if (r.yOffset + r.rowHeight > currentModelY + 4.0) {
-                return r.items.first().toMap();
-            }
-        }
-    }
-    return fallback;
-}
-
-QVariantMap UnifiedGalleryModel::adjacentMediaItem(qint64 currentMediaId, int dx, int dy) const {
-    int foundRow = -1;
-    int foundCol = -1;
-    if (currentMediaId > 0) {
-        for (int i = 0; i < m_rows.size(); ++i) {
-            const auto& r = m_rows[i];
-            if (!r.isHeader) {
-                for (int c = 0; c < r.items.size(); ++c) {
-                    if (r.items[c].toMap().value("id").toLongLong() == currentMediaId) {
-                        foundRow = i;
-                        foundCol = c;
-                        break;
-                    }
-                }
-            }
-            if (foundRow >= 0) break;
-        }
-    }
-
-    if (foundRow < 0) {
-        for (const auto& r : m_rows) {
-            if (!r.isHeader && !r.items.isEmpty()) {
-                return r.items.first().toMap();
-            }
-        }
-        return {};
-    }
-
-    if (dx > 0) {
-        if (foundCol + 1 < m_rows[foundRow].items.size()) {
-            return m_rows[foundRow].items[foundCol + 1].toMap();
-        }
-        for (int i = foundRow + 1; i < m_rows.size(); ++i) {
-            if (!m_rows[i].isHeader && !m_rows[i].items.isEmpty()) {
-                return m_rows[i].items.first().toMap();
-            }
-        }
-        return m_rows[foundRow].items[foundCol].toMap();
-    }
-
-    if (dx < 0) {
-        if (foundCol - 1 >= 0) {
-            return m_rows[foundRow].items[foundCol - 1].toMap();
-        }
-        for (int i = foundRow - 1; i >= 0; --i) {
-            if (!m_rows[i].isHeader && !m_rows[i].items.isEmpty()) {
-                return m_rows[i].items.last().toMap();
-            }
-        }
-        return m_rows[foundRow].items[foundCol].toMap();
-    }
-
-    if (dy != 0) {
-        int step = dy > 0 ? 1 : -1;
-        for (int i = foundRow + step; i >= 0 && i < m_rows.size(); i += step) {
-            if (!m_rows[i].isHeader && !m_rows[i].items.isEmpty()) {
-                int targetCol = qMin(foundCol, static_cast<int>(m_rows[i].items.size()) - 1);
-                return m_rows[i].items[targetCol].toMap();
-            }
-        }
-    }
-
-    return m_rows[foundRow].items[foundCol].toMap();
 }
