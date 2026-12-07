@@ -1628,6 +1628,37 @@ ApplicationWindow {
         onActivated: appController.undoLastMove()
     }
 
+    Shortcut {
+        sequence: "Ctrl+A"
+        context: Qt.WindowShortcut
+        enabled: !editOverlay.visible && !searchBox.activeFocus
+                 && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
+                 && !folderManagerDialog.opened && !androidImportDialog.opened
+                 && !helpGuideDialog.opened && !aboutDialog.opened
+                 && !moveToFolderDialog.opened && !createSubfolderDialog.opened
+                 && !deleteFolderConfirmDialog.opened && !organizeByDateDialog.opened
+                 && !exportHtmlDialog.opened
+        onActivated: {
+            var colId = window.lastCollectionId > 0
+                        ? window.lastCollectionId
+                        : appController.galleryModel.collectionIdAtY(appController.galleryModel.scrollY)
+            if (colId <= 0) return
+            var items = appController.galleryModel.itemsForCollection(colId)
+            if (!items || items.length === 0) return
+            var map = {}
+            var list = []
+            for (var i = 0; i < items.length; ++i) {
+                map[items[i].id] = true
+                list.push(items[i])
+            }
+            window.selectedIds = map
+            window.selectedItemsList = list
+            window.lastSelectedItem = list[list.length - 1]
+            window.lastCollectionId = colId
+        }
+    }
+
     menuBar: MenuBar {
         Menu {
             title: qsTr("&File")
