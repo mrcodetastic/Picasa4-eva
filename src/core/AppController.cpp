@@ -28,6 +28,7 @@
 #endif
 #include <windows.h>
 #include <psapi.h>
+#include <shlobj.h>
 #elif defined(Q_OS_MACOS)
 #include <mach/mach.h>
 #elif defined(Q_OS_LINUX)
@@ -623,10 +624,32 @@ void AppController::saveEditStack(qint64 mediaId, const QString& editJson) {
 }
 
 void AppController::locateOnDisk(const QString& fullPath) {
+    if (fullPath.isEmpty()) return;
 #ifdef Q_OS_WIN
-    QProcess::startDetached("explorer.exe", {"/select,", QDir::toNativeSeparators(fullPath)});
+    const QString native = QDir::toNativeSeparators(fullPath);
+    PIDLIST_ABSOLUTE pidl = ILCreateFromPathW(reinterpret_cast<LPCWSTR>(native.utf16()));
+    if (pidl) {
+        const HRESULT hr = SHOpenFolderAndSelectItems(pidl, 0, nullptr, 0);
+        ILFree(pidl);
+        if (SUCCEEDED(hr)) return;
+    }
+    QProcess::startDetached("explorer.exe", {QStringLiteral("/select,") + native});
+#elif defined(Q_OS_MACOS)
+    QProcess::startDetached("open", {"-R", fullPath});
 #else
-    QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(fullPath).absolutePath()));
+    // Linux: ask the desktop file manager (Nautilus, Dolphin, Thunar, Nemo, etc.) to highlight the exact file
+    QString uri = QUrl::fromLocalFile(fullPath).toString();
+    uri.replace('\'', "\\'");
+    const int rc = QProcess::execute("gdbus", {
+        "call", "--session",
+        "--dest", "org.freedesktop.FileManager1",
+        "--object-path", "/org/freedesktop/FileManager1",
+        "--method", "org.freedesktop.FileManager1.ShowItems",
+        QString("['%1']").arg(uri), ""
+    });
+    if (rc != 0) {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(fullPath).absolutePath()));
+    }
 #endif
 }
 
