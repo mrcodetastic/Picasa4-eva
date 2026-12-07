@@ -97,15 +97,6 @@ Dialog {
                             Layout.fillWidth: true
                         }
                     }
-
-                    StyledButton {
-                        text: qsTr("↻ Refresh")
-                        enabled: !appController.androidImportRunning
-                        onClicked: {
-                            appController.refreshAndroidDevices()
-                            root.revalidateAlbumName()
-                        }
-                    }
                 }
 
                 Rectangle {
@@ -154,33 +145,47 @@ Dialog {
                             color: "#334155"
                         }
 
-                        StyledComboBox {
-                            id: deviceCombo
-                            visible: appController.androidDevices.length > 0
+                        RowLayout {
                             Layout.fillWidth: true
-                            implicitHeight: 36
-                            enabled: !appController.androidImportRunning
-                            model: appController.androidDevices
-                            textRole: "friendlyName"
-                        }
+                            spacing: 8
 
-                        Rectangle {
-                            visible: appController.androidDevices.length === 0
-                            Layout.fillWidth: true
-                            implicitHeight: noDeviceLabel.implicitHeight + 16
-                            radius: 6
-                            color: "#fffbeb"
-                            border.color: "#fde68a"
-                            border.width: 1
+                            StyledComboBox {
+                                id: deviceCombo
+                                visible: appController.androidDevices.length > 0
+                                Layout.fillWidth: true
+                                enabled: !appController.androidImportRunning
+                                model: appController.androidDevices
+                                textRole: "friendlyName"
+                            }
 
-                            Label {
-                                id: noDeviceLabel
-                                anchors.fill: parent
-                                anchors.margins: 8
-                                wrapMode: Text.Wrap
-                                color: "#92400e"
-                                font.pixelSize: Math.round(12 * appController.uiFontScale)
-                                text: qsTr("No Android devices detected. Connect your phone via USB, unlock it, select 'File Transfer (MTP)', and click Refresh.")
+                            Rectangle {
+                                visible: appController.androidDevices.length === 0
+                                Layout.fillWidth: true
+                                implicitHeight: noDeviceLabel.implicitHeight + 16
+                                radius: 6
+                                color: "#fffbeb"
+                                border.color: "#fde68a"
+                                border.width: 1
+
+                                Label {
+                                    id: noDeviceLabel
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    wrapMode: Text.Wrap
+                                    color: "#92400e"
+                                    font.pixelSize: Math.round(12 * appController.uiFontScale)
+                                    text: qsTr("No Android devices detected. Connect your phone via USB, unlock it, select 'File Transfer (MTP)', and click Refresh.")
+                                }
+                            }
+
+                            StyledButton {
+                                text: qsTr("↻ Refresh")
+                                Layout.alignment: Qt.AlignVCenter
+                                enabled: !appController.androidImportRunning
+                                onClicked: {
+                                    appController.refreshAndroidDevices()
+                                    root.revalidateAlbumName()
+                                }
                             }
                         }
                     }
