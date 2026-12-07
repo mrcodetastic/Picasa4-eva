@@ -797,7 +797,9 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             spacing: 1
                             Label {
-                                text: qsTr("Set Collection Date")
+                                text: setCollectionDateDialog.targetColType === "folder"
+                                      ? qsTr("Set Folder Date")
+                                      : qsTr("Edit Album Date")
                                 font.bold: true; font.pixelSize: 15; color: "#0f172a"
                                 Layout.fillWidth: true
                             }
@@ -3812,7 +3814,9 @@ ApplicationWindow {
             }
         }
         MenuItem {
-            text: qsTr("Set Date...")
+            text: collectionContextMenu.targetColType === "folder"
+                  ? qsTr("Set Folder Date...")
+                  : qsTr("Edit Album Date...")
             onTriggered: setCollectionDateDialog.openForCollection(
                              collectionContextMenu.targetColId,
                              collectionContextMenu.targetColType,
