@@ -858,8 +858,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1829" />
-        <source>Folder Manager...</source>
-        <translation>Folder Manager...</translation>
+        <source>Folder Manager</source>
+        <translation>Folder Manager</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1830" />
@@ -873,8 +873,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1848" />
-        <source>Help Guide...</source>
-        <translation>Help Guide...</translation>
+        <source>Help Guide</source>
+        <translation>Help Guide</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1851" />
@@ -883,8 +883,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1855" />
-        <source>About Picasa 4 (ever)...</source>
-        <translation>About Picasa 4 (ever)...</translation>
+        <source>About Picasa 4 (ever)</source>
+        <translation>About Picasa 4 (ever)</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1891" />
@@ -1308,8 +1308,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1648" />
-        <source>Email Selection Tray...</source>
-        <translation>Email Selection Tray...</translation>
+        <source>Email Selection Tray</source>
+        <translation>Email Selection Tray</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1654" />
@@ -1318,8 +1318,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1662" />
-        <source>Email Selected...</source>
-        <translation>Email Selected...</translation>
+        <source>Email Selected</source>
+        <translation>Email Selected</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1670" />

@@ -951,8 +951,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1648" />
-        <source>Email Selection Tray...</source>
-        <translation>Отправить лоток по почте...</translation>
+        <source>Email Selection Tray</source>
+        <translation>Отправить лоток по почте</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1654" />
@@ -961,8 +961,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1662" />
-        <source>Email Selected...</source>
-        <translation>Отправить выбранное по почте...</translation>
+        <source>Email Selected</source>
+        <translation>Отправить выбранное по почте</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1667" />
@@ -1107,8 +1107,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1829" />
-        <source>Folder Manager...</source>
-        <translation>Диспетчер папок...</translation>
+        <source>Folder Manager</source>
+        <translation>Диспетчер папок</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1830" />
@@ -1138,8 +1138,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1848" />
-        <source>Help Guide...</source>
-        <translation>Руководство...</translation>
+        <source>Help Guide</source>
+        <translation>Руководство</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1851" />
@@ -1148,8 +1148,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1855" />
-        <source>About Picasa 4 (ever)...</source>
-        <translation>О программе Picasa 4 (ever)...</translation>
+        <source>About Picasa 4 (ever)</source>
+        <translation>О программе Picasa 4 (ever)</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1891" />

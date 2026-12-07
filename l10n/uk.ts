@@ -951,8 +951,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1648" />
-        <source>Email Selection Tray...</source>
-        <translation>Надіслати лоток поштою...</translation>
+        <source>Email Selection Tray</source>
+        <translation>Надіслати лоток поштою</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1654" />
@@ -961,8 +961,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1662" />
-        <source>Email Selected...</source>
-        <translation>Надіслати вибране поштою...</translation>
+        <source>Email Selected</source>
+        <translation>Надіслати вибране поштою</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1667" />
@@ -1107,8 +1107,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1829" />
-        <source>Folder Manager...</source>
-        <translation>Менеджер папок...</translation>
+        <source>Folder Manager</source>
+        <translation>Менеджер папок</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1830" />
@@ -1138,8 +1138,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1848" />
-        <source>Help Guide...</source>
-        <translation>Посібник...</translation>
+        <source>Help Guide</source>
+        <translation>Посібник</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1851" />
@@ -1148,8 +1148,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1855" />
-        <source>About Picasa 4 (ever)...</source>
-        <translation>Про Picasa 4 (ever)...</translation>
+        <source>About Picasa 4 (ever)</source>
+        <translation>Про Picasa 4 (ever)</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1891" />

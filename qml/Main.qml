@@ -1645,7 +1645,7 @@ ApplicationWindow {
                 }
             }
             Action {
-                text: qsTr("Email Selection Tray...")
+                text: qsTr("Email Selection Tray")
                 enabled: appController.selectionTray.length > 0
                 onTriggered: appController.emailSelection()
             }
@@ -1659,7 +1659,7 @@ ApplicationWindow {
                 }
             }
             Action {
-                text: qsTr("Email Selected...")
+                text: qsTr("Email Selected")
                 enabled: window.selectedItemsList.length > 0
                 onTriggered: appController.emailItems(window.selectedItemsList)
             }
@@ -1826,7 +1826,7 @@ ApplicationWindow {
         Menu {
             title: qsTr("&Tools")
             width: implicitWidth + 25
-            Action { text: qsTr("Folder Manager..."); onTriggered: folderManagerDialog.open() }
+            Action { text: qsTr("Folder Manager"); onTriggered: folderManagerDialog.open() }
             Action { text: qsTr("Import from Android..."); onTriggered: androidImportDialog.open() }
             Action {
                 text: qsTr("Export to HTML File...")
@@ -1845,14 +1845,14 @@ ApplicationWindow {
         }
         Menu {
             title: qsTr("&About")
-            Action { text: qsTr("Help Guide..."); shortcut: "F1"; onTriggered: helpGuideDialog.open() }
+            Action { text: qsTr("Help Guide"); shortcut: "F1"; onTriggered: helpGuideDialog.open() }
             MenuSeparator {}
             Action {
                 text: qsTr("GitHub Repository (Picasa4-eva)")
                 onTriggered: appController.openExternalUrl("https://github.com/mrcodetastic/Picasa4-eva")
             }
             MenuSeparator {}
-            Action { text: qsTr("About Picasa 4 (ever)..."); onTriggered: aboutDialog.open() }
+            Action { text: qsTr("About Picasa 4 (ever)"); onTriggered: aboutDialog.open() }
         }
     }
 
