@@ -13,6 +13,7 @@
 #include <QPolygonF>
 #include <QProcess>
 #include <QRunnable>
+#include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QThread>
@@ -434,8 +435,74 @@ void ThumbnailProvider::clearCache() {
     if (db.isOpen()) {
         QSqlQuery q(db);
         q.exec("DELETE FROM thumbnails;");
+        q.exec("VACUUM;");
         q.exec("PRAGMA wal_checkpoint(TRUNCATE);");
     }
+}
+
+QString ThumbnailProvider::vacuumBlobCache(const QStringList& activeMediaPaths) {
+    auto fmtBytes = [](qint64 bytes) -> QString {
+        if (bytes < 1024 * 1024) return QString("%1 KB").arg(qMax<qint64>(1, bytes / 1024));
+        return QString("%1 MB").arg(static_cast<double>(bytes) / (1024.0 * 1024.0), 0, 'f', 1);
+    };
+    auto dbSizeBytes = [&]() -> qint64 {
+        return QFileInfo(m_blobDbPath).size() + QFileInfo(m_blobDbPath + "-wal").size();
+    };
+
+    const qint64 beforeBytes = dbSizeBytes();
+
+    QSet<QString> validKeys;
+    validKeys.reserve(activeMediaPaths.size());
+    for (const QString& path : activeMediaPaths) {
+        validKeys.insert(blobCacheKey(path, 320));
+    }
+
+    int removedOrphans = 0;
+    {
+        QMutexLocker dbLock(&m_dbWriteMutex);
+        QSqlDatabase db = openBlobDb("write");
+        if (!db.isOpen()) return QStringLiteral("Thumbnail cache database is not open.");
+
+        QStringList orphanKeys;
+        {
+            QSqlQuery q(db);
+            if (q.exec("SELECT cache_key FROM thumbnails")) {
+                while (q.next()) {
+                    const QString k = q.value(0).toString();
+                    if (!validKeys.contains(k)) {
+                        orphanKeys.push_back(k);
+                    }
+                }
+            }
+        }
+
+        if (!orphanKeys.isEmpty()) {
+            const bool inTx = db.transaction();
+            {
+                QSqlQuery del(db);
+                del.prepare("DELETE FROM thumbnails WHERE cache_key = :k");
+                for (const QString& k : orphanKeys) {
+                    del.bindValue(":k", k);
+                    if (del.exec()) ++removedOrphans;
+                }
+            }
+            if (inTx) db.commit();
+        }
+
+        {
+            QSqlQuery v(db);
+            v.exec("VACUUM;");
+            v.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+        }
+    }
+
+    const qint64 afterBytes = dbSizeBytes();
+    if (removedOrphans > 0) {
+        return QString("Vacuumed thumbcache: removed %1 orphan(s) (%2 → %3)")
+            .arg(removedOrphans).arg(fmtBytes(beforeBytes), fmtBytes(afterBytes));
+    }
+    return QString("Vacuumed thumbcache: 0 orphans (%1 → %2)")
+        .arg(fmtBytes(beforeBytes), fmtBytes(afterBytes));
 }
 
 void ThumbnailProvider::cacheStats(qint64& usedKb, qint64& maxKb, int& itemCount) const {

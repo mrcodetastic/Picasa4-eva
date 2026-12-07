@@ -852,7 +852,24 @@ ApplicationWindow {
                             text: qsTr("Open Database Folder")
                             onClicked: appController.openDatabaseFolder()
                         }
+                        StyledButton {
+                            text: qsTr("Vacuum Thumbcache")
+                            onClicked: {
+                                vacuumStatusLabel.text = appController.vacuumThumbCache()
+                                aboutDialog.memStats = appController.getMemoryStats()
+                            }
+                        }
                         Item { Layout.fillWidth: true }
+                    }
+
+                    Label {
+                        id: vacuumStatusLabel
+                        visible: text.length > 0
+                        text: ""
+                        font.pixelSize: 11
+                        color: "#475569"
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
                     }
                 }
 

@@ -1337,6 +1337,14 @@ void AppController::openDatabaseFolder() {
 #endif
 }
 
+QString AppController::vacuumThumbCache() {
+    if (!m_thumbs || !m_db) return {};
+    const QString result = m_thumbs->vacuumBlobCache(m_db->getAllActiveMediaPaths());
+    m_statusText = result;
+    emit statusTextChanged();
+    return result;
+}
+
 void AppController::openExternalUrl(const QString& url) {
     QDesktopServices::openUrl(QUrl(url));
 }

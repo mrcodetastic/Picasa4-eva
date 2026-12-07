@@ -165,6 +165,7 @@ public:
     Q_INVOKABLE void setIdleThumbnailsPaused(bool paused);
     Q_INVOKABLE void setFastScrolling(bool fast);
     Q_INVOKABLE void openDatabaseFolder();
+    Q_INVOKABLE QString vacuumThumbCache();
     Q_INVOKABLE void openExternalUrl(const QString& url);
     Q_INVOKABLE void reloadLibrary();
     Q_INVOKABLE QVariantMap getMemoryStats() const;

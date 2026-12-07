@@ -23,6 +23,7 @@ public:
     void setIdleWarmupPaused(bool paused);
     void setFastScrolling(bool fast);
     void clearCache();
+    QString vacuumBlobCache(const QStringList& activeMediaPaths);
     void cacheStats(qint64& usedKb, qint64& maxKb, int& itemCount) const;
 
     QImage loadOrGenerateThumbnail(const QString& filePath, int targetSize);
