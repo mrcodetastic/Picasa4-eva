@@ -13,10 +13,6 @@ ApplicationWindow {
     font.pixelSize: Math.round(13 * fontScale)
 
     property real fontScale: 1.0
-    onFontScaleChanged: {
-        appController.uiFontScale = fontScale
-        appController.galleryModel.headerHeight = Math.round(36 + 44 * fontScale)
-    }
     property bool inspectorVisible: false
     property bool inspectorPinned: false
     property int inspectorTab: 0 // 0=Properties, 1=Location, 2=People
@@ -240,7 +236,11 @@ ApplicationWindow {
     onWidthChanged: scheduleSaveSettings()
     onHeightChanged: scheduleSaveSettings()
     onVisibilityChanged: scheduleSaveSettings()
-    onFontScaleChanged: scheduleSaveSettings()
+    onFontScaleChanged: {
+        appController.uiFontScale = fontScale
+        appController.galleryModel.headerHeight = Math.round(36 + 44 * fontScale)
+        scheduleSaveSettings()
+    }
     onShowCaptionsChanged: scheduleSaveSettings()
     onInspectorTabChanged: scheduleSaveSettings()
     onInspectorPinnedChanged: scheduleSaveSettings()
