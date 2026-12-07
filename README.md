@@ -51,6 +51,15 @@ An unapologetically fast, local-first, cross-platform photo & video library mana
 
 ---
 
+## What It Doesn't Replicate (Yet) / Roadmap
+- **Non-destructive image edits** (like *I'm Feeling Lucky*, colour/contrast tweaks, etc. persisted across exports/apps)
+- **Rotations** (persisting/applying lossless EXIF/file rotations)
+- **`.picasa.ini` files** (reading/writing classic Picasa sidecar metadata files)
+
+These may come in a future version, but most people do filtering in Instagram and other garbage social media apps, so the need to do this within the app itself in 2026 isn't so important.
+
+---
+
 ## Building a Windows Release via GitHub Actions
 1. Push to `main` (or trigger **Build Windows Release** in the **Actions** tab, or push a tag like `v1.0.0`).
 2. Download the `Picasa4-eva-Windows-x64.zip` artifact, extract it, and run `Picasa4-eva.exe`.
