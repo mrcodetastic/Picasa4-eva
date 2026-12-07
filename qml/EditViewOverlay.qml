@@ -382,6 +382,15 @@ Rectangle {
         } else if (event.key === Qt.Key_Right) {
             selectIndex(currentIndex + 1)
             event.accepted = true
+        } else if (event.key === Qt.Key_Space && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.ShiftModifier))) {
+            if (currentItem && currentItem.mediaType === 1) {
+                if (videoPlayer.playbackState === MediaPlayer.PlayingState) {
+                    videoPlayer.pause()
+                } else {
+                    videoPlayer.play()
+                }
+                event.accepted = true
+            }
         } else if (event.key === Qt.Key_R && (event.modifiers & Qt.ControlModifier)) {
             rotateCurrent(90)
             event.accepted = true
@@ -1027,57 +1036,63 @@ Rectangle {
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
                             anchors.margins: 12
-                            height: 44
-                            radius: 8
-                            color: "#e00f172a"
+                            height: 52
+                            radius: 10
+                            color: "#e60f172a"
                             border.color: "#334155"
                             border.width: 1
 
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 10
-                                anchors.rightMargin: 12
-                                spacing: 8
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 14
+                                spacing: 10
 
-                                // Crisp Vector Play / Pause Button
+                                // Crisp Vector Play / Pause Button (36x36)
                                 Rectangle {
-                                    width: 30
-                                    height: 30
-                                    radius: 15
+                                    width: 36
+                                    height: 36
+                                    radius: 18
                                     color: bottomPlayArea.pressed
                                            ? "#1d4ed8"
                                            : (bottomPlayArea.containsMouse ? "#2563eb" : "#1e293b")
                                     border.color: bottomPlayArea.containsMouse ? "#60a5fa" : "#475569"
                                     border.width: 1
+                                    Behavior on color { ColorAnimation { duration: 120 } }
 
-                                    // Play triangle (optically centered)
+                                    // Play triangle (pixel-aligned and optically centered)
                                     Canvas {
                                         visible: videoPlayer.playbackState !== MediaPlayer.PlayingState
-                                        width: 11
-                                        height: 12
-                                        anchors.centerIn: parent
-                                        anchors.horizontalCenterOffset: 1
+                                        width: 14
+                                        height: 14
+                                        x: 12
+                                        y: 11
                                         antialiasing: true
                                         onPaint: {
                                             var ctx = getContext("2d")
                                             ctx.clearRect(0, 0, width, height)
                                             ctx.fillStyle = "#ffffff"
+                                            ctx.lineJoin = "round"
+                                            ctx.lineWidth = 1.5
+                                            ctx.strokeStyle = "#ffffff"
                                             ctx.beginPath()
-                                            ctx.moveTo(1, 1)
-                                            ctx.lineTo(10, 6)
-                                            ctx.lineTo(1, 11)
+                                            ctx.moveTo(2, 1.5)
+                                            ctx.lineTo(12.5, 7)
+                                            ctx.lineTo(2, 12.5)
                                             ctx.closePath()
                                             ctx.fill()
+                                            ctx.stroke()
                                         }
                                     }
 
-                                    // Pause bars
+                                    // Pause bars (12x14 -> exact integer center inside 36x36)
                                     Row {
                                         visible: videoPlayer.playbackState === MediaPlayer.PlayingState
-                                        anchors.centerIn: parent
-                                        spacing: 3
-                                        Rectangle { width: 3; height: 11; radius: 1; color: "#ffffff" }
-                                        Rectangle { width: 3; height: 11; radius: 1; color: "#ffffff" }
+                                        x: 12
+                                        y: 11
+                                        spacing: 4
+                                        Rectangle { width: 4; height: 14; radius: 1.5; color: "#ffffff" }
+                                        Rectangle { width: 4; height: 14; radius: 1.5; color: "#ffffff" }
                                     }
 
                                     MouseArea {
@@ -1095,23 +1110,25 @@ Rectangle {
                                     }
                                 }
 
-                                // Crisp Vector Stop Button
+                                // Crisp Vector Stop Button (36x36 with exact 12x12 centered square)
                                 Rectangle {
-                                    width: 30
-                                    height: 30
-                                    radius: 15
+                                    width: 36
+                                    height: 36
+                                    radius: 18
                                     opacity: videoPlayer.playbackState !== MediaPlayer.StoppedState ? 1.0 : 0.45
                                     color: bottomStopArea.pressed && videoPlayer.playbackState !== MediaPlayer.StoppedState
                                            ? "#b91c1c"
                                            : (bottomStopArea.containsMouse && videoPlayer.playbackState !== MediaPlayer.StoppedState ? "#dc2626" : "#1e293b")
                                     border.color: bottomStopArea.containsMouse && videoPlayer.playbackState !== MediaPlayer.StoppedState ? "#f87171" : "#475569"
                                     border.width: 1
+                                    Behavior on color { ColorAnimation { duration: 120 } }
 
                                     Rectangle {
-                                        width: 9
-                                        height: 9
-                                        radius: 1.5
-                                        anchors.centerIn: parent
+                                        width: 12
+                                        height: 12
+                                        x: 12
+                                        y: 12
+                                        radius: 2
                                         color: "#ffffff"
                                     }
 
@@ -1127,12 +1144,13 @@ Rectangle {
 
                                 // Mute / Unmute Button
                                 Rectangle {
-                                    width: 28
-                                    height: 28
-                                    radius: 14
+                                    width: 34
+                                    height: 34
+                                    radius: 17
                                     color: muteArea.containsMouse ? "#334155" : "transparent"
                                     border.color: muteArea.containsMouse ? "#475569" : "transparent"
                                     border.width: 1
+                                    Behavior on color { ColorAnimation { duration: 120 } }
 
                                     Label {
                                         anchors.centerIn: parent
