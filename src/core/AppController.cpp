@@ -1263,10 +1263,15 @@ QVariantMap AppController::organizeFolderByDate(qint64 collectionId, const QStri
 }
 
 void AppController::exportSelectionToFolder(const QUrl& destFolderUrl) {
+    exportItemsToFolder(m_selectionTray, destFolderUrl);
+}
+
+void AppController::exportItemsToFolder(const QVariantList& items, const QUrl& destFolderUrl) {
+    if (items.isEmpty()) return;
     QString destDir = destFolderUrl.toLocalFile();
     if (destDir.isEmpty()) return;
     int exported = 0;
-    for (const auto& v : m_selectionTray) {
+    for (const auto& v : items) {
         QVariantMap m = v.toMap();
         QString src = m["fullPath"].toString();
         QString dst = destDir + "/" + QFileInfo(src).fileName();
@@ -1277,13 +1282,17 @@ void AppController::exportSelectionToFolder(const QUrl& destFolderUrl) {
 }
 
 void AppController::emailSelection() {
-    if (m_selectionTray.isEmpty()) return;
+    emailItems(m_selectionTray);
+}
 
-    m_statusText = tr("Preparing email draft for %1 item(s)...").arg(m_selectionTray.size());
+void AppController::emailItems(const QVariantList& items) {
+    if (items.isEmpty()) return;
+
+    m_statusText = tr("Preparing email draft for %1 item(s)...").arg(items.size());
     emit statusTextChanged();
 
     const auto colDescriptions = m_db ? m_db->getCollectionDescriptions() : QHash<qint64, QString>{};
-    auto res = EmailDraftBuilder::buildDraftEml(m_selectionTray, 19LL * 1024 * 1024, colDescriptions);
+    auto res = EmailDraftBuilder::buildDraftEml(items, 19LL * 1024 * 1024, colDescriptions);
     if (!res.success) {
         m_statusText = tr("Failed to prepare email: ") + res.errorMessage;
         emit statusTextChanged();

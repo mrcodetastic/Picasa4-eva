@@ -460,8 +460,15 @@ ApplicationWindow {
 
     FolderDialog {
         id: exportFolderDialog
+        property bool exportTray: true
         title: qsTr("Select Export Destination")
-        onAccepted: appController.exportSelectionToFolder(selectedFolder)
+        onAccepted: {
+            if (exportTray) {
+                appController.exportSelectionToFolder(selectedFolder)
+            } else {
+                appController.exportItemsToFolder(window.selectedItemsList, selectedFolder)
+            }
+        }
     }
 
     Dialog {
@@ -1302,7 +1309,7 @@ ApplicationWindow {
                                 "• <b>Ctrl+M</b> (Move), <b>Shift+M</b> (Repeat Last Move), and <b>Ctrl+D</b> (Recycle Bin) act on the current item and auto-advance.<br/>" +
                                 "• <b>Ctrl+Z</b> undoes the last image edit (or last disk move).<br/><br/>" +
                                 "<b>4. Albums, View &amp; App Shortcuts</b><br/>" +
-                                "• <b>Ctrl+N</b>: New Album &nbsp;&nbsp;• <b>Ctrl+Shift+S</b>: Export Selection &nbsp;&nbsp;• <b>F1</b>: Help Guide<br/>" +
+                                "• <b>Ctrl+N</b>: New Album &nbsp;&nbsp;• <b>Ctrl+Shift+S</b>: Export Selection Tray &nbsp;&nbsp;• <b>F1</b>: Help Guide<br/>" +
                                 "• <b>Ctrl+1 / Ctrl+2</b>: Small / Normal thumbnails &nbsp;&nbsp;• <b>Ctrl++ / Ctrl+-</b>: Increase / Decrease UI font size<br/>" +
                                 "• The top-right search bar filters both <b>collection/album titles</b> and filenames, alongside quick filters for <b>Videos</b>, <b>Starred</b>, and <b>Location (GPS)</b>.<br/><br/>" +
                                 "<b>5. Moving Libraries Without Losing Metadata</b><br/>" +
@@ -1618,14 +1625,37 @@ ApplicationWindow {
     menuBar: MenuBar {
         Menu {
             title: "&File"
+            width: implicitWidth + 25
             Action { text: qsTr("New Album..."); shortcut: "Ctrl+N"; onTriggered: newAlbumDialog.open() }
             Action { text: qsTr("Add Folder to Library..."); onTriggered: folderManagerDialog.open() }
             MenuSeparator {}
-            Action { text: qsTr("Export Selection..."); shortcut: "Ctrl+Shift+S"; onTriggered: exportFolderDialog.open() }
             Action {
-                text: qsTr("Email Selection...")
+                text: qsTr("Export Selection Tray...")
+                shortcut: "Ctrl+Shift+S"
+                enabled: appController.selectionTray.length > 0
+                onTriggered: {
+                    exportFolderDialog.exportTray = true
+                    exportFolderDialog.open()
+                }
+            }
+            Action {
+                text: qsTr("Email Selection Tray...")
                 enabled: appController.selectionTray.length > 0
                 onTriggered: appController.emailSelection()
+            }
+            MenuSeparator {}
+            Action {
+                text: qsTr("Export Selected...")
+                enabled: window.selectedItemsList.length > 0
+                onTriggered: {
+                    exportFolderDialog.exportTray = false
+                    exportFolderDialog.open()
+                }
+            }
+            Action {
+                text: qsTr("Email Selected...")
+                enabled: window.selectedItemsList.length > 0
+                onTriggered: appController.emailItems(window.selectedItemsList)
             }
             MenuSeparator {}
             Action { text: qsTr("Exit"); onTriggered: Qt.quit() }
@@ -1637,6 +1667,7 @@ ApplicationWindow {
             Action {
                 text: qsTr("Edit View")
                 shortcut: "Ctrl+3"
+                enabled: !!window.activeMediaItem
                 onTriggered: if (window.activeMediaItem) editOverlay.openItem(window.activeMediaItem)
             }
             MenuSeparator {}
@@ -1788,16 +1819,17 @@ ApplicationWindow {
         }
         Menu {
             title: "&Tools"
+            width: implicitWidth + 25
             Action { text: qsTr("Folder Manager..."); onTriggered: folderManagerDialog.open() }
             Action { text: qsTr("Import from Android..."); onTriggered: androidImportDialog.open() }
             Action {
-                text: qsTr("Export Album to HTML File...")
+                text: qsTr("Export to Single HTML File...")
                 onTriggered: exportHtmlDialog.openForCollection(window.lastCollectionId)
             }
             Action { text: qsTr("Rescan All Folders"); onTriggered: appController.rescanAll() }
             MenuSeparator {}
             Action {
-                text: qsTr("Create Album from Selection...")
+                text: qsTr("Create Album from Selection Tray...")
                 enabled: appController.selectionTray.length > 0
                 onTriggered: {
                     newAlbumDialog.linkTrayItems = true
@@ -1955,7 +1987,7 @@ ApplicationWindow {
                 Layout.preferredHeight: 40
                 leftPadding: 12
                 rightPadding: 12
-                text: qsTr("✉ Email Selection")
+                text: qsTr("✉ Email Selection Tray")
                 enabled: appController.selectionTray.length > 0
                 onClicked: appController.emailSelection()
             }
@@ -1982,7 +2014,7 @@ ApplicationWindow {
                     }
                     MenuSeparator { visible: appController.albums.length > 0 }
                     MenuItem {
-                        text: qsTr("New Album from Selection...")
+                        text: qsTr("New Album from Selection Tray...")
                         onTriggered: {
                             newAlbumDialog.linkTrayItems = true
                             newAlbumDialog.open()
@@ -3889,7 +3921,7 @@ ApplicationWindow {
         }
         MenuSeparator {}
         MenuItem {
-            text: qsTr("Export to HTML File...")
+            text: qsTr("Export to Single HTML File...")
             onTriggered: exportHtmlDialog.openForCollection(collectionContextMenu.targetColId)
         }
     }

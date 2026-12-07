@@ -151,7 +151,9 @@ public:
     Q_INVOKABLE QVariantMap organizeFolderByDate(qint64 collectionId, const QString& sourceFolderPath, const QString& granularity);
     Q_INVOKABLE QString parentDirectoryOf(const QString& path) const;
     Q_INVOKABLE void exportSelectionToFolder(const QUrl& destFolderUrl);
+    Q_INVOKABLE void exportItemsToFolder(const QVariantList& items, const QUrl& destFolderUrl);
     Q_INVOKABLE void emailSelection();
+    Q_INVOKABLE void emailItems(const QVariantList& items);
     Q_INVOKABLE QVariantMap getMediaMetadata(const QString& fullPath, int mediaType) const;
 
     // Selection Tray
