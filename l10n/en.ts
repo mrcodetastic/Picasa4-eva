@@ -951,7 +951,7 @@
     <message>
         <location filename="../qml/Main.qml" line="2297" />
         <source>Projects</source>
-        <translation type="unfinished">Projects</translation>
+        <translation>Projects</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="3014" />
