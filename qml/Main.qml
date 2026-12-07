@@ -2267,7 +2267,9 @@ ApplicationWindow {
                 delegate: Item {
                     id: sidebarRow
                     width: collectionList.width
-                    height: model.isSection ? (model.isYearHeader ? Math.round(32 * window.fontScale) : Math.round(32 * window.fontScale)) : Math.round(30 * window.fontScale)
+                    height: model.isSection
+                            ? (model.isYearHeader ? Math.round(32 * window.fontScale) : Math.round(36 * window.fontScale))
+                            : Math.round(30 * window.fontScale)
                     readonly property bool isActive: !model.isSection && model.collectionId === window.lastCollectionId
 
                     // 1) Top-level Collection Group Header (Albums, Folders, People, Projects)
@@ -2275,6 +2277,7 @@ ApplicationWindow {
                         visible: model.isSection && !model.isYearHeader
                         anchors.fill: parent
                         anchors.topMargin: index === 0 ? 0 : 4
+                        anchors.bottomMargin: 4
                         gradient: Gradient {
                             GradientStop { position: 0.0; color: "#d8e0ec" }
                             GradientStop { position: 1.0; color: "#c9d3e3" }
@@ -2290,9 +2293,10 @@ ApplicationWindow {
 
                             Label {
                                 text: model.sectionTitle === qsTr("Albums") ? "📚"
-                                      : (model.sectionTitle === "People" ? "👤"
-                                         : (model.sectionTitle === "Projects" ? "🗂" : "📂"))
-                                font.pixelSize: Math.round(12 * window.fontScale)
+                                      : (model.sectionTitle === qsTr("People") ? "👤"
+                                         : (model.sectionTitle === qsTr("Projects") ? "🗂" : "📂"))
+                                font.pixelSize: Math.max(14, Math.round(12 * window.fontScale))
+                                verticalAlignment: Text.AlignVCenter
                             }
 
                             Label {
