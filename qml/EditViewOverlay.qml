@@ -195,6 +195,7 @@ Rectangle {
     // Otherwise, on a fresh image (not yet panned/wheel-zoomed) zooms around (0.5, 1/3) of the image;
     // once panned/zoomed, zooms toward the center of the current viewport.
     function applyZoom(newScale, useCursorAnchor, viewX, viewY) {
+        if (mainImage.status !== Image.Ready) return
         var clampedScale = Math.max(0.1, Math.min(4.0, newScale))
         var srcW = mainImage.sourceSize.width
         var srcH = mainImage.sourceSize.height
@@ -202,9 +203,6 @@ Rectangle {
         var viewH = canvasFlickable.height
 
         if (srcW <= 0 || srcH <= 0 || viewW <= 0 || viewH <= 0) {
-            fitMode = false
-            fillMode = false
-            zoomFactor = clampedScale
             return
         }
 
@@ -899,6 +897,21 @@ Rectangle {
                     color: root.isVideo ? "#0f172a" : "#7f858c"
                     clip: true
 
+                    // Zero-latency underlay: immediately shows the already-cached L1 thumbnail
+                    // pinned to the viewport center while the full-resolution image decodes asynchronously.
+                    Image {
+                        id: quickThumbUnderlay
+                        visible: !root.isVideo && mainImage.status !== Image.Ready && root.currentItem !== null
+                        anchors.centerIn: canvasFlickable
+                        width: Math.max(64, canvasFlickable.width - 36)
+                        height: Math.max(64, canvasFlickable.height - 36)
+                        source: (!root.isVideo && root.currentItem && root.currentItem.thumbUrl) ? root.currentItem.thumbUrl : ""
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true
+                        smooth: true
+                        rotation: root.userRotation
+                    }
+
                     Flickable {
                         id: canvasFlickable
                         visible: !root.isVideo
@@ -921,21 +934,6 @@ Rectangle {
                         Item {
                             width: canvasFlickable.contentWidth
                             height: canvasFlickable.contentHeight
-
-                            // Zero-latency underlay: immediately shows the already-cached L1 thumbnail
-                            // scaled to fit while the full-resolution image decodes asynchronously.
-                            Image {
-                                id: quickThumbUnderlay
-                                visible: !root.isVideo && mainImage.status !== Image.Ready && root.currentItem !== null
-                                anchors.centerIn: parent
-                                width: Math.max(64, canvasFlickable.width - 36)
-                                height: Math.max(64, canvasFlickable.height - 36)
-                                source: (!root.isVideo && root.currentItem && root.currentItem.thumbUrl) ? root.currentItem.thumbUrl : ""
-                                fillMode: Image.PreserveAspectFit
-                                asynchronous: true
-                                smooth: true
-                                rotation: root.userRotation
-                            }
 
                             Rectangle {
                                 visible: mainImage.status === Image.Ready
