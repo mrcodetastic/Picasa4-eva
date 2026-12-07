@@ -1553,11 +1553,10 @@ ApplicationWindow {
                  && window.selectedItemsList.length > 0
         onActivated: {
             var items = window.selectedItemsList.slice()
-            for (var i = 0; i < items.length; ++i) {
-                appController.deleteFromDisk(items[i].id, items[i].fullPath)
-            }
             window.selectedIds = ({})
             window.selectedItemsList = []
+            window.lastSelectedItem = null
+            appController.deleteItemsFromDisk(items)
         }
     }
 
@@ -4702,13 +4701,12 @@ ApplicationWindow {
                   : qsTr("Move to Recycle Bin   Ctrl+D")
             onTriggered: {
                 var items = contextMenu.activeSelectionItems()
-                for (var i = 0; i < items.length; ++i) {
-                    appController.deleteFromDisk(items[i].id, items[i].fullPath)
-                }
                 if (items.length > 1 || (items.length === 1 && window.selectedIds[items[0].id])) {
                     window.selectedIds = ({})
                     window.selectedItemsList = []
+                    window.lastSelectedItem = null
                 }
+                appController.deleteItemsFromDisk(items)
             }
         }
     }

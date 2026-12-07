@@ -14,6 +14,8 @@
 #include <QDateTime>
 #include <QGuiApplication>
 #include <QMap>
+#include <QSet>
+#include <QtConcurrent>
 #include <QRect>
 #include <QScreen>
 #include <algorithm>
@@ -638,22 +640,105 @@ QVariantMap AppController::getMediaMetadata(const QString& fullPath, int mediaTy
 }
 
 void AppController::deleteFromDisk(qint64 mediaId, const QString& fullPath) {
-    if (QFileInfo::exists(fullPath)) {
-        if (!QFile::moveToTrash(fullPath)) {
-            m_statusText = tr("Could not move \"%1\" to Recycle Bin / Trash.").arg(QFileInfo(fullPath).fileName());
-            emit statusTextChanged();
-            return;
+    QVariantMap item;
+    item["id"] = mediaId;
+    item["fullPath"] = fullPath;
+    deleteItemsFromDisk({item});
+}
+
+void AppController::deleteItemsFromDisk(const QVariantList& items) {
+    if (items.isEmpty()) return;
+
+    struct DeleteTarget {
+        qint64 id = 0;
+        QString fullPath;
+        QString fileName;
+    };
+
+    QVector<DeleteTarget> targets;
+    targets.reserve(items.size());
+    QSet<qint64> targetIds;
+    for (const auto& v : items) {
+        const QVariantMap m = v.toMap();
+        const qint64 id = m.value("id").toLongLong();
+        const QString fullPath = m.value("fullPath").toString();
+        if (id <= 0 || fullPath.isEmpty() || targetIds.contains(id)) continue;
+        targetIds.insert(id);
+        targets.push_back({id, fullPath, QFileInfo(fullPath).fileName()});
+    }
+    if (targets.isEmpty()) return;
+
+    // 1. Suppress watcher so deleting files doesn't trigger a competing rescan
+    ++m_pendingDeletes;
+    if (m_scanner) m_scanner->setWatchSuppressed(true);
+
+    // 2. Optimistically remove from selection tray, gallery model, and collection counts immediately (<5ms)
+    bool trayChanged = false;
+    for (int i = m_selectionTray.size() - 1; i >= 0; --i) {
+        if (targetIds.contains(m_selectionTray[i].toMap().value("id").toLongLong())) {
+            m_selectionTray.removeAt(i);
+            trayChanged = true;
         }
     }
-    removeFromTray(mediaId);
-    m_db->deleteMediaRecord(mediaId);
-    m_statusText = tr("Moved \"%1\" to Recycle Bin / Trash.").arg(QFileInfo(fullPath).fileName());
-    emit statusTextChanged();
-    auto affected = m_galleryModel.removeMediaById(mediaId);
-    for (auto it = affected.cbegin(); it != affected.cend(); ++it) {
+    if (trayChanged) emit selectionTrayChanged();
+
+    QHash<qint64, int> affectedCollections;
+    for (const auto& t : targets) {
+        const auto affected = m_galleryModel.removeMediaById(t.id);
+        for (auto it = affected.cbegin(); it != affected.cend(); ++it) {
+            affectedCollections.insert(it.key(), it.value());
+        }
+    }
+    for (auto it = affectedCollections.cbegin(); it != affectedCollections.cend(); ++it) {
         m_collectionModel.updateCollectionItemCount(it.key(), it.value());
     }
-    emit albumsChanged();
+
+    const int total = targets.size();
+    const QString singleName = targets.first().fileName;
+    m_statusText = (total == 1)
+        ? tr("Moved \"%1\" to Recycle Bin / Trash.").arg(singleName)
+        : tr("Moved %1 item(s) to Recycle Bin / Trash.").arg(total);
+    emit statusTextChanged();
+
+    // 3. Perform slow OS Recycle Bin + SQLite deletion off the GUI thread
+    DatabaseManager* db = m_db;
+    (void)QtConcurrent::run([this, db, targets, total, singleName]() {
+        QStringList failedNames;
+        for (const auto& t : targets) {
+            bool trashedOk = true;
+            if (QFileInfo::exists(t.fullPath)) {
+                trashedOk = QFile::moveToTrash(t.fullPath);
+            }
+            if (trashedOk) {
+                if (db) db->deleteMediaRecord(t.id);
+            } else {
+                failedNames.push_back(t.fileName);
+            }
+        }
+
+        QMetaObject::invokeMethod(this, [this, failedNames, total, singleName]() {
+            if (m_pendingDeletes > 0) --m_pendingDeletes;
+            if (m_pendingDeletes == 0 && m_scanner) {
+                // Brief delay lets any trailing OS directory-change event drain while still suppressed
+                QTimer::singleShot(350, this, [this]() {
+                    if (m_pendingDeletes == 0 && m_scanner) {
+                        m_scanner->setWatchSuppressed(false);
+                    }
+                });
+            }
+
+            if (!failedNames.isEmpty()) {
+                m_statusText = (failedNames.size() == 1)
+                    ? tr("Could not move \"%1\" to Recycle Bin / Trash.").arg(failedNames.first())
+                    : tr("Could not move %1 of %2 item(s) to Recycle Bin / Trash.")
+                          .arg(failedNames.size()).arg(total);
+                emit statusTextChanged();
+                reloadLibrary();
+            } else {
+                emit albumsChanged();
+            }
+        }, Qt::QueuedConnection);
+    });
 }
 
 namespace {

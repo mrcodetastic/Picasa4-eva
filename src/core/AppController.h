@@ -144,6 +144,7 @@ public:
     Q_INVOKABLE void locateOnDisk(const QString& fullPath);
     Q_INVOKABLE void openInExternalPlayer(const QString& fullPath);
     Q_INVOKABLE void deleteFromDisk(qint64 mediaId, const QString& fullPath);
+    Q_INVOKABLE void deleteItemsFromDisk(const QVariantList& items);
     Q_INVOKABLE QVariantMap moveMediaToFolder(const QVariantList& mediaIds, const QString& destFolderPath, bool createIfMissing = false);
     Q_INVOKABLE QVariantMap moveMediaToNewSubfolder(const QVariantList& mediaIds, const QString& parentDirPath, const QString& newFolderName);
     Q_INVOKABLE void undoLastMove();
@@ -252,4 +253,5 @@ private:
     QVector<QVector<MoveUndoEntry>> m_moveUndoStack;
     QTimer m_scanReloadTimer;
     QTimer m_idleThumbTimer;
+    int m_pendingDeletes = 0;
 };
