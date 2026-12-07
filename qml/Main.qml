@@ -877,6 +877,11 @@ ApplicationWindow {
                                     implicitWidth: 108
                                     implicitHeight: 34
                                     value: setCollectionDateDialog.viewYear
+                                    textFromValue: function(value, locale) { return String(value) }
+                                    valueFromText: function(text, locale) {
+                                        var parsed = parseInt(text.replace(/[^0-9]/g, ""), 10)
+                                        return isNaN(parsed) ? setCollectionDateDialog.viewYear : parsed
+                                    }
                                     onValueModified: {
                                         setCollectionDateDialog.viewYear = value
                                         setCollectionDateDialog.selectedYear = value
