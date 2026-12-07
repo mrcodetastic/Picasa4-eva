@@ -281,10 +281,11 @@ void AndroidMtpImporter::startImportAsync(const QString& deviceId,
                                           const QString& targetRootDir,
                                           const QString& albumFolderName,
                                           bool excludeDuplicates,
+                                          bool deleteAfterImport,
                                           DatabaseManager* db) {
     m_cancel.store(false, std::memory_order_relaxed);
 
-    (void)QtConcurrent::run([this, deviceId, targetRootDir, albumFolderName, excludeDuplicates, db]() {
+    (void)QtConcurrent::run([this, deviceId, targetRootDir, albumFolderName, excludeDuplicates, deleteAfterImport, db]() {
         if (!isDirectoryWritable(targetRootDir)) {
             emit importFinished(0, 0, QString(), "Default Import Target folder is not writable.");
             return;
@@ -355,6 +356,7 @@ void AndroidMtpImporter::startImportAsync(const QString& deviceId,
             std::vector<MtpMediaItem> found;
             collectMtpMediaRecursive(content, props, keys, WPD_DEVICE_OBJECT_ID, found, m_cancel);
 
+            std::vector<std::wstring> importedObjectIds;
             const int total = static_cast<int>(found.size());
             for (int i = 0; i < total; ++i) {
                 if (m_cancel.load(std::memory_order_relaxed)) break;
@@ -381,8 +383,28 @@ void AndroidMtpImporter::startImportAsync(const QString& deviceId,
                 QString finalPath = uniqueDestinationPath(destDir, item.filename);
                 if (QFile::rename(tempPath, finalPath)) {
                     ++imported;
+                    if (deleteAfterImport) {
+                        importedObjectIds.push_back(item.objectId);
+                    }
                 } else {
                     QFile::remove(tempPath);
+                }
+            }
+
+            if (deleteAfterImport && !m_cancel.load(std::memory_order_relaxed) && !importedObjectIds.empty()) {
+                emit importProgress(total, total, imported, skipped, "Deleting imported files from Android device...");
+                IPortableDevicePropVariantCollection* toDelete = nullptr;
+                if (SUCCEEDED(CoCreateInstance(CLSID_PortableDevicePropVariantCollection, nullptr,
+                                               CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&toDelete))) && toDelete) {
+                    for (const auto& objId : importedObjectIds) {
+                        PROPVARIANT pv;
+                        PropVariantInit(&pv);
+                        pv.vt = VT_LPWSTR;
+                        pv.pwszVal = const_cast<LPWSTR>(objId.c_str());
+                        toDelete->Add(&pv);
+                    }
+                    content->Delete(PORTABLE_DEVICE_DELETE_NO_RECURSION, toDelete, nullptr);
+                    toDelete->Release();
                 }
             }
         }
@@ -403,6 +425,7 @@ void AndroidMtpImporter::startImportAsync(const QString& deviceId,
                 found.push_back(fi);
             }
         }
+        QStringList importedSourcePaths;
         const int total = found.size();
         for (int i = 0; i < total; ++i) {
             if (m_cancel.load(std::memory_order_relaxed)) break;
@@ -419,6 +442,15 @@ void AndroidMtpImporter::startImportAsync(const QString& deviceId,
             QString finalPath = uniqueDestinationPath(destDir, fi.fileName());
             if (QFile::copy(fi.absoluteFilePath(), finalPath)) {
                 ++imported;
+                if (deleteAfterImport) {
+                    importedSourcePaths.push_back(fi.absoluteFilePath());
+                }
+            }
+        }
+        if (deleteAfterImport && !m_cancel.load(std::memory_order_relaxed) && !importedSourcePaths.isEmpty()) {
+            emit importProgress(total, total, imported, skipped, "Deleting imported files from Android device...");
+            for (const QString& srcPath : importedSourcePaths) {
+                QFile::remove(srcPath);
             }
         }
 #endif

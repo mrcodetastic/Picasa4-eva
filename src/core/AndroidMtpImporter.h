@@ -19,6 +19,7 @@ public:
                           const QString& targetRootDir,
                           const QString& albumFolderName,
                           bool excludeDuplicates,
+                          bool deleteAfterImport,
                           DatabaseManager* db);
     void cancelImport();
 

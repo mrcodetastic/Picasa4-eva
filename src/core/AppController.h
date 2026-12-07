@@ -119,7 +119,7 @@ public:
     // Android MTP Import
     Q_INVOKABLE void refreshAndroidDevices();
     Q_INVOKABLE bool importAlbumNameExists(const QString& albumFolderName) const;
-    Q_INVOKABLE void startAndroidImport(const QString& deviceId, const QString& albumFolderName, bool excludeDuplicates);
+    Q_INVOKABLE void startAndroidImport(const QString& deviceId, const QString& albumFolderName, bool excludeDuplicates, bool deleteAfterImport = false);
     Q_INVOKABLE void cancelAndroidImport();
 
     // Collections & Albums

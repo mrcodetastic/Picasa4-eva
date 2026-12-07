@@ -1835,7 +1835,7 @@ ApplicationWindow {
             Action { text: qsTr("Rescan All Folders"); onTriggered: appController.rescanAll() }
             MenuSeparator {}
             Action {
-                text: qsTr("Create Album from Selection Tray...")
+                text: qsTr("Create Album from Tray...")
                 enabled: appController.selectionTray.length > 0
                 onTriggered: {
                     newAlbumDialog.linkTrayItems = true

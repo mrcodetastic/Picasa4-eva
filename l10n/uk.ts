@@ -9,77 +9,82 @@
         <translation>Імпорт з Android (MTP)</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="80" />
+        <location filename="../qml/AndroidImportDialog.qml" line="81" />
         <source>Import Photos &amp; Videos from Android</source>
         <translation>Імпорт фото й відео з Android</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="87" />
+        <location filename="../qml/AndroidImportDialog.qml" line="88" />
         <source>Copy new camera photos and videos over USB (MTP) into your library</source>
         <translation>Копіювання нових фото й відео з камери через USB (MTP) до бібліотеки</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="96" />
+        <location filename="../qml/AndroidImportDialog.qml" line="97" />
         <source>↻ Refresh</source>
         <translation>↻ Оновити</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="137" />
+        <location filename="../qml/AndroidImportDialog.qml" line="138" />
         <source>Connected Android Device (MTP)</source>
         <translation>Підключений пристрій Android (MTP)</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="169" />
+        <location filename="../qml/AndroidImportDialog.qml" line="170" />
         <source>No Android devices detected. Connect your phone via USB, unlock it, select 'File Transfer (MTP)', and click Refresh.</source>
         <translation>Пристроїв Android не виявлено. Підключіть телефон через USB, розблокуйте його, виберіть «Передача файлів (MTP)» і натисніть «Оновити».</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="193" />
+        <location filename="../qml/AndroidImportDialog.qml" line="194" />
         <source>Default Import Target</source>
         <translation>Папка імпорту за замовчуванням</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="200" />
+        <location filename="../qml/AndroidImportDialog.qml" line="201" />
         <source>Configure...</source>
         <translation>Налаштувати...</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="242" />
+        <location filename="../qml/AndroidImportDialog.qml" line="243" />
         <source>New Album / Subfolder Name</source>
         <translation>Назва нового альбому / підпапки</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="261" />
+        <location filename="../qml/AndroidImportDialog.qml" line="262" />
         <source>e.g. Trip to London 2026</source>
         <translation>напр., Подорож до Лондона 2026</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="280" />
+        <location filename="../qml/AndroidImportDialog.qml" line="281" />
         <source>⚠ An album or subfolder with this name already exists. Please choose a different name.</source>
         <translation>⚠ Альбом або підпапка з такою назвою вже існує. Виберіть іншу назву.</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="289" />
+        <location filename="../qml/AndroidImportDialog.qml" line="290" />
         <source>Destination: </source>
         <translation>Призначення: </translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="294" />
+        <location filename="../qml/AndroidImportDialog.qml" line="295" />
         <source>Exclude duplicates (skip files whose content fingerprint is already indexed)</source>
         <translation>Виключати дублікати (пропускати файли з уже проіндексованим відбитком)</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="349" />
+        <location filename="../qml/AndroidImportDialog.qml" line="303" />
+        <source>Delete imported files from Android device 😧⚠️</source>
+        <translation>Видалити імпортовані файли з пристрою Android 😧⚠️</translation>
+    </message>
+    <message>
+        <location filename="../qml/AndroidImportDialog.qml" line="358" />
         <source>Cancel Import</source>
         <translation>Скасувати імпорт</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="349" />
+        <location filename="../qml/AndroidImportDialog.qml" line="358" />
         <source>Close</source>
         <translation>Закрити</translation>
     </message>
     <message>
-        <location filename="../qml/AndroidImportDialog.qml" line="362" />
+        <location filename="../qml/AndroidImportDialog.qml" line="371" />
         <source>Start Import</source>
         <translation>Почати імпорт</translation>
     </message>
@@ -679,10 +684,10 @@
         <location filename="../qml/Main.qml" line="681" />
         <location filename="../qml/Main.qml" line="1032" />
         <location filename="../qml/Main.qml" line="1203" />
-        <location filename="../qml/Main.qml" line="4029" />
-        <location filename="../qml/Main.qml" line="4150" />
-        <location filename="../qml/Main.qml" line="4321" />
-        <location filename="../qml/Main.qml" line="4484" />
+        <location filename="../qml/Main.qml" line="4033" />
+        <location filename="../qml/Main.qml" line="4154" />
+        <location filename="../qml/Main.qml" line="4325" />
+        <location filename="../qml/Main.qml" line="4488" />
         <source>Cancel</source>
         <translation>Скасувати</translation>
     </message>
@@ -935,7 +940,7 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1635" />
-        <location filename="../qml/Main.qml" line="4581" />
+        <location filename="../qml/Main.qml" line="4585" />
         <source>New Album...</source>
         <translation>Новий альбом...</translation>
     </message>
@@ -991,22 +996,23 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1681" />
-        <location filename="../qml/Main.qml" line="3613" />
-        <location filename="../qml/Main.qml" line="4928" />
+        <location filename="../qml/Main.qml" line="3617" />
+        <location filename="../qml/Main.qml" line="4932" />
         <source>Properties</source>
         <translation>Властивості</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1687" />
-        <location filename="../qml/Main.qml" line="3614" />
-        <location filename="../qml/Main.qml" line="4920" />
+        <location filename="../qml/Main.qml" line="3618" />
+        <location filename="../qml/Main.qml" line="4924" />
         <source>Location</source>
         <translation>Розташування</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1693" />
-        <location filename="../qml/Main.qml" line="3615" />
-        <location filename="../qml/Main.qml" line="4912" />
+        <location filename="../qml/Main.qml" line="2296" />
+        <location filename="../qml/Main.qml" line="3619" />
+        <location filename="../qml/Main.qml" line="4916" />
         <source>People</source>
         <translation>Люди</translation>
     </message>
@@ -1117,7 +1123,7 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1832" />
-        <location filename="../qml/Main.qml" line="3931" />
+        <location filename="../qml/Main.qml" line="3935" />
         <source>Export to HTML File...</source>
         <translation>Експорт у HTML-файл...</translation>
     </message>
@@ -1128,8 +1134,8 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1838" />
-        <source>Create Album from Selection Tray...</source>
-        <translation>Створити альбом із лотка вибору...</translation>
+        <source>Create Album from Tray...</source>
+        <translation>Створити альбом із лотка...</translation>
     </message>
     <message>
         <location filename="../qml/Main.qml" line="1847" />
@@ -1208,7 +1214,7 @@
     </message>
     <message>
         <location filename="../qml/Main.qml" line="2086" />
-        <location filename="../qml/Main.qml" line="3764" />
+        <location filename="../qml/Main.qml" line="3768" />
         <source>📍 Location</source>
         <translation>📍 Геодані</translation>
     </message>
@@ -1223,436 +1229,441 @@
         <translation>Пошук (Enter або 5+ символів)...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="2292" />
+        <location filename="../qml/Main.qml" line="2295" />
         <source>Albums</source>
         <translation>Альбоми</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3010" />
-        <location filename="../qml/Main.qml" line="3337" />
-        <location filename="../qml/Main.qml" line="4467" />
+        <location filename="../qml/Main.qml" line="2297" />
+        <source>Projects</source>
+        <translation type="unfinished">Проєкти</translation>
+    </message>
+    <message>
+        <location filename="../qml/Main.qml" line="3014" />
+        <location filename="../qml/Main.qml" line="3341" />
+        <location filename="../qml/Main.qml" line="4471" />
         <source> items</source>
         <translation> ел.</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3644" />
+        <location filename="../qml/Main.qml" line="3648" />
         <source>Close panel</source>
         <translation>Закрити панель</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3664" />
+        <location filename="../qml/Main.qml" line="3668" />
         <source>No item selected</source>
         <translation>Нічого не вибрано</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3674" />
+        <location filename="../qml/Main.qml" line="3678" />
         <source>Click a photo or video to view its EXIF and file properties.</source>
         <translation>Виберіть фото або відео, щоб переглянути EXIF і властивості файлу.</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3688" />
+        <location filename="../qml/Main.qml" line="3692" />
         <source>Type:</source>
         <translation>Тип:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3691" />
+        <location filename="../qml/Main.qml" line="3695" />
         <source>Dimensions:</source>
         <translation>Розміри:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3694" />
+        <location filename="../qml/Main.qml" line="3698" />
         <source>File Size:</source>
         <translation>Розмір файлу:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3697" />
+        <location filename="../qml/Main.qml" line="3701" />
         <source>Date Taken:</source>
         <translation>Дата зйомки:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3700" />
+        <location filename="../qml/Main.qml" line="3704" />
         <source>Camera:</source>
         <translation>Камера:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3703" />
+        <location filename="../qml/Main.qml" line="3707" />
         <source>Focal Length:</source>
         <translation>Фокусна відстань:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3704" />
+        <location filename="../qml/Main.qml" line="3708" />
         <source> eq)</source>
         <translation> екв.)</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3706" />
+        <location filename="../qml/Main.qml" line="3710" />
         <source>Aperture:</source>
         <translation>Діафрагма:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3709" />
+        <location filename="../qml/Main.qml" line="3713" />
         <source>Exposure:</source>
         <translation>Витримка:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3712" />
+        <location filename="../qml/Main.qml" line="3716" />
         <source>ISO:</source>
         <translation>ISO:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3715" />
+        <location filename="../qml/Main.qml" line="3719" />
         <source>Video Codec:</source>
         <translation>Відеокодек:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3718" />
+        <location filename="../qml/Main.qml" line="3722" />
         <source>Duration:</source>
         <translation>Тривалість:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3721" />
+        <location filename="../qml/Main.qml" line="3725" />
         <source>GPS:</source>
         <translation>GPS:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3724" />
+        <location filename="../qml/Main.qml" line="3728" />
         <source>Folder:</source>
         <translation>Папка:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3730" />
+        <location filename="../qml/Main.qml" line="3734" />
         <source>Path: </source>
         <translation>Шлях: </translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3800" />
+        <location filename="../qml/Main.qml" line="3804" />
         <source>Open in Browser</source>
         <translation>Відкрити у браузері</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3818" />
+        <location filename="../qml/Main.qml" line="3822" />
         <source>👤 People</source>
         <translation>👤 Люди</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3820" />
+        <location filename="../qml/Main.qml" line="3824" />
         <source>No faces detected.</source>
         <translation>Облич не виявлено.</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3820" />
+        <location filename="../qml/Main.qml" line="3824" />
         <source>Select a photo or video to view people.</source>
         <translation>Виберіть фото або відео для перегляду людей.</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3846" />
+        <location filename="../qml/Main.qml" line="3850" />
         <source>Rename Folder...</source>
         <translation>Перейменувати папку...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3846" />
+        <location filename="../qml/Main.qml" line="3850" />
         <source>Rename Album...</source>
         <translation>Перейменувати альбом...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3857" />
+        <location filename="../qml/Main.qml" line="3861" />
         <source>Set Folder Date...</source>
         <translation>Задати дату папки...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3858" />
+        <location filename="../qml/Main.qml" line="3862" />
         <source>Edit Album Date...</source>
         <translation>Змінити дату альбому...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3868" />
+        <location filename="../qml/Main.qml" line="3872" />
         <source>Edit Folder Description...</source>
         <translation>Змінити опис папки...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3869" />
+        <location filename="../qml/Main.qml" line="3873" />
         <source>Edit Album Description...</source>
         <translation>Змінити опис альбому...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3879" />
+        <location filename="../qml/Main.qml" line="3883" />
         <source>Merge into Folder...</source>
         <translation>Об'єднати з папкою...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3887" />
+        <location filename="../qml/Main.qml" line="3891" />
         <source>Organize by Date...</source>
         <translation>Розкласти за датою...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3895" />
+        <location filename="../qml/Main.qml" line="3899" />
         <source>Go to Folder on Disk</source>
         <translation>Відкрити папку на диску</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3901" />
+        <location filename="../qml/Main.qml" line="3905" />
         <source>Delete Folder (Move to Recycle Bin)...</source>
         <translation>Видалити папку (до кошика)...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="3914" />
-        <location filename="../qml/Main.qml" line="3987" />
-        <location filename="../qml/Main.qml" line="4030" />
+        <location filename="../qml/Main.qml" line="3918" />
+        <location filename="../qml/Main.qml" line="3991" />
+        <location filename="../qml/Main.qml" line="4034" />
         <source>Delete Album</source>
         <translation>Видалити альбом</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4000" />
+        <location filename="../qml/Main.qml" line="4004" />
         <source>Album "</source>
         <translation>Альбом «</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4010" />
+        <location filename="../qml/Main.qml" line="4014" />
         <source>Are you sure you want to delete this album? Your original photos and videos on disk will not be deleted.</source>
         <translation>Видалити цей альбом? Оригінальні фото й відео на диску залишаться недоторканими.</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4110" />
+        <location filename="../qml/Main.qml" line="4114" />
         <source>New Subfolder</source>
         <translation>Нова підпапка</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4123" />
+        <location filename="../qml/Main.qml" line="4127" />
         <source>Create a new folder inside "</source>
         <translation>Створити нову папку всередині «</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4133" />
+        <location filename="../qml/Main.qml" line="4137" />
         <source>Subfolder name</source>
         <translation>Назва підпапки</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4153" />
+        <location filename="../qml/Main.qml" line="4157" />
         <source>Create Folder</source>
         <translation>Створити папку</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4220" />
+        <location filename="../qml/Main.qml" line="4224" />
         <source>Move Folder to Recycle Bin</source>
         <translation>Перемістити папку до кошика</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4233" />
+        <location filename="../qml/Main.qml" line="4237" />
         <source>Folder "</source>
         <translation>Папка «</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4233" />
+        <location filename="../qml/Main.qml" line="4237" />
         <source>" contains </source>
         <translation>» містить </translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4235" />
+        <location filename="../qml/Main.qml" line="4239" />
         <source> indexed item.</source>
         <translation> проіндексований об'єкт.</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4235" />
+        <location filename="../qml/Main.qml" line="4239" />
         <source> indexed items.</source>
         <translation> проіндексованих об'єктів.</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4270" />
+        <location filename="../qml/Main.qml" line="4274" />
         <source>⚠ Warning: This folder contains 1 subfolder which will ALSO be moved to the Recycle Bin:</source>
         <translation>⚠ Увага: ця папка містить 1 підпапку, яку ТАКОЖ буде переміщено до кошика:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4271" />
+        <location filename="../qml/Main.qml" line="4275" />
         <source>⚠ Warning: This folder contains %1 subfolders which will ALSO be moved to the Recycle Bin:</source>
         <translation>⚠ Увага: ця папка містить %1 підпапок, які ТАКОЖ буде переміщено до кошика:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4289" />
+        <location filename="../qml/Main.qml" line="4293" />
         <source>• ...and %1 more</source>
         <translation>• ...і ще %1</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4302" />
+        <location filename="../qml/Main.qml" line="4306" />
         <source>Move this entire folder and its contents on disk to the Recycle Bin / Trash?</source>
         <translation>Перемістити всю цю папку та її вміст на диску до кошика?</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4322" />
+        <location filename="../qml/Main.qml" line="4326" />
         <source>Move to Recycle Bin</source>
         <translation>Перемістити до кошика</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4403" />
+        <location filename="../qml/Main.qml" line="4407" />
         <source>Organize Folder by Date</source>
         <translation>Розкласти папку за датою</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4407" />
+        <location filename="../qml/Main.qml" line="4411" />
         <source>Group files in "</source>
         <translation>Згрупувати файли в «</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4407" />
+        <location filename="../qml/Main.qml" line="4411" />
         <source>" into date subfolders (undoable with Ctrl+Z)</source>
         <translation>» у підпапки за датою (можна скасувати через Ctrl+Z)</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4426" />
+        <location filename="../qml/Main.qml" line="4430" />
         <source>Group by:</source>
         <translation>Групувати за:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4431" />
+        <location filename="../qml/Main.qml" line="4435" />
         <source>Month (YYYY-MM)</source>
         <translation>Місяць (РРРР-ММ)</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4431" />
+        <location filename="../qml/Main.qml" line="4435" />
         <source>Year (YYYY)</source>
         <translation>Рік (РРРР)</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4431" />
+        <location filename="../qml/Main.qml" line="4435" />
         <source>Day (YYYY-MM-DD)</source>
         <translation>День (РРРР-ММ-ДД)</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4440" />
+        <location filename="../qml/Main.qml" line="4444" />
         <source>Preview: %1 item(s) → %2 subfolder(s)</source>
         <translation>Попередній перегляд: %1 об'єктів → %2 підпапок</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4467" />
+        <location filename="../qml/Main.qml" line="4471" />
         <source> item</source>
         <translation> ел.</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4487" />
+        <location filename="../qml/Main.qml" line="4491" />
         <source>Organize Files</source>
         <translation>Розкласти файли</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4526" />
+        <location filename="../qml/Main.qml" line="4530" />
         <source>📁 Move 1 item</source>
         <translation>📁 Перемістити 1 об'єкт</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4527" />
+        <location filename="../qml/Main.qml" line="4531" />
         <source>📁 Move %1 items</source>
         <translation>📁 Перемістити %1 об'єктів</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4548" />
+        <location filename="../qml/Main.qml" line="4552" />
         <source>View and Edit</source>
         <translation>Перегляд і правка</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4550" />
+        <location filename="../qml/Main.qml" line="4554" />
         <source>Add to Selection (</source>
         <translation>Додати в лоток (</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4550" />
+        <location filename="../qml/Main.qml" line="4554" />
         <source>Add to Selection</source>
         <translation>Додати в лоток</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4560" />
+        <location filename="../qml/Main.qml" line="4564" />
         <source>Add to Album (</source>
         <translation>Додати до альбому (</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4560" />
+        <location filename="../qml/Main.qml" line="4564" />
         <source>Add to Album</source>
         <translation>Додати до альбому</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4617" />
+        <location filename="../qml/Main.qml" line="4621" />
         <source>Move to Folder... (</source>
         <translation>Перемістити в папку... (</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4618" />
+        <location filename="../qml/Main.qml" line="4622" />
         <source>Move to Folder...   Ctrl+M</source>
         <translation>Перемістити в папку...   Ctrl+M</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4626" />
+        <location filename="../qml/Main.qml" line="4630" />
         <source>Move to New Folder... (</source>
         <translation>Перемістити в нову папку... (</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4627" />
+        <location filename="../qml/Main.qml" line="4631" />
         <source>Move to New Folder...   Ctrl+Shift+M</source>
         <translation>Перемістити в нову папку...   Ctrl+Shift+M</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4635" />
+        <location filename="../qml/Main.qml" line="4639" />
         <source>Rotate Clockwise</source>
         <translation>Повернути за годинниковою</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4642" />
+        <location filename="../qml/Main.qml" line="4646" />
         <source>Rotate Counterclockwise</source>
         <translation>Повернути проти годинникової</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4649" />
+        <location filename="../qml/Main.qml" line="4653" />
         <source>Toggle Star</source>
         <translation>Позначити зірочкою</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4656" />
+        <location filename="../qml/Main.qml" line="4660" />
         <source>Hide</source>
         <translation>Приховати</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4663" />
+        <location filename="../qml/Main.qml" line="4667" />
         <source>Locate on Disk</source>
         <translation>Показати на диску</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4666" />
+        <location filename="../qml/Main.qml" line="4670" />
         <source>Move to Recycle Bin (</source>
         <translation>Перемістити до кошика (</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4667" />
+        <location filename="../qml/Main.qml" line="4671" />
         <source>Move to Recycle Bin   Ctrl+D</source>
         <translation>Перемістити до кошика   Ctrl+D</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4711" />
+        <location filename="../qml/Main.qml" line="4715" />
         <source>1 selected  •  </source>
         <translation>Вибрано: 1  •  </translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4711" />
+        <location filename="../qml/Main.qml" line="4715" />
         <source>1 selected</source>
         <translation>Вибрано: 1</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4713" />
+        <location filename="../qml/Main.qml" line="4717" />
         <source> selected</source>
         <translation> вибрано</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4768" />
+        <location filename="../qml/Main.qml" line="4772" />
         <source>Fit</source>
         <translation>За розміром</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4795" />
+        <location filename="../qml/Main.qml" line="4799" />
         <source>Fill</source>
         <translation>Заповнити</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="4840" />
+        <location filename="../qml/Main.qml" line="4844" />
         <source>Zoom:</source>
         <translation>Масштаб:</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="5053" />
+        <location filename="../qml/Main.qml" line="5057" />
         <source>▶ Video</source>
         <translation>▶ Відео</translation>
     </message>

@@ -8,7 +8,7 @@ Dialog {
     modal: true
     anchors.centerIn: parent
     width: 600
-    height: 540
+    height: Math.min(585, parent ? parent.height - 40 : 585)
     padding: 0
     closePolicy: appController.androidImportRunning ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
 
@@ -30,6 +30,7 @@ Dialog {
     signal requestOpenFolderManager()
 
     onOpened: {
+        deleteAfterImportCheck.checked = false
         appController.refreshAndroidDevices()
         revalidateAlbumName()
         albumNameInput.forceActiveFocus()
@@ -296,6 +297,14 @@ Dialog {
                             enabled: !appController.androidImportRunning
                             font.pixelSize: Math.round(12 * appController.uiFontScale)
                         }
+
+                        CheckBox {
+                            id: deleteAfterImportCheck
+                            text: qsTr("Delete imported files from Android device 😧⚠️")
+                            checked: false
+                            enabled: !appController.androidImportRunning
+                            font.pixelSize: Math.round(12 * appController.uiFontScale)
+                        }
                     }
                 }
 
@@ -370,7 +379,7 @@ Dialog {
                             if (root.albumNameTaken) return
                             var dev = appController.androidDevices[deviceCombo.currentIndex]
                             if (dev) {
-                                appController.startAndroidImport(dev.deviceId, root.trimmedAlbumName, excludeDupCheck.checked)
+                                appController.startAndroidImport(dev.deviceId, root.trimmedAlbumName, excludeDupCheck.checked, deleteAfterImportCheck.checked)
                             }
                         }
                     }

@@ -377,7 +377,7 @@ bool AppController::importAlbumNameExists(const QString& albumFolderName) const 
     return false;
 }
 
-void AppController::startAndroidImport(const QString& deviceId, const QString& albumFolderName, bool excludeDuplicates) {
+void AppController::startAndroidImport(const QString& deviceId, const QString& albumFolderName, bool excludeDuplicates, bool deleteAfterImport) {
     if (m_androidImportRunning) return;
     QString targetRoot = defaultImportFolder();
     if (targetRoot.isEmpty() || !AndroidMtpImporter::isDirectoryWritable(targetRoot)) {
@@ -395,7 +395,7 @@ void AppController::startAndroidImport(const QString& deviceId, const QString& a
     m_androidImportStatus = "Connecting to Android device...";
     emit androidImportChanged();
 
-    m_androidImporter.startImportAsync(deviceId, targetRoot, albumFolderName, excludeDuplicates, m_db);
+    m_androidImporter.startImportAsync(deviceId, targetRoot, albumFolderName, excludeDuplicates, deleteAfterImport, m_db);
 }
 
 void AppController::cancelAndroidImport() {
