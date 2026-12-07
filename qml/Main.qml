@@ -4941,12 +4941,12 @@ ApplicationWindow {
                 }
 
                 ToolButton {
-                    text: "👤"
-                    ToolTip.text: qsTr("People")
+                    text: "ℹ"
+                    ToolTip.text: qsTr("Properties")
                     ToolTip.visible: hovered
                     checkable: true
-                    checked: window.inspectorVisible && window.inspectorTab === 2
-                    onClicked: window.toggleInspector(2)
+                    checked: window.inspectorVisible && window.inspectorTab === 0
+                    onClicked: window.toggleInspector(0)
                 }
                 ToolButton {
                     text: "📍"
@@ -4957,12 +4957,12 @@ ApplicationWindow {
                     onClicked: window.toggleInspector(1)
                 }
                 ToolButton {
-                    text: "ℹ"
-                    ToolTip.text: qsTr("Properties")
+                    text: "👤"
+                    ToolTip.text: qsTr("People")
                     ToolTip.visible: hovered
                     checkable: true
-                    checked: window.inspectorVisible && window.inspectorTab === 0
-                    onClicked: window.toggleInspector(0)
+                    checked: window.inspectorVisible && window.inspectorTab === 2
+                    onClicked: window.toggleInspector(2)
                 }
             }
         }
