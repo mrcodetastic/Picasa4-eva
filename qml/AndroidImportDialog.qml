@@ -121,12 +121,9 @@ Dialog {
 
                 ColumnLayout {
                     id: mainBodyLayout
-                    width: parent.width
+                    x: 20
+                    width: parent.width - 40
                     spacing: 12
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.leftMargin: 20
-                    anchors.rightMargin: 20
 
                     Item { height: 6 }
 
