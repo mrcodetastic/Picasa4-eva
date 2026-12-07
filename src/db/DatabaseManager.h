@@ -64,10 +64,13 @@ struct ExistingMediaInfo {
 class DatabaseManager : public QObject {
     Q_OBJECT
 public:
+    static constexpr int CURRENT_SCHEMA_VERSION = 3;
+
     explicit DatabaseManager(QObject* parent = nullptr);
     ~DatabaseManager();
 
     bool initialize(const QString& dbPath);
+    bool isSchemaIncompatible() const { return m_schemaIncompatible; }
     QString databasePath() const { return m_dbPath; }
 
     // Watched Folders
@@ -124,5 +127,6 @@ private:
     qint64 upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRecord& item);
 
     QString m_dbPath;
+    bool m_schemaIncompatible = false;
     QMutex m_writeMutex;
 };

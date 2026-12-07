@@ -28,7 +28,77 @@ int main(int argc, char* argv[]) {
     QDir().mkpath(dataDir);
 
     DatabaseManager db;
-    db.initialize(dataDir + "/luminaphoto.db");
+    if (!db.initialize(dataDir + "/luminaphoto.db") && db.isSchemaIncompatible()) {
+        const QString nativeDir = QDir::toNativeSeparators(dataDir);
+        const QString msg = QObject::tr(
+            "The database schema has changed. Please delete the database folder %1 and restart the application.")
+            .arg(nativeDir);
+
+        QQmlApplicationEngine errEngine;
+        errEngine.rootContext()->setContextProperty("schemaErrorMessage", msg);
+        errEngine.loadData(R"QML(
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+ApplicationWindow {
+    id: errWin
+    visible: true
+    width: 520
+    height: 210
+    minimumWidth: 440
+    minimumHeight: 190
+    title: qsTr("Database Schema Changed")
+    color: "#f8fafc"
+    flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
+    onClosing: Qt.quit()
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 20
+        spacing: 14
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            Rectangle {
+                width: 38; height: 38; radius: 19
+                color: "#fef3c7"; border.color: "#f59e0b"; border.width: 1
+                Layout.alignment: Qt.AlignTop
+                Label { anchors.centerIn: parent; text: "⚠"; font.pixelSize: 18; color: "#b45309" }
+            }
+
+            TextEdit {
+                Layout.fillWidth: true
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
+                text: schemaErrorMessage
+                font.pixelSize: 13
+                color: "#0f172a"
+            }
+        }
+
+        Item { Layout.fillHeight: true }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Item { Layout.fillWidth: true }
+            Button {
+                text: qsTr("OK")
+                implicitWidth: 96
+                implicitHeight: 34
+                highlighted: true
+                onClicked: Qt.quit()
+            }
+        }
+    }
+}
+)QML");
+        app.exec();
+        return 1;
+    }
 
     auto* thumbProvider = new ThumbnailProvider(dataDir + "/thumbcache");
     auto* mediaProvider = new MediaImageProvider();

@@ -16,7 +16,14 @@ DatabaseManager::~DatabaseManager() {}
 QSqlDatabase DatabaseManager::openConnection(const QString& connectionName) {
     QString conn = connectionName + "_" + QString::number(reinterpret_cast<quintptr>(QThread::currentThreadId()));
     if (QSqlDatabase::contains(conn)) {
-        return QSqlDatabase::database(conn);
+        {
+            QSqlDatabase existing = QSqlDatabase::database(conn);
+            if (existing.databaseName() == m_dbPath) {
+                return existing;
+            }
+            existing.close();
+        }
+        QSqlDatabase::removeDatabase(conn);
     }
     QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", conn);
     db.setDatabaseName(m_dbPath);
@@ -35,18 +42,45 @@ QSqlDatabase DatabaseManager::openConnection(const QString& connectionName) {
 
 bool DatabaseManager::initialize(const QString& dbPath) {
     m_dbPath = dbPath;
+    m_schemaIncompatible = false;
     QFileInfo fi(dbPath);
     QDir().mkpath(fi.absolutePath());
     QSqlDatabase db = openConnection("init");
     if (!db.isOpen()) return false;
     QSqlQuery q(db);
     q.exec("PRAGMA journal_mode = WAL;");
+
+    // Check if this is an existing database (has any user tables)
+    int existingTableCount = 0;
+    if (q.exec("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%';") && q.next()) {
+        existingTableCount = q.value(0).toInt();
+    }
+
+    if (existingTableCount > 0) {
+        QSqlQuery verQuery(db);
+        bool ok = false;
+        int dbVersion = 0;
+        if (verQuery.exec("SELECT value FROM schema_meta WHERE key = 'schema_version' LIMIT 1;") && verQuery.next()) {
+            dbVersion = verQuery.value(0).toString().toInt(&ok);
+        }
+        if (!ok || dbVersion < CURRENT_SCHEMA_VERSION) {
+            qWarning() << "Incompatible database schema version. Found:" << (ok ? dbVersion : -1)
+                       << "Expected >=" << CURRENT_SCHEMA_VERSION;
+            m_schemaIncompatible = true;
+            return false;
+        }
+    }
+
     return runMigrations(db);
 }
 
 bool DatabaseManager::runMigrations(QSqlDatabase& db) {
     QSqlQuery q(db);
     const QStringList statements = {
+        R"(CREATE TABLE IF NOT EXISTS schema_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );)",
         R"(CREATE TABLE IF NOT EXISTS watched_folders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             path TEXT UNIQUE NOT NULL,
@@ -115,6 +149,13 @@ bool DatabaseManager::runMigrations(QSqlDatabase& db) {
             qWarning() << "Schema init failed:" << q.lastError().text() << "SQL:" << sql;
             return false;
         }
+    }
+
+    q.prepare("INSERT OR IGNORE INTO schema_meta (key, value) VALUES ('schema_version', :v);");
+    q.bindValue(":v", QString::number(CURRENT_SCHEMA_VERSION));
+    if (!q.exec()) {
+        qWarning() << "Failed to write schema_version:" << q.lastError().text();
+        return false;
     }
     return true;
 }
