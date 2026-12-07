@@ -12,7 +12,10 @@
 #include <QJsonObject>
 #include <QSaveFile>
 #include <QDateTime>
+#include <QGuiApplication>
 #include <QMap>
+#include <QRect>
+#include <QScreen>
 #include <algorithm>
 #include "MediaMetadataReader.h"
 #include "EmailDraftBuilder.h"
@@ -1528,4 +1531,67 @@ void AppController::saveUiSettings(const QVariantMap& patch) {
     m_uiSettings["mediaSortMode"] = m_mediaSortMode;
     m_uiSettings["mediaSortReversed"] = m_mediaSortReversed;
     writeSettingsToDisk();
+}
+
+QVariantMap AppController::clampWindowGeometry(int x, int y, int width, int height, bool hasPos) const {
+    const int minW = 640;
+    const int minH = 440;
+    int w = qMax(width, minW);
+    int h = qMax(height, minH);
+
+    const QList<QScreen*> screens = QGuiApplication::screens();
+    const QScreen* targetScreen = nullptr;
+
+    if (hasPos) {
+        const QRect savedRect(x, y, w, h);
+        qint64 bestArea = 0;
+        for (const QScreen* screen : screens) {
+            if (!screen) continue;
+            const QRect overlap = screen->availableGeometry().intersected(savedRect);
+            if (!overlap.isEmpty()) {
+                const qint64 area = static_cast<qint64>(overlap.width()) * overlap.height();
+                if (area > bestArea) {
+                    bestArea = area;
+                    targetScreen = screen;
+                }
+            }
+        }
+    }
+
+    const bool matchedSavedScreen = (targetScreen != nullptr);
+    if (!targetScreen) {
+        targetScreen = QGuiApplication::primaryScreen();
+    }
+    if (!targetScreen && !screens.isEmpty()) {
+        targetScreen = screens.first();
+    }
+
+    QVariantMap out;
+    if (!targetScreen) {
+        out["hasPos"] = false;
+        out["width"] = w;
+        out["height"] = h;
+        return out;
+    }
+
+    const QRect avail = targetScreen->availableGeometry();
+    // Reserve ~40px vertically for native title bar / window borders so controls stay reachable
+    const int maxW = qMax(minW, avail.width());
+    const int maxH = qMax(minH, avail.height() - 40);
+    if (avail.width() > 0 && w > maxW) w = maxW;
+    if (avail.height() > 0 && h > maxH) h = maxH;
+
+    if (matchedSavedScreen) {
+        const int clampedX = qBound(avail.left(), x, qMax(avail.left(), avail.right() - w + 1));
+        const int clampedY = qBound(avail.top(), y, qMax(avail.top(), avail.bottom() - h + 1));
+        out["hasPos"] = true;
+        out["x"] = clampedX;
+        out["y"] = clampedY;
+    } else {
+        out["hasPos"] = false;
+    }
+
+    out["width"] = w;
+    out["height"] = h;
+    return out;
 }

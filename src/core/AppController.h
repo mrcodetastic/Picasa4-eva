@@ -180,6 +180,7 @@ public:
     // Persistent UI Settings (stored as settings.json in database folder)
     Q_INVOKABLE QVariantMap loadUiSettings() const;
     Q_INVOKABLE void saveUiSettings(const QVariantMap& patch);
+    Q_INVOKABLE QVariantMap clampWindowGeometry(int x, int y, int width, int height, bool hasPos) const;
 
 signals:
     void watchedFoldersChanged();

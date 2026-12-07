@@ -7,7 +7,7 @@ ApplicationWindow {
     id: window
     width: 1280
     height: 820
-    visible: true
+    visible: false
     title: qsTr("Picasa 4 (ever)")
     color: "#f0f2f5"
     font.pixelSize: Math.round(13 * fontScale)
@@ -118,6 +118,8 @@ ApplicationWindow {
     function saveCurrentSettings() {
         if (!settingsReady) return
         var isMax = (window.visibility === Window.Maximized)
+        var isFull = (window.visibility === Window.FullScreen)
+        var isMin = (window.visibility === Window.Minimized)
         var anchor = appController.galleryModel.viewportAnchor()
         var patch = {
             leftPaneWidth: Math.round(leftPane.width),
@@ -135,9 +137,11 @@ ApplicationWindow {
             anchorPixelOffset: (anchor && anchor.pixelOffset !== undefined) ? Number(anchor.pixelOffset) : 0,
             lastSelectedMediaId: (window.lastSelectedItem && window.lastSelectedItem.id) ? Number(window.lastSelectedItem.id) : 0
         }
-        if (!isMax && window.width >= 600 && window.height >= 400) {
+        if (window.visible && !isMax && !isFull && !isMin && window.width >= 600 && window.height >= 400) {
             patch.windowWidth = Math.round(window.width)
             patch.windowHeight = Math.round(window.height)
+            patch.windowX = Math.round(window.x)
+            patch.windowY = Math.round(window.y)
         }
         appController.saveUiSettings(patch)
     }
@@ -227,6 +231,8 @@ ApplicationWindow {
         onTriggered: window.restoreLastSessionSelection()
     }
 
+    onXChanged: scheduleSaveSettings()
+    onYChanged: scheduleSaveSettings()
     onWidthChanged: scheduleSaveSettings()
     onHeightChanged: scheduleSaveSettings()
     onVisibilityChanged: scheduleSaveSettings()
@@ -240,13 +246,23 @@ ApplicationWindow {
 
     Component.onCompleted: {
         var s = appController.loadUiSettings()
+        var startMaximized = false
         if (s) {
-            if (s.windowWidth !== undefined && s.windowWidth >= 640)
-                window.width = s.windowWidth
-            if (s.windowHeight !== undefined && s.windowHeight >= 440)
-                window.height = s.windowHeight
-            if (s.windowMaximized === true)
-                window.visibility = Window.Maximized
+            var hasSavedPos = (s.windowX !== undefined && s.windowY !== undefined)
+            var savedW = (s.windowWidth !== undefined && s.windowWidth >= 640) ? Math.round(Number(s.windowWidth)) : window.width
+            var savedH = (s.windowHeight !== undefined && s.windowHeight >= 440) ? Math.round(Number(s.windowHeight)) : window.height
+            var savedX = hasSavedPos ? Math.round(Number(s.windowX)) : 0
+            var savedY = hasSavedPos ? Math.round(Number(s.windowY)) : 0
+            var geom = appController.clampWindowGeometry(savedX, savedY, savedW, savedH, hasSavedPos)
+            if (geom) {
+                window.width = geom.width
+                window.height = geom.height
+                if (geom.hasPos) {
+                    window.x = geom.x
+                    window.y = geom.y
+                }
+            }
+            startMaximized = (s.windowMaximized === true)
             if (s.leftPaneWidth !== undefined)
                 leftPane.SplitView.preferredWidth = Math.max(190, Math.min(600, s.leftPaneWidth))
             if (s.inspectorWidth !== undefined)
@@ -277,6 +293,13 @@ ApplicationWindow {
             if (s.lastSelectedMediaId !== undefined && s.lastSelectedMediaId > 0) {
                 window.pendingRestoreMediaId = Number(s.lastSelectedMediaId)
             }
+        }
+        // Show the window once after geometry, pane widths, and UI settings are applied
+        // so it never flashes at the default 1280x820 size/position first.
+        if (startMaximized) {
+            window.showMaximized()
+        } else {
+            window.show()
         }
         if (window.pendingRestoreCollectionId > 0 || window.pendingRestoreAnchor !== null || window.pendingRestoreMediaId > 0) {
             restoreSessionTimer.start()
