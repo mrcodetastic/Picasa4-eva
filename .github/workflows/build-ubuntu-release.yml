@@ -165,7 +165,7 @@ jobs:
           test -f /opt/picasa4-eva/lib/libQt6Core.so.6
           test -f /opt/picasa4-eva/plugins/platforms/libqxcb.so
           test -d /opt/picasa4-eva/qml/QtQuick
-          LDD_OUT="$(ldd /opt/picasa4-eva/Picasa4-eva)"
+          LDD_OUT="$(env -u LD_LIBRARY_PATH ldd /opt/picasa4-eva/Picasa4-eva)"
           echo "$LDD_OUT"
           if echo "$LDD_OUT" | grep -q "not found"; then
             echo "ERROR: Missing shared libraries!"
