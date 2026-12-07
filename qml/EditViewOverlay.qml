@@ -371,63 +371,113 @@ Rectangle {
         }
     }
 
-    Keys.onPressed: function(event) {
-        if (event.key === Qt.Key_Escape) {
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.WindowShortcut
+        enabled: root.visible && root.shortcutsEnabled
+        onActivated: {
             root.visible = false
             root.closed()
-            event.accepted = true
-        } else if (event.key === Qt.Key_Left) {
-            selectIndex(currentIndex - 1)
-            event.accepted = true
-        } else if (event.key === Qt.Key_Right) {
-            selectIndex(currentIndex + 1)
-            event.accepted = true
-        } else if (event.key === Qt.Key_Space && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.ShiftModifier))) {
-            if (currentItem && currentItem.mediaType === 1) {
-                if (videoPlayer.playbackState === MediaPlayer.PlayingState) {
-                    videoPlayer.pause()
-                } else {
-                    videoPlayer.play()
-                }
-                event.accepted = true
+        }
+    }
+
+    Shortcut {
+        sequence: "Left"
+        context: Qt.WindowShortcut
+        enabled: root.visible && root.shortcutsEnabled
+        onActivated: selectIndex(currentIndex - 1)
+    }
+
+    Shortcut {
+        sequence: "Right"
+        context: Qt.WindowShortcut
+        enabled: root.visible && root.shortcutsEnabled
+        onActivated: selectIndex(currentIndex + 1)
+    }
+
+    Shortcut {
+        sequence: "Up"
+        context: Qt.WindowShortcut
+        enabled: root.visible && root.shortcutsEnabled && (!currentItem || currentItem.mediaType !== 1)
+        onActivated: applyZoom(effectiveScale() * 1.2, false, 0, 0)
+    }
+
+    Shortcut {
+        sequence: "Down"
+        context: Qt.WindowShortcut
+        enabled: root.visible && root.shortcutsEnabled && (!currentItem || currentItem.mediaType !== 1)
+        onActivated: applyZoom(effectiveScale() / 1.2, false, 0, 0)
+    }
+
+    Shortcut {
+        sequence: "Space"
+        context: Qt.WindowShortcut
+        enabled: root.visible && root.shortcutsEnabled && !!currentItem && currentItem.mediaType === 1
+        onActivated: {
+            if (videoPlayer.playbackState === MediaPlayer.PlayingState) {
+                videoPlayer.pause()
+            } else {
+                videoPlayer.play()
             }
-        } else if (event.key === Qt.Key_R && (event.modifiers & Qt.ControlModifier)) {
-            rotateCurrent(90)
-            event.accepted = true
-        } else if (event.key === Qt.Key_M && (event.modifiers & Qt.ControlModifier)) {
-            if (currentItem) {
-                videoPlayer.stop()
-                videoPlayer.source = ""
-                root.requestMoveItem(currentItem)
-            }
-            event.accepted = true
-        } else if (event.key === Qt.Key_M && (event.modifiers & Qt.ShiftModifier) && !(event.modifiers & Qt.ControlModifier)) {
-            if (currentItem && appController.lastMoveDestFolder.length > 0) {
-                videoPlayer.stop()
-                videoPlayer.source = ""
-                var res = appController.moveMediaToFolder([currentItem.id], appController.lastMoveDestFolder, false)
-                if (res && res.moved > 0) {
-                    removeCurrentFromFilmstrip()
-                }
-            }
-            event.accepted = true
-        } else if (event.key === Qt.Key_D && (event.modifiers & Qt.ControlModifier)) {
-            if (currentItem) {
-                var delId = currentItem.id
-                var delPath = currentItem.fullPath
-                videoPlayer.stop()
-                videoPlayer.source = ""
-                appController.deleteFromDisk(delId, delPath)
+        }
+    }
+
+    Shortcut {
+        sequence: "Ctrl+R"
+        context: Qt.WindowShortcut
+        enabled: root.visible && root.shortcutsEnabled
+        onActivated: rotateCurrent(90)
+    }
+
+    Shortcut {
+        sequence: "Ctrl+M"
+        context: Qt.WindowShortcut
+        enabled: root.visible && root.shortcutsEnabled && !!currentItem
+        onActivated: {
+            videoPlayer.stop()
+            videoPlayer.source = ""
+            root.requestMoveItem(currentItem)
+        }
+    }
+
+    Shortcut {
+        sequence: "Shift+M"
+        context: Qt.WindowShortcut
+        enabled: root.visible && root.shortcutsEnabled && !!currentItem && appController.lastMoveDestFolder.length > 0
+        onActivated: {
+            videoPlayer.stop()
+            videoPlayer.source = ""
+            var res = appController.moveMediaToFolder([currentItem.id], appController.lastMoveDestFolder, false)
+            if (res && res.moved > 0) {
                 removeCurrentFromFilmstrip()
             }
-            event.accepted = true
-        } else if (event.key === Qt.Key_Z && (event.modifiers & Qt.ControlModifier)) {
+        }
+    }
+
+    Shortcut {
+        sequence: "Ctrl+D"
+        context: Qt.WindowShortcut
+        enabled: root.visible && root.shortcutsEnabled && !!currentItem
+        onActivated: {
+            var delId = currentItem.id
+            var delPath = currentItem.fullPath
+            videoPlayer.stop()
+            videoPlayer.source = ""
+            appController.deleteFromDisk(delId, delPath)
+            removeCurrentFromFilmstrip()
+        }
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Z"
+        context: Qt.WindowShortcut
+        enabled: root.visible && root.shortcutsEnabled
+        onActivated: {
             if (undoStack.length > 0) {
                 undoEdit()
             } else if (appController.canUndoMove) {
                 appController.undoLastMove()
             }
-            event.accepted = true
         }
     }
 

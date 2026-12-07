@@ -3540,6 +3540,14 @@ ApplicationWindow {
                 anchors.right: parent.right
                 anchors.rightMargin: (window.inspectorVisible && window.inspectorPinned) ? inspectorOverlay.width : 0
                 z: 10
+                shortcutsEnabled: !searchBox.activeFocus
+                                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                                  && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
+                                  && !folderManagerDialog.opened && !androidImportDialog.opened
+                                  && !helpGuideDialog.opened && !aboutDialog.opened
+                                  && !moveToFolderDialog.opened && !createSubfolderDialog.opened
+                                  && !deleteFolderConfirmDialog.opened && !organizeByDateDialog.opened
+                                  && !exportHtmlDialog.opened
                 onVisibleChanged: {
                     if (visible) galleryView.stopAllScrolling()
                     appController.setIdleThumbnailsPaused(visible)
