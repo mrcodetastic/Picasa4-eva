@@ -480,7 +480,38 @@ void AppController::openCollectionOnDisk(const QString& sourcePath) {
 }
 
 void AppController::updateCollectionDescription(qint64 collectionId, const QString& desc) {
-    m_db->updateCollectionDescription(collectionId, desc);
+    if (collectionId <= 0 || !m_db) return;
+    QString clean = desc.trimmed();
+    if (clean.size() > 256) {
+        clean = clean.left(256);
+    }
+    if (m_db->updateCollectionDescription(collectionId, clean)) {
+        m_statusText = clean.isEmpty()
+            ? tr("Cleared collection description")
+            : tr("Updated collection description");
+        emit statusTextChanged();
+        reloadLibrary();
+    } else {
+        m_statusText = tr("Failed to update collection description");
+        emit statusTextChanged();
+    }
+}
+
+void AppController::setCollectionDate(qint64 collectionId, bool automatic, qint64 customDateEpoch) {
+    if (collectionId <= 0 || !m_db) return;
+    if (m_db->setCollectionCustomDate(collectionId, !automatic, customDateEpoch)) {
+        if (automatic) {
+            m_statusText = tr("Collection date reset to automatic");
+        } else {
+            const QString formatted = QDateTime::fromSecsSinceEpoch(customDateEpoch).date().toString("dd MMM yyyy");
+            m_statusText = tr("Collection date set to %1").arg(formatted);
+        }
+        emit statusTextChanged();
+        reloadLibrary();
+    } else {
+        m_statusText = tr("Failed to update collection date");
+        emit statusTextChanged();
+    }
 }
 
 void AppController::setCollectionSort(qint64 collectionId, int sortMode, bool sortDesc) {
@@ -1251,7 +1282,8 @@ void AppController::emailSelection() {
     m_statusText = tr("Preparing email draft for %1 item(s)...").arg(m_selectionTray.size());
     emit statusTextChanged();
 
-    auto res = EmailDraftBuilder::buildDraftEml(m_selectionTray);
+    const auto colDescriptions = m_db ? m_db->getCollectionDescriptions() : QHash<qint64, QString>{};
+    auto res = EmailDraftBuilder::buildDraftEml(m_selectionTray, 19LL * 1024 * 1024, colDescriptions);
     if (!res.success) {
         m_statusText = tr("Failed to prepare email: ") + res.errorMessage;
         emit statusTextChanged();

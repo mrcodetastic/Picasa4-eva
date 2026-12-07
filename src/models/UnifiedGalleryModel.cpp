@@ -54,6 +54,8 @@ QVariant UnifiedGalleryModel::data(const QModelIndex& index, int role) const {
         case RowHeightRole: return s.rowHeight;
         case SlotVisibleRole: return s.visible;
         case SlotYRole: return s.y;
+        case HasCustomDateRole: return s.hasCustomDate;
+        case DisplayDateEpochRole: return s.displayDateEpoch;
         default: return {};
     }
 }
@@ -71,7 +73,9 @@ QHash<int, QByteArray> UnifiedGalleryModel::roleNames() const {
         {ItemsRole, "items"},
         {RowHeightRole, "rowHeight"},
         {SlotVisibleRole, "slotVisible"},
-        {SlotYRole, "slotY"}
+        {SlotYRole, "slotY"},
+        {HasCustomDateRole, "hasCustomDate"},
+        {DisplayDateEpochRole, "displayDateEpoch"}
     };
 }
 
@@ -193,7 +197,9 @@ QVector<CollectionRecord> UnifiedGalleryModel::rebuild(DatabaseManager* db, cons
             if (c.itemCount > 0 || c.type == "album") {
                 CollectionSpan span;
                 span.col = c;
-                span.dateText = formatDateRange(c.minDate, c.maxDate, c.displayDate);
+                span.dateText = c.hasCustomDate
+                    ? QDateTime::fromSecsSinceEpoch(c.customDate).date().toString("dd MMMM yyyy")
+                    : formatDateRange(c.minDate, c.maxDate, c.displayDate);
                 m_collections.push_back(std::move(span));
                 matchedCols.push_back(c);
             }
@@ -211,7 +217,9 @@ QVector<CollectionRecord> UnifiedGalleryModel::rebuild(DatabaseManager* db, cons
                 filteredCol.itemCount = media.size();
                 CollectionSpan span;
                 span.col = filteredCol;
-                span.dateText = formatDateRange(c.minDate, c.maxDate, c.displayDate);
+                span.dateText = c.hasCustomDate
+                    ? QDateTime::fromSecsSinceEpoch(c.customDate).date().toString("dd MMMM yyyy")
+                    : formatDateRange(c.minDate, c.maxDate, c.displayDate);
                 m_collections.push_back(std::move(span));
                 m_filteredMedia.insert(filteredCol.id, std::move(media));
                 matchedCols.push_back(filteredCol);
@@ -375,6 +383,8 @@ void UnifiedGalleryModel::refreshVisibleSlots() {
             slot.description = span.col.description;
             slot.sourcePath = span.col.sourcePath;
             slot.itemCount = span.col.itemCount;
+            slot.hasCustomDate = span.col.hasCustomDate;
+            slot.displayDateEpoch = span.col.displayDate;
             slot.items.clear();
         } else {
             slot.rowHeight = rHeight;
@@ -383,6 +393,8 @@ void UnifiedGalleryModel::refreshVisibleSlots() {
             slot.description.clear();
             slot.sourcePath.clear();
             slot.itemCount = span.col.itemCount;
+            slot.hasCustomDate = false;
+            slot.displayDateEpoch = 0;
 
             const auto& media = mediaForCollection(colIdx);
             const int startM = (localIdx - 1) * m_columns;
@@ -453,6 +465,7 @@ QVariantMap UnifiedGalleryModel::makeItemMap(const CollectionRecord& col, const 
     map["collectionId"] = col.id;
     map["collectionType"] = col.type;
     map["collectionName"] = col.name;
+    map["collectionDescription"] = col.description;
     map["filename"] = m.filename;
     map["fullPath"] = m.fullPath;
     map["thumbUrl"] = "image://thumb/" + encodedPath;

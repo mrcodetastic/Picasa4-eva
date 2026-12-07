@@ -28,7 +28,9 @@ public:
         ItemsRole,
         RowHeightRole,
         SlotVisibleRole,
-        SlotYRole
+        SlotYRole,
+        HasCustomDateRole,
+        DisplayDateEpochRole
     };
 
     explicit UnifiedGalleryModel(QObject* parent = nullptr);
@@ -117,6 +119,8 @@ private:
         QString description;
         QString sourcePath;
         int itemCount = 0;
+        bool hasCustomDate = false;
+        qint64 displayDateEpoch = 0;
         QVariantList items;
         int assignedLogicalRow = -1;
         quint64 assignedGeneration = 0;

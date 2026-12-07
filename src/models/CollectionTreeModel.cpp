@@ -19,11 +19,14 @@ QVariant CollectionTreeModel::data(const QModelIndex& index, int role) const {
         case CollectionTypeRole: return r.collection.type;
         case NameRole: return r.collection.name;
         case DisplayDateRole:
-            return r.collection.displayDate > 0
+            return (r.collection.hasCustomDate || r.collection.displayDate > 0)
                 ? QDateTime::fromSecsSinceEpoch(r.collection.displayDate).toString("dd MMM yyyy")
                 : QString();
         case ItemCountRole: return r.collection.itemCount;
         case SourcePathRole: return r.collection.sourcePath;
+        case DescriptionRole: return r.collection.description;
+        case HasCustomDateRole: return r.collection.hasCustomDate;
+        case DisplayDateEpochRole: return r.collection.displayDate;
         default: return {};
     }
 }
@@ -38,7 +41,10 @@ QHash<int, QByteArray> CollectionTreeModel::roleNames() const {
         {NameRole, "name"},
         {DisplayDateRole, "displayDate"},
         {ItemCountRole, "itemCount"},
-        {SourcePathRole, "sourcePath"}
+        {SourcePathRole, "sourcePath"},
+        {DescriptionRole, "description"},
+        {HasCustomDateRole, "hasCustomDate"},
+        {DisplayDateEpochRole, "displayDateEpoch"}
     };
 }
 
@@ -64,7 +70,7 @@ void CollectionTreeModel::setCollections(const QVector<CollectionRecord>& collec
             lastYear = -1;
         }
 
-        if (groupByYear && c.type == "folder" && c.displayDate > 0) {
+        if (groupByYear && c.type == "folder" && (c.hasCustomDate || c.displayDate > 0)) {
             int yr = QDateTime::fromSecsSinceEpoch(c.displayDate).date().year();
             if (yr != lastYear) {
                 TreeRow yrRow;

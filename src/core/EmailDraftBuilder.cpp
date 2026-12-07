@@ -75,15 +75,19 @@ QString htmlEscape(const QString& s) {
 
 } // namespace
 
-EmailDraftResult EmailDraftBuilder::buildDraftEml(const QVariantList& selectionTray, qint64 maxTotalBytes) {
+EmailDraftResult EmailDraftBuilder::buildDraftEml(const QVariantList& selectionTray,
+                                                  qint64 maxTotalBytes,
+                                                  const QHash<qint64, QString>& collectionDescriptions) {
     EmailDraftResult res;
     if (selectionTray.isEmpty()) {
         res.errorMessage = "Selection tray is empty.";
         return res;
     }
 
-    // Determine album / collection title from selected items
+    // Determine album / collection title and optional description from selected items
     QSet<QString> collectionNames;
+    QStringList descriptions;
+    QSet<QString> seenDescriptions;
     qint64 totalOriginalBytes = 0;
     for (const auto& v : selectionTray) {
         QVariantMap m = v.toMap();
@@ -92,6 +96,16 @@ EmailDraftResult EmailDraftBuilder::buildDraftEml(const QVariantList& selectionT
             col = QFileInfo(m.value("fullPath").toString()).dir().dirName();
         }
         if (!col.isEmpty()) collectionNames.insert(col);
+
+        const qint64 colId = m.value("collectionId").toLongLong();
+        QString desc = (colId > 0 && collectionDescriptions.contains(colId))
+            ? collectionDescriptions.value(colId).trimmed()
+            : m.value("collectionDescription").toString().trimmed();
+        if (!desc.isEmpty() && !seenDescriptions.contains(desc)) {
+            seenDescriptions.insert(desc);
+            descriptions.push_back(desc);
+        }
+
         totalOriginalBytes += QFileInfo(m.value("fullPath").toString()).size();
     }
 
@@ -105,6 +119,8 @@ EmailDraftResult EmailDraftBuilder::buildDraftEml(const QVariantList& selectionT
     } else {
         albumLabel = "Picasa 4 (ever)";
     }
+
+    const QString albumDescription = descriptions.join(" • ");
 
     QMimeDatabase mimeDb;
     QVector<PreparedAttachment> items;
@@ -188,8 +204,11 @@ EmailDraftResult EmailDraftBuilder::buildDraftEml(const QVariantList& selectionT
             "<p style=\"margin:0 0 16px 0;font-size:14px;line-height:1.5;\">&nbsp;</p>"
             "<div style=\"background:#ffffff;border-radius:10px;border:1px solid #e2e8f0;overflow:hidden;\">"
             "<div style=\"background:linear-gradient(135deg,#2563eb,#1d4ed8);padding:20px 24px;color:#ffffff;\">"
-            "<h2 style=\"margin:0;font-size:20px;font-weight:600;\">Photos from " + htmlEscape(albumLabel) + "</h2>"
-            "</div>"
+            "<h2 style=\"margin:0;font-size:20px;font-weight:600;\">Photos from " + htmlEscape(albumLabel) + "</h2>";
+    if (!albumDescription.isEmpty()) {
+        html += "<p style=\"margin:6px 0 0 0;font-size:13px;line-height:1.45;color:#e0e7ff;\">" + htmlEscape(albumDescription) + "</p>";
+    }
+    html += "</div>"
             "<div style=\"padding:20px 24px;\">"
             "<p style=\"margin:0 0 16px 0;font-size:14px;line-height:1.5;color:#334155;\">"
             "Attached are photos from <strong>" + htmlEscape(albumLabel) + "</strong>. Please find below thumbnail images."

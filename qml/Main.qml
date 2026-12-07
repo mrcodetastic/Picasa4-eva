@@ -679,6 +679,527 @@ ApplicationWindow {
     }
 
     Dialog {
+        id: setCollectionDateDialog
+        property var targetColId: 0
+        property string targetColType: ""
+        property string targetColName: ""
+        property bool targetHasCustomDate: false
+        property real targetDisplayDateEpoch: 0
+        property int selectedYear: 2025
+        property int selectedMonth: 0
+        property int selectedDay: 1
+        property int viewYear: 2025
+        property int viewMonth: 0
+
+        readonly property var monthNames: [
+            qsTr("January"), qsTr("February"), qsTr("March"), qsTr("April"),
+            qsTr("May"), qsTr("June"), qsTr("July"), qsTr("August"),
+            qsTr("September"), qsTr("October"), qsTr("November"), qsTr("December")
+        ]
+        readonly property var dayHeaders: [
+            qsTr("Su"), qsTr("Mo"), qsTr("Tu"), qsTr("We"), qsTr("Th"), qsTr("Fr"), qsTr("Sa")
+        ]
+
+        function daysInMonth(year, month) {
+            return new Date(year, month + 1, 0).getDate()
+        }
+
+        function firstWeekdayOfMonth(year, month) {
+            return new Date(year, month, 1).getDay()
+        }
+
+        function formattedSelectedDate() {
+            var mName = (selectedMonth >= 0 && selectedMonth < monthNames.length) ? monthNames[selectedMonth] : ""
+            return selectedDay + " " + mName + " " + selectedYear
+        }
+
+        function stepMonth(delta) {
+            var m = viewMonth + delta
+            var y = viewYear
+            while (m < 0) { m += 12; y -= 1 }
+            while (m > 11) { m -= 12; y += 1 }
+            if (y < 1900) { y = 1900; m = 0 }
+            if (y > 2100) { y = 2100; m = 11 }
+            viewYear = y
+            viewMonth = m
+            selectedYear = y
+            selectedMonth = m
+            selectedDay = Math.min(selectedDay, daysInMonth(selectedYear, selectedMonth))
+        }
+
+        function openForCollection(colId, colType, colName, hasCustomDate, displayDateEpoch) {
+            targetColId = colId
+            targetColType = colType || ""
+            targetColName = colName || ""
+            targetHasCustomDate = !!hasCustomDate
+            targetDisplayDateEpoch = displayDateEpoch || 0
+
+            var d = (targetHasCustomDate || targetDisplayDateEpoch > 0)
+                    ? new Date(targetDisplayDateEpoch * 1000)
+                    : new Date()
+            if (isNaN(d.getTime())) {
+                d = new Date()
+            }
+            selectedYear = Math.max(1900, Math.min(2100, d.getFullYear()))
+            selectedMonth = d.getMonth()
+            selectedDay = d.getDate()
+            viewYear = selectedYear
+            viewMonth = selectedMonth
+            autoDateCheck.checked = !targetHasCustomDate
+            open()
+        }
+
+        modal: true
+        anchors.centerIn: parent
+        width: 420
+        padding: 0
+        standardButtons: Dialog.NoButton
+
+        onAccepted: {
+            var clampedDay = Math.min(selectedDay, daysInMonth(selectedYear, selectedMonth))
+            var epochSecs = Math.floor(new Date(selectedYear, selectedMonth, clampedDay, 12, 0, 0).getTime() / 1000)
+            appController.setCollectionDate(targetColId, autoDateCheck.checked, epochSecs)
+        }
+
+        background: Rectangle {
+            color: "#f8fafc"
+            border.color: "#cbd5e1"
+            border.width: 1
+            radius: 10
+        }
+
+        contentItem: Rectangle {
+            color: "#f8fafc"
+            radius: 10
+            clip: true
+            implicitHeight: setDateColLayout.implicitHeight
+
+            ColumnLayout {
+                id: setDateColLayout
+                anchors.fill: parent
+                spacing: 0
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 62
+                    color: "#ffffff"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        spacing: 10
+                        Rectangle {
+                            width: 34; height: 34; radius: 8
+                            color: "#eff6ff"; border.color: "#bfdbfe"; border.width: 1
+                            Label { anchors.centerIn: parent; text: "📅"; font.pixelSize: 16 }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Label {
+                                text: setCollectionDateDialog.targetColType === "folder"
+                                      ? qsTr("Set Folder Date")
+                                      : qsTr("Edit Album Date")
+                                font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                                Layout.fillWidth: true
+                            }
+                            Label {
+                                text: setCollectionDateDialog.targetColName
+                                font.pixelSize: 11; color: "#64748b"
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#e2e8f0" }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: 18
+                    spacing: 12
+
+                    CheckBox {
+                        id: autoDateCheck
+                        text: qsTr("Automatic (average date of items)")
+                        checked: true
+                        font.pixelSize: Math.round(13 * window.fontScale)
+                        Layout.fillWidth: true
+                    }
+
+                    Rectangle {
+                        id: datePickerCard
+                        Layout.fillWidth: true
+                        implicitHeight: calendarInnerLayout.implicitHeight + 24
+                        radius: 8
+                        color: "#ffffff"
+                        border.color: "#cbd5e1"
+                        border.width: 1
+                        enabled: !autoDateCheck.checked
+                        opacity: autoDateCheck.checked ? 0.45 : 1.0
+
+                        ColumnLayout {
+                            id: calendarInnerLayout
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 10
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                StyledButton {
+                                    text: "◀"
+                                    implicitWidth: 32
+                                    implicitHeight: 34
+                                    onClicked: setCollectionDateDialog.stepMonth(-1)
+                                }
+
+                                StyledComboBox {
+                                    id: monthCombo
+                                    Layout.fillWidth: true
+                                    implicitHeight: 34
+                                    model: setCollectionDateDialog.monthNames
+                                    currentIndex: setCollectionDateDialog.viewMonth
+                                    onActivated: function(idx) {
+                                        setCollectionDateDialog.viewMonth = idx
+                                        setCollectionDateDialog.selectedMonth = idx
+                                        setCollectionDateDialog.selectedYear = setCollectionDateDialog.viewYear
+                                        setCollectionDateDialog.selectedDay = Math.min(
+                                                    setCollectionDateDialog.selectedDay,
+                                                    setCollectionDateDialog.daysInMonth(setCollectionDateDialog.selectedYear, idx))
+                                    }
+                                }
+
+                                SpinBox {
+                                    id: yearSpin
+                                    from: 1900
+                                    to: 2100
+                                    editable: true
+                                    implicitWidth: 108
+                                    implicitHeight: 34
+                                    value: setCollectionDateDialog.viewYear
+                                    textFromValue: function(value, locale) { return String(value) }
+                                    valueFromText: function(text, locale) {
+                                        var parsed = parseInt(text.replace(/[^0-9]/g, ""), 10)
+                                        return isNaN(parsed) ? setCollectionDateDialog.viewYear : parsed
+                                    }
+                                    onValueModified: {
+                                        setCollectionDateDialog.viewYear = value
+                                        setCollectionDateDialog.selectedYear = value
+                                        setCollectionDateDialog.selectedMonth = setCollectionDateDialog.viewMonth
+                                        setCollectionDateDialog.selectedDay = Math.min(
+                                                    setCollectionDateDialog.selectedDay,
+                                                    setCollectionDateDialog.daysInMonth(value, setCollectionDateDialog.selectedMonth))
+                                    }
+                                }
+
+                                StyledButton {
+                                    text: "▶"
+                                    implicitWidth: 32
+                                    implicitHeight: 34
+                                    onClicked: setCollectionDateDialog.stepMonth(1)
+                                }
+                            }
+
+                            Grid {
+                                Layout.fillWidth: true
+                                columns: 7
+                                rowSpacing: 2
+                                columnSpacing: 2
+
+                                Repeater {
+                                    model: setCollectionDateDialog.dayHeaders
+                                    Label {
+                                        width: Math.floor((calendarInnerLayout.width - 12) / 7)
+                                        height: 22
+                                        text: modelData
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        color: "#64748b"
+                                    }
+                                }
+
+                                Repeater {
+                                    model: 42
+                                    Rectangle {
+                                        readonly property int firstDow: setCollectionDateDialog.firstWeekdayOfMonth(
+                                                                            setCollectionDateDialog.viewYear,
+                                                                            setCollectionDateDialog.viewMonth)
+                                        readonly property int totalDays: setCollectionDateDialog.daysInMonth(
+                                                                             setCollectionDateDialog.viewYear,
+                                                                             setCollectionDateDialog.viewMonth)
+                                        readonly property int dayNum: index - firstDow + 1
+                                        readonly property bool inMonth: dayNum >= 1 && dayNum <= totalDays
+                                        readonly property bool isSelected: inMonth
+                                                                           && setCollectionDateDialog.viewYear === setCollectionDateDialog.selectedYear
+                                                                           && setCollectionDateDialog.viewMonth === setCollectionDateDialog.selectedMonth
+                                                                           && dayNum === setCollectionDateDialog.selectedDay
+
+                                        width: Math.floor((calendarInnerLayout.width - 12) / 7)
+                                        height: 30
+                                        radius: 6
+                                        color: isSelected
+                                               ? "#2563eb"
+                                               : (inMonth && dayMouse.containsMouse ? "#eff6ff" : "transparent")
+                                        border.color: isSelected ? "#1d4ed8" : "transparent"
+                                        border.width: isSelected ? 1 : 0
+
+                                        Label {
+                                            anchors.centerIn: parent
+                                            visible: parent.inMonth
+                                            text: parent.inMonth ? String(parent.dayNum) : ""
+                                            font.pixelSize: 12
+                                            font.bold: parent.isSelected
+                                            color: parent.isSelected ? "#ffffff" : "#0f172a"
+                                        }
+
+                                        MouseArea {
+                                            id: dayMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            enabled: parent.inMonth && datePickerCard.enabled
+                                            cursorShape: parent.inMonth ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                            onClicked: {
+                                                setCollectionDateDialog.selectedYear = setCollectionDateDialog.viewYear
+                                                setCollectionDateDialog.selectedMonth = setCollectionDateDialog.viewMonth
+                                                setCollectionDateDialog.selectedDay = parent.dayNum
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 1
+                                color: "#e2e8f0"
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Label {
+                                    text: qsTr("Selected: ") + setCollectionDateDialog.formattedSelectedDate()
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    color: "#334155"
+                                    Layout.fillWidth: true
+                                }
+                                StyledButton {
+                                    text: qsTr("Today")
+                                    implicitHeight: 28
+                                    onClicked: {
+                                        var now = new Date()
+                                        setCollectionDateDialog.selectedYear = now.getFullYear()
+                                        setCollectionDateDialog.selectedMonth = now.getMonth()
+                                        setCollectionDateDialog.selectedDay = now.getDate()
+                                        setCollectionDateDialog.viewYear = now.getFullYear()
+                                        setCollectionDateDialog.viewMonth = now.getMonth()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 54
+                    color: "#ffffff"
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: "#e2e8f0" }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        spacing: 10
+                        Item { Layout.fillWidth: true }
+                        StyledButton { text: qsTr("Cancel"); onClicked: setCollectionDateDialog.reject() }
+                        StyledButton {
+                            variant: "primary"
+                            text: qsTr("Save")
+                            onClicked: setCollectionDateDialog.accept()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: editDescriptionDialog
+        property var targetColId: 0
+        property string targetColType: ""
+        property string targetColName: ""
+
+        function openForCollection(colId, colType, colName, currentDesc) {
+            targetColId = colId
+            targetColType = colType || ""
+            targetColName = colName || ""
+            descriptionField.text = (currentDesc || "").replace(/[\r\n]+/g, " ").slice(0, 256)
+            open()
+        }
+
+        modal: true
+        anchors.centerIn: parent
+        width: 480
+        padding: 0
+        standardButtons: Dialog.NoButton
+        onOpened: {
+            descriptionField.forceActiveFocus()
+            descriptionField.cursorPosition = descriptionField.text.length
+        }
+        onAccepted: {
+            appController.updateCollectionDescription(targetColId, descriptionField.text)
+            descriptionField.text = ""
+        }
+        onRejected: descriptionField.text = ""
+
+        background: Rectangle {
+            color: "#f8fafc"
+            border.color: "#cbd5e1"
+            border.width: 1
+            radius: 10
+        }
+
+        contentItem: Rectangle {
+            color: "#f8fafc"
+            radius: 10
+            clip: true
+            implicitHeight: editDescColLayout.implicitHeight
+
+            ColumnLayout {
+                id: editDescColLayout
+                anchors.fill: parent
+                spacing: 0
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 62
+                    color: "#ffffff"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        spacing: 10
+                        Rectangle {
+                            width: 34; height: 34; radius: 8
+                            color: "#eff6ff"; border.color: "#bfdbfe"; border.width: 1
+                            Label { anchors.centerIn: parent; text: "📝"; font.pixelSize: 16 }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Label {
+                                text: editDescriptionDialog.targetColType === "folder"
+                                      ? qsTr("Edit Folder Description")
+                                      : qsTr("Edit Album Description")
+                                font.bold: true; font.pixelSize: 15; color: "#0f172a"
+                                Layout.fillWidth: true
+                            }
+                            Label {
+                                text: editDescriptionDialog.targetColName
+                                font.pixelSize: 11; color: "#64748b"
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: "#e2e8f0" }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.margins: 18
+                    spacing: 8
+
+                    Label {
+                        text: qsTr("Short summary (displayed in the gallery header and email)")
+                        font.bold: true
+                        font.pixelSize: Math.round(12 * window.fontScale)
+                        color: "#334155"
+                        Layout.fillWidth: true
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 92
+                        radius: 6
+                        color: "#ffffff"
+                        border.color: descriptionField.activeFocus ? "#2563eb" : "#cbd5e1"
+                        border.width: descriptionField.activeFocus ? 1.5 : 1
+
+                        ScrollView {
+                            anchors.fill: parent
+                            anchors.margins: 4
+                            clip: true
+
+                            TextArea {
+                                id: descriptionField
+                                placeholderText: qsTr("Enter a short description (optional)...")
+                                placeholderTextColor: "#94a3b8"
+                                color: "#0f172a"
+                                font.pixelSize: 13
+                                wrapMode: TextEdit.Wrap
+                                selectByMouse: true
+                                background: null
+                                onTextChanged: {
+                                    var sanitized = text.replace(/[\r\n]+/g, " ")
+                                    if (sanitized.length > 256) {
+                                        sanitized = sanitized.slice(0, 256)
+                                    }
+                                    if (sanitized !== text) {
+                                        var pos = Math.min(cursorPosition, sanitized.length)
+                                        text = sanitized
+                                        cursorPosition = pos
+                                    }
+                                }
+                                Keys.onReturnPressed: function(event) {
+                                    event.accepted = true
+                                    editDescriptionDialog.accept()
+                                }
+                                Keys.onEnterPressed: function(event) {
+                                    event.accepted = true
+                                    editDescriptionDialog.accept()
+                                }
+                            }
+                        }
+                    }
+
+                    Label {
+                        text: descriptionField.text.length + " / 256"
+                        font.pixelSize: 11
+                        color: descriptionField.text.length >= 240 ? "#b45309" : "#64748b"
+                        Layout.alignment: Qt.AlignRight
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 54
+                    color: "#ffffff"
+                    Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: "#e2e8f0" }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 18
+                        anchors.rightMargin: 18
+                        spacing: 10
+                        Item { Layout.fillWidth: true }
+                        StyledButton { text: qsTr("Cancel"); onClicked: editDescriptionDialog.reject() }
+                        StyledButton {
+                            variant: "primary"
+                            text: qsTr("Save")
+                            onClicked: editDescriptionDialog.accept()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: helpGuideDialog
         modal: true
         anchors.centerIn: parent
@@ -966,6 +1487,7 @@ ApplicationWindow {
         context: Qt.WindowShortcut
         enabled: !editOverlay.visible && !searchBox.activeFocus
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
                  && !helpGuideDialog.opened && !aboutDialog.opened
         onActivated: galleryView.jumpToNextCollection()
@@ -976,6 +1498,7 @@ ApplicationWindow {
         context: Qt.WindowShortcut
         enabled: !editOverlay.visible && !searchBox.activeFocus
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
                  && !helpGuideDialog.opened && !aboutDialog.opened
         onActivated: galleryView.jumpToPrevCollection()
@@ -987,6 +1510,7 @@ ApplicationWindow {
         enabled: galleryView.autoscrollActive
                  || (!editOverlay.visible && !searchBox.activeFocus
                      && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                      && !folderManagerDialog.opened && !androidImportDialog.opened
                      && !helpGuideDialog.opened && !aboutDialog.opened
                      && !moveToFolderDialog.opened && !createSubfolderDialog.opened
@@ -1008,6 +1532,7 @@ ApplicationWindow {
         context: Qt.WindowShortcut
         enabled: !editOverlay.visible && !searchBox.activeFocus
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
                  && !helpGuideDialog.opened && !aboutDialog.opened
                  && !moveToFolderDialog.opened && !createSubfolderDialog.opened
@@ -1028,6 +1553,7 @@ ApplicationWindow {
         context: Qt.WindowShortcut
         enabled: !editOverlay.visible && !searchBox.activeFocus
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
                  && !helpGuideDialog.opened && !aboutDialog.opened
                  && !moveToFolderDialog.opened && !createSubfolderDialog.opened
@@ -1041,6 +1567,7 @@ ApplicationWindow {
         context: Qt.WindowShortcut
         enabled: !editOverlay.visible && !searchBox.activeFocus
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
                  && !helpGuideDialog.opened && !aboutDialog.opened
                  && !moveToFolderDialog.opened && !createSubfolderDialog.opened
@@ -1054,6 +1581,7 @@ ApplicationWindow {
         context: Qt.WindowShortcut
         enabled: !editOverlay.visible && !searchBox.activeFocus
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
                  && !helpGuideDialog.opened && !aboutDialog.opened
                  && !moveToFolderDialog.opened && !createSubfolderDialog.opened
@@ -1078,6 +1606,7 @@ ApplicationWindow {
         context: Qt.WindowShortcut
         enabled: !editOverlay.visible && !searchBox.activeFocus
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
+                 && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
                  && !helpGuideDialog.opened && !aboutDialog.opened
                  && !moveToFolderDialog.opened && !createSubfolderDialog.opened
@@ -1875,6 +2404,9 @@ ApplicationWindow {
                                 collectionContextMenu.targetColName = model.name
                                 collectionContextMenu.targetSourcePath = model.sourcePath || ""
                                 collectionContextMenu.targetItemCount = model.itemCount || 0
+                                collectionContextMenu.targetDescription = model.description || ""
+                                collectionContextMenu.targetHasCustomDate = !!model.hasCustomDate
+                                collectionContextMenu.targetDisplayDateEpoch = model.displayDateEpoch || 0
                                 collectionContextMenu.popup()
                             } else {
                                 if (!window.settingsReady) {
@@ -2417,26 +2949,58 @@ ApplicationWindow {
                         radius: 4
 
                         RowLayout {
+                            id: headerRowLayout
                             anchors.fill: parent
                             anchors.margins: 12
-                            spacing: 12
+                            spacing: 14
 
                             ColumnLayout {
                                 spacing: 2
+                                Layout.maximumWidth: (model.description || "").trim().length > 0
+                                                     ? Math.max(220, headerRowLayout.width * 0.48)
+                                                     : headerRowLayout.width
                                 Label {
                                     text: "📁 " + model.title
                                     font.pixelSize: Math.round(16 * window.fontScale)
                                     font.bold: true
                                     color: "#0f172a"
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
                                 }
                                 Label {
                                     text: model.dateText + "  •  " + model.itemCount + qsTr(" items")
                                     font.pixelSize: Math.round(12 * window.fontScale)
                                     color: "#64748b"
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
                                 }
                             }
 
-                            Item { Layout.fillWidth: true }
+                            Rectangle {
+                                visible: (model.description || "").trim().length > 0
+                                width: 1
+                                Layout.fillHeight: true
+                                Layout.topMargin: 4
+                                Layout.bottomMargin: 4
+                                color: "#cbd5e1"
+                            }
+
+                            Label {
+                                visible: (model.description || "").trim().length > 0
+                                text: model.description || ""
+                                font.pixelSize: Math.round(12 * window.fontScale)
+                                color: "#475569"
+                                wrapMode: Text.WordWrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignVCenter
+                            }
+
+                            Item {
+                                visible: (model.description || "").trim().length === 0
+                                Layout.fillWidth: true
+                            }
                         }
 
                         MouseArea {
@@ -2449,6 +3013,9 @@ ApplicationWindow {
                                     collectionContextMenu.targetColName = model.title
                                     collectionContextMenu.targetSourcePath = model.sourcePath || ""
                                     collectionContextMenu.targetItemCount = model.itemCount || 0
+                                    collectionContextMenu.targetDescription = model.description || ""
+                                    collectionContextMenu.targetHasCustomDate = !!model.hasCustomDate
+                                    collectionContextMenu.targetDisplayDateEpoch = model.displayDateEpoch || 0
                                     collectionContextMenu.popup()
                                 }
                             }
@@ -3232,6 +3799,9 @@ ApplicationWindow {
         property string targetColName: ""
         property string targetSourcePath: ""
         property int targetItemCount: 0
+        property string targetDescription: ""
+        property bool targetHasCustomDate: false
+        property real targetDisplayDateEpoch: 0
 
         MenuItem {
             text: collectionContextMenu.targetColType === "folder" ? qsTr("Rename Folder...") : qsTr("Rename Album...")
@@ -3242,6 +3812,27 @@ ApplicationWindow {
                 renameField.text = collectionContextMenu.targetColName
                 renameCollectionDialog.open()
             }
+        }
+        MenuItem {
+            text: collectionContextMenu.targetColType === "folder"
+                  ? qsTr("Set Folder Date...")
+                  : qsTr("Edit Album Date...")
+            onTriggered: setCollectionDateDialog.openForCollection(
+                             collectionContextMenu.targetColId,
+                             collectionContextMenu.targetColType,
+                             collectionContextMenu.targetColName,
+                             collectionContextMenu.targetHasCustomDate,
+                             collectionContextMenu.targetDisplayDateEpoch)
+        }
+        MenuItem {
+            text: collectionContextMenu.targetColType === "folder"
+                  ? qsTr("Edit Folder Description...")
+                  : qsTr("Edit Album Description...")
+            onTriggered: editDescriptionDialog.openForCollection(
+                             collectionContextMenu.targetColId,
+                             collectionContextMenu.targetColType,
+                             collectionContextMenu.targetColName,
+                             collectionContextMenu.targetDescription)
         }
         MenuItem {
             visible: collectionContextMenu.targetColType === "folder" && collectionContextMenu.targetSourcePath.length > 0
