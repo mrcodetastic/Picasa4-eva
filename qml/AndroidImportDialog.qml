@@ -7,8 +7,8 @@ Dialog {
     title: qsTr("Import from Android (MTP)")
     modal: true
     anchors.centerIn: parent
-    width: 600
-    height: Math.min(585, parent ? parent.height - 40 : 585)
+    width: Math.min(620, parent ? parent.width - 40 : 620)
+    height: Math.min(mainBodyLayout.implicitHeight + 185, parent ? parent.height - 40 : 680)
     padding: 0
     closePolicy: appController.androidImportRunning ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
 
@@ -113,11 +113,22 @@ Dialog {
             }
 
             // Main Body Content
-            ColumnLayout {
+            ScrollView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.margins: 20
-                spacing: 14
+                contentWidth: availableWidth
+                clip: true
+
+                ColumnLayout {
+                    id: mainBodyLayout
+                    width: parent.width
+                    spacing: 12
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: 20
+                    anchors.rightMargin: 20
+
+                    Item { height: 6 }
 
                 // 1) Connected Android Device Card
                 Rectangle {
@@ -329,13 +340,14 @@ Dialog {
                     }
                 }
 
-                Item { Layout.fillHeight: true }
+                    Item { height: 6 }
+                }
             }
 
             // Bottom Footer Action Bar
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 58
+                implicitHeight: Math.max(58, Math.round(34 * appController.uiFontScale) + 24)
                 color: "#ffffff"
 
                 Rectangle {
