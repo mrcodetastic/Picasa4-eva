@@ -1823,7 +1823,7 @@ ApplicationWindow {
             Action { text: qsTr("Folder Manager..."); onTriggered: folderManagerDialog.open() }
             Action { text: qsTr("Import from Android..."); onTriggered: androidImportDialog.open() }
             Action {
-                text: qsTr("Export to Single HTML File...")
+                text: qsTr("Export to HTML File...")
                 onTriggered: exportHtmlDialog.openForCollection(window.lastCollectionId)
             }
             Action { text: qsTr("Rescan All Folders"); onTriggered: appController.rescanAll() }
@@ -1987,7 +1987,7 @@ ApplicationWindow {
                 Layout.preferredHeight: 40
                 leftPadding: 12
                 rightPadding: 12
-                text: qsTr("✉ Email Selection Tray")
+                text: qsTr("✉ Email Tray")
                 enabled: appController.selectionTray.length > 0
                 onClicked: appController.emailSelection()
             }
@@ -1997,7 +1997,7 @@ ApplicationWindow {
                 Layout.preferredHeight: 40
                 leftPadding: 12
                 rightPadding: 12
-                text: qsTr("Add to Album ▾")
+                text: qsTr("Add Tray to Album ▾")
                 enabled: appController.selectionTray.length > 0
                 onClicked: trayAlbumMenu.popup(addToAlbumBtn, 0, addToAlbumBtn.height)
 
@@ -2014,7 +2014,7 @@ ApplicationWindow {
                     }
                     MenuSeparator { visible: appController.albums.length > 0 }
                     MenuItem {
-                        text: qsTr("New Album from Selection Tray...")
+                        text: qsTr("New Album from Tray...")
                         onTriggered: {
                             newAlbumDialog.linkTrayItems = true
                             newAlbumDialog.open()
@@ -2027,7 +2027,7 @@ ApplicationWindow {
                 Layout.preferredHeight: 40
                 leftPadding: 12
                 rightPadding: 12
-                text: qsTr("Clear")
+                text: qsTr("Clear Tray")
                 enabled: appController.selectionTray.length > 0
                 onClicked: appController.clearTray()
             }
@@ -3921,7 +3921,7 @@ ApplicationWindow {
         }
         MenuSeparator {}
         MenuItem {
-            text: qsTr("Export to Single HTML File...")
+            text: qsTr("Export to HTML File...")
             onTriggered: exportHtmlDialog.openForCollection(collectionContextMenu.targetColId)
         }
     }

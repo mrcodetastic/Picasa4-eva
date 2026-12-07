@@ -5,7 +5,7 @@ import QtQuick.Dialogs
 
 Dialog {
     id: root
-    title: qsTr("Export to Single HTML File")
+    title: qsTr("Export to HTML File")
     modal: true
     anchors.centerIn: parent
     width: Math.min(600, parent ? parent.width - 40 : 600)
@@ -124,7 +124,7 @@ Dialog {
                         Layout.fillWidth: true
 
                         Label {
-                            text: qsTr("Export to Single HTML File")
+                            text: qsTr("Export to HTML File")
                             color: "#0f172a"
                             font.bold: true
                             font.pixelSize: 16
