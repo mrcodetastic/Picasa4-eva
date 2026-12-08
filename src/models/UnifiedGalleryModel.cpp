@@ -1,6 +1,7 @@
 #include "UnifiedGalleryModel.h"
 
 #include <QDateTime>
+#include <QDir>
 #include <QUrl>
 #include <algorithm>
 #include <cmath>
@@ -972,6 +973,39 @@ QHash<qint64, int> UnifiedGalleryModel::removeMediaByIds(const QSet<qint64>& med
         emit viewportChanged();
     }
     return affectedCounts;
+}
+
+QSet<qint64> UnifiedGalleryModel::removeFolderTree(qint64 collectionId, const QString& folderPath) {
+    QSet<qint64> removedIds;
+    const QString cleanPath = QDir::cleanPath(folderPath.trimmed());
+    const QString prefix = cleanPath.isEmpty()
+        ? QString()
+        : (cleanPath.endsWith('/') ? cleanPath : (cleanPath + '/'));
+
+    for (int i = m_collections.size() - 1; i >= 0; --i) {
+        const auto& col = m_collections[i].col;
+        if (col.type != "folder") continue;
+        const QString colPath = QDir::cleanPath(col.sourcePath);
+        const bool matchId = (collectionId > 0 && col.id == collectionId);
+        const bool matchPath = !cleanPath.isEmpty() && !colPath.isEmpty() &&
+            (colPath.compare(cleanPath, Qt::CaseInsensitive) == 0 ||
+             colPath.startsWith(prefix, Qt::CaseInsensitive));
+        if (matchId || matchPath) {
+            removedIds.insert(col.id);
+            m_mediaCache.remove(col.id);
+            m_filteredMedia.remove(col.id);
+            m_collections.removeAt(i);
+        }
+    }
+
+    if (!removedIds.isEmpty()) {
+        recomputeSpans();
+        ++m_contentGeneration;
+        restoreScrollFromAnchor();
+        refreshVisibleSlots();
+        emit viewportChanged();
+    }
+    return removedIds;
 }
 
 QHash<qint64, int> UnifiedGalleryModel::moveMediaInPlace(const QHash<qint64, MediaRecord>& movedRecordsById) {

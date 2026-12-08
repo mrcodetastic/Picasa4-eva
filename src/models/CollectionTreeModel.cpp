@@ -1,5 +1,6 @@
 #include "CollectionTreeModel.h"
 #include <QDateTime>
+#include <QDir>
 
 CollectionTreeModel::CollectionTreeModel(QObject* parent) : QAbstractListModel(parent) {}
 
@@ -141,4 +142,66 @@ void CollectionTreeModel::updateCollectionItemCount(qint64 collectionId, int new
     m_rows[idx].collection.itemCount = newCount;
     QModelIndex mIdx = index(idx);
     emit dataChanged(mIdx, mIdx, {ItemCountRole});
+}
+
+void CollectionTreeModel::removeFolderTree(qint64 collectionId, const QString& folderPath) {
+    const QString cleanPath = QDir::cleanPath(folderPath.trimmed());
+    const QString prefix = cleanPath.isEmpty()
+        ? QString()
+        : (cleanPath.endsWith('/') ? cleanPath : (cleanPath + '/'));
+
+    QVector<TreeRow> kept;
+    kept.reserve(m_rows.size());
+    bool anyRemoved = false;
+
+    for (const auto& r : m_rows) {
+        if (!r.isSectionHeader && r.collection.type == "folder") {
+            const QString colPath = QDir::cleanPath(r.collection.sourcePath);
+            const bool matchId = (collectionId > 0 && r.collection.id == collectionId);
+            const bool matchPath = !cleanPath.isEmpty() && !colPath.isEmpty() &&
+                (colPath.compare(cleanPath, Qt::CaseInsensitive) == 0 ||
+                 colPath.startsWith(prefix, Qt::CaseInsensitive));
+            if (matchId || matchPath) {
+                anyRemoved = true;
+                continue;
+            }
+        }
+        kept.push_back(r);
+    }
+
+    if (!anyRemoved) return;
+
+    // Prune orphaned year headers (a year header with no following non-header item before next header/end)
+    QVector<TreeRow> pruned;
+    pruned.reserve(kept.size());
+    for (int i = 0; i < kept.size(); ++i) {
+        if (kept[i].isSectionHeader && kept[i].isYearHeader) {
+            if (i + 1 >= kept.size() || kept[i + 1].isSectionHeader) {
+                continue;
+            }
+        }
+        pruned.push_back(kept[i]);
+    }
+
+    // Prune orphaned top-level section headers (no non-header item before next section header/end)
+    QVector<TreeRow> finalRows;
+    finalRows.reserve(pruned.size());
+    for (int i = 0; i < pruned.size(); ++i) {
+        if (pruned[i].isSectionHeader && !pruned[i].isYearHeader) {
+            if (i + 1 >= pruned.size() || (pruned[i + 1].isSectionHeader && !pruned[i + 1].isYearHeader)) {
+                continue;
+            }
+        }
+        finalRows.push_back(pruned[i]);
+    }
+
+    beginResetModel();
+    m_rows = std::move(finalRows);
+    m_collectionRowMap.clear();
+    for (int i = 0; i < m_rows.size(); ++i) {
+        if (!m_rows[i].isSectionHeader) {
+            m_collectionRowMap.insert(m_rows[i].collection.id, i);
+        }
+    }
+    endResetModel();
 }

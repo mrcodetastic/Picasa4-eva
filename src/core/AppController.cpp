@@ -1189,25 +1189,15 @@ bool AppController::deleteFolderOnDisk(qint64 collectionId, const QString& folde
     const QString cleanPath = QDir::cleanPath(folderPath.trimmed());
     if (collectionId <= 0 || cleanPath.isEmpty()) return false;
 
+    // 1. Suppress watcher and release OS directory handles immediately on the GUI thread
+    ++m_pendingDeletes;
     if (m_scanner) {
         m_scanner->setWatchSuppressed(true);
         m_scanner->unwatchTree(cleanPath);
     }
 
-    if (QFileInfo::exists(cleanPath)) {
-        if (!QFile::moveToTrash(cleanPath)) {
-            if (m_scanner) {
-                m_scanner->refreshWatchers();
-                m_scanner->setWatchSuppressed(false);
-            }
-            m_statusText = tr("Could not move folder \"%1\" to Recycle Bin / Trash.").arg(QDir(cleanPath).dirName());
-            emit statusTextChanged();
-            return false;
-        }
-    }
-
-    // Remove any selection tray items that lived inside this folder
-    const QString prefix = cleanPath + "/";
+    // 2. Optimistically remove from selection tray, gallery model, and sidebar immediately (<5ms)
+    const QString prefix = cleanPath.endsWith('/') ? cleanPath : (cleanPath + '/');
     bool trayChanged = false;
     for (int i = m_selectionTray.size() - 1; i >= 0; --i) {
         const QString p = QDir::cleanPath(m_selectionTray[i].toMap()["fullPath"].toString());
@@ -1218,16 +1208,47 @@ bool AppController::deleteFolderOnDisk(qint64 collectionId, const QString& folde
     }
     if (trayChanged) emit selectionTrayChanged();
 
-    m_db->deleteFolderCollection(collectionId);
+    m_galleryModel.removeFolderTree(collectionId, cleanPath);
+    m_collectionModel.removeFolderTree(collectionId, cleanPath);
 
-    if (m_scanner) {
-        m_scanner->refreshWatchers();
-        m_scanner->setWatchSuppressed(false);
-    }
-
-    m_statusText = tr("Moved folder \"%1\" to Recycle Bin / Trash.").arg(QDir(cleanPath).dirName());
+    const QString dirName = QDir(cleanPath).dirName();
+    m_statusText = tr("Moved folder \"%1\" to Recycle Bin / Trash.").arg(dirName);
     emit statusTextChanged();
-    reloadLibrary();
+
+    // 3. Perform slow OS Recycle Bin + SQLite deletion off the GUI thread
+    DatabaseManager* db = m_db;
+    (void)QtConcurrent::run([this, db, collectionId, cleanPath, dirName]() {
+        bool trashedOk = true;
+        if (QFileInfo::exists(cleanPath)) {
+            trashedOk = QFile::moveToTrash(cleanPath);
+        }
+        if (trashedOk && db) {
+            db->deleteFolderCollection(collectionId);
+        }
+
+        QMetaObject::invokeMethod(this, [this, trashedOk, dirName]() {
+            if (m_pendingDeletes > 0) --m_pendingDeletes;
+
+            if (!trashedOk) {
+                if (m_scanner) m_scanner->refreshWatchers();
+                m_statusText = tr("Could not move folder \"%1\" to Recycle Bin / Trash.").arg(dirName);
+                emit statusTextChanged();
+                reloadLibrary();
+            } else {
+                emit albumsChanged();
+            }
+
+            if (m_pendingDeletes == 0 && m_scanner) {
+                // Brief delay lets any trailing OS directory-change event drain while still suppressed
+                QTimer::singleShot(350, this, [this]() {
+                    if (m_pendingDeletes == 0 && m_scanner) {
+                        m_scanner->setWatchSuppressed(false);
+                    }
+                });
+            }
+        }, Qt::QueuedConnection);
+    });
+
     return true;
 }
 
