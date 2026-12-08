@@ -496,6 +496,11 @@ QVariantMap UnifiedGalleryModel::makeItemMap(const CollectionRecord& col, const 
     map["isHidden"] = m.isHidden;
     map["hasGps"] = m.hasGps;
     map["mediaType"] = m.mediaType;
+    const qint64 captureTs = m.dateTaken > 0 ? m.dateTaken : m.fileMtime;
+    map["dateTaken"] = captureTs;
+    map["captureDateText"] = captureTs > 0
+        ? QDateTime::fromSecsSinceEpoch(captureTs).toString("dd/MM/yyyy HH:mm:ss")
+        : QString();
     map["editStackJson"] = m.editStackJson;
     return map;
 }

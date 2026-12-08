@@ -3109,6 +3109,7 @@ ApplicationWindow {
                                 id: thumbCard
                                 property bool isThumbSelected: !!window.selectedIds[modelData.id]
                                 property bool isHovered: thumbMouseArea.containsMouse || addBtnArea.containsMouse
+                                property bool captionVisible: window.showCaptions || isHovered
 
                                 width: appController.galleryModel.thumbSize
                                 height: appController.galleryModel.thumbSize
@@ -3168,16 +3169,22 @@ ApplicationWindow {
                                     anchors.margins: 6
                                 }
 
-                                // Video badge
+                                // Video badge (fades out on hover when captions are off so it doesn't clash with the hover caption;
+                                // sits cleanly above the caption bar when captions are permanently enabled)
                                 Rectangle {
-                                    visible: modelData.mediaType === 1
+                                    opacity: (modelData.mediaType === 1 && (window.showCaptions || !thumbCard.isHovered)) ? 1.0 : 0.0
+                                    visible: opacity > 0.01
                                     color: "#cc0f172a"
                                     radius: 3
                                     width: videoBadgeLabel.implicitWidth + 10
                                     height: 20
                                     anchors.bottom: parent.bottom
                                     anchors.right: parent.right
-                                    anchors.margins: 6
+                                    anchors.rightMargin: 6
+                                    anchors.bottomMargin: window.showCaptions ? 25 : 6
+                                    z: 4
+
+                                    Behavior on opacity { NumberAnimation { duration: 130 } }
 
                                     Label {
                                         id: videoBadgeLabel
@@ -3200,26 +3207,32 @@ ApplicationWindow {
                                     anchors.left: parent.left
                                     anchors.bottom: parent.bottom
                                     anchors.leftMargin: 6
-                                    anchors.bottomMargin: window.showCaptions ? 25 : 6
+                                    anchors.bottomMargin: thumbCard.captionVisible ? 25 : 6
                                     z: 4
+
+                                    Behavior on anchors.bottomMargin { NumberAnimation { duration: 130 } }
                                 }
 
-                                // Optional filename caption
+                                // Capture date/time caption (always shown when captions are enabled, and on hover regardless)
                                 Rectangle {
-                                    visible: window.showCaptions
+                                    opacity: thumbCard.captionVisible ? 1.0 : 0.0
+                                    visible: opacity > 0.01
                                     color: "#b30f172a"
                                     height: 20
                                     anchors.left: parent.left
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
                                     anchors.margins: 3
+                                    z: 4
+
+                                    Behavior on opacity { NumberAnimation { duration: 130 } }
 
                                     Label {
                                         anchors.fill: parent
                                         anchors.leftMargin: 6
                                         anchors.rightMargin: 6
                                         verticalAlignment: Text.AlignVCenter
-                                        text: modelData.filename
+                                        text: modelData.captureDateText ? modelData.captureDateText : modelData.filename
                                         color: "#f8fafc"
                                         font.pixelSize: Math.round(11 * appController.uiFontScale)
                                         elide: Text.ElideRight
