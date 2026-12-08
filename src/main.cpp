@@ -1,11 +1,16 @@
+#include <QCryptographicHash>
+#include <QDir>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QLocale>
+#include <QLockFile>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QStandardPaths>
 #include <QTranslator>
-#include <QDir>
+#include <QWindow>
 
 #include "db/DatabaseManager.h"
 #include "scanner/FolderScanner.h"
@@ -26,6 +31,26 @@ int main(int argc, char* argv[]) {
 
     QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     QDir().mkpath(dataDir);
+
+    // Enforce a single running instance per user data directory
+    const QString instanceKey = QStringLiteral("picasa4eva_")
+        + QString::fromLatin1(QCryptographicHash::hash(dataDir.toUtf8(), QCryptographicHash::Sha1).toHex().left(16));
+    QLockFile instanceLock(dataDir + "/picasa4eva.lock");
+    instanceLock.setStaleLockTime(0); // Only treat as stale if the owning PID is no longer alive
+    if (!instanceLock.tryLock(100)) {
+        QLocalSocket probe;
+        probe.connectToServer(instanceKey, QIODevice::WriteOnly);
+        if (probe.waitForConnected(500)) {
+            probe.write("ACTIVATE\n");
+            probe.waitForBytesWritten(500);
+            probe.disconnectFromServer();
+        }
+        return 0;
+    }
+
+    QLocalServer::removeServer(instanceKey);
+    QLocalServer instanceServer;
+    instanceServer.listen(instanceKey);
 
     DatabaseManager db;
     if (!db.initialize(dataDir + "/luminaphoto.db") && db.isSchemaIncompatible()) {
@@ -118,6 +143,26 @@ ApplicationWindow {
 
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed,
                      &app, []() { QCoreApplication::exit(-1); }, Qt::QueuedConnection);
+
+    QObject::connect(&instanceServer, &QLocalServer::newConnection, &app, [&instanceServer, &engine]() {
+        while (QLocalSocket* client = instanceServer.nextPendingConnection()) {
+            client->readAll();
+            client->disconnectFromServer();
+            client->deleteLater();
+        }
+        for (QObject* obj : engine.rootObjects()) {
+            if (auto* win = qobject_cast<QWindow*>(obj)) {
+                if (win->windowState() & Qt::WindowMinimized) {
+                    win->showNormal();
+                } else {
+                    win->show();
+                }
+                win->raise();
+                win->requestActivate();
+                break;
+            }
+        }
+    });
 
     engine.loadFromModule("Picasa4Eva", "Main");
     return app.exec();
