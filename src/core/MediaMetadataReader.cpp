@@ -746,6 +746,17 @@ MediaMetadataReader::ScanMetadata MediaMetadataReader::readScanMetadata(const QS
         parseExifFromFile(fullPath, exif);
         result.hasGps = exif.value("hasGps", false).toBool();
         captureDt = extractExifDateTime(exif);
+
+        const QString make = exif.value("cameraMake").toString();
+        const QString model = exif.value("cameraModel").toString();
+        if (!make.isEmpty() && !model.isEmpty()) {
+            exif["camera"] = model.startsWith(make, Qt::CaseInsensitive) ? model : (make + " " + model);
+        } else if (!model.isEmpty()) {
+            exif["camera"] = model;
+        } else if (!make.isEmpty()) {
+            exif["camera"] = make;
+        }
+        result.metadataJson = serializeMetadataJson(exif);
     } else {
         result.hasGps = hasEmbeddedGps(fullPath, mediaType);
         captureDt = parseVideoDateFromFile(fullPath);
@@ -761,6 +772,96 @@ MediaMetadataReader::ScanMetadata MediaMetadataReader::readScanMetadata(const QS
         result.dateTaken = fallbackMtime;
     }
     return result;
+}
+
+QString MediaMetadataReader::serializeMetadataJson(const QVariantMap& metadata) {
+    static const char* const persistedKeys[] = {
+        "cameraMake", "cameraModel", "camera",
+        "focalLength", "focalLength35mm", "aperture", "shutterSpeed", "iso", "orientation",
+        "width", "height", "dimensions",
+        "videoCodec", "duration", "videoCreationTime",
+        "hasGps", "gpsLat", "gpsLon", "gpsText",
+        "displayDate"
+    };
+
+    QJsonObject obj;
+    obj.insert(QStringLiteral("_v"), 1);
+    for (const char* key : persistedKeys) {
+        const QString k = QLatin1String(key);
+        if (!metadata.contains(k)) continue;
+        const QVariant v = metadata.value(k);
+        if (!v.isValid() || v.isNull()) continue;
+        if (v.metaType().id() == QMetaType::QString && v.toString().isEmpty()) continue;
+        obj.insert(k, QJsonValue::fromVariant(v));
+    }
+    return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+}
+
+QVariantMap MediaMetadataReader::buildMetadataFromCache(const QString& fullPath, int mediaType,
+                                                        qint64 fileSize, qint64 fileMtime,
+                                                        int width, int height, qint64 dateTaken,
+                                                        bool hasGps, const QString& metadataJson,
+                                                        bool* isCompleteOut) {
+    QVariantMap out;
+    const QString cleanPath = QDir::cleanPath(fullPath);
+    const int lastSlash = cleanPath.lastIndexOf('/');
+    const QString filename = (lastSlash >= 0) ? cleanPath.mid(lastSlash + 1) : cleanPath;
+    QString folderName;
+    if (lastSlash > 0) {
+        const int prevSlash = cleanPath.lastIndexOf('/', lastSlash - 1);
+        folderName = (prevSlash >= 0) ? cleanPath.mid(prevSlash + 1, lastSlash - prevSlash - 1) : cleanPath.left(lastSlash);
+    }
+    const int lastDot = filename.lastIndexOf('.');
+    const QString ext = (lastDot > 0 && lastDot + 1 < filename.size()) ? filename.mid(lastDot + 1).toUpper() : QString();
+
+    out["filename"] = filename;
+    out["fullPath"] = fullPath;
+    out["folderName"] = folderName;
+    out["fileExtension"] = ext;
+    out["fileType"] = (mediaType == 1) ? QStringLiteral("Video") : QStringLiteral("Image");
+    if (fileSize > 0) {
+        out["fileSizeBytes"] = fileSize;
+        out["fileSizeText"] = formatFileSize(fileSize);
+    }
+    if (fileMtime > 0) {
+        out["modifiedDate"] = QDateTime::fromSecsSinceEpoch(fileMtime).toString("dd/MM/yyyy HH:mm:ss");
+    }
+    const qint64 effectiveTs = (dateTaken > 0) ? dateTaken : fileMtime;
+    if (effectiveTs > 0) {
+        out["displayDate"] = QDateTime::fromSecsSinceEpoch(effectiveTs).toString("dd/MM/yyyy HH:mm:ss");
+    }
+    if (width > 0 && height > 0) {
+        out["width"] = width;
+        out["height"] = height;
+        out["dimensions"] = QString("%1x%2 pixels").arg(width).arg(height);
+    }
+    out["hasGps"] = hasGps;
+
+    bool complete = false;
+    if (!metadataJson.isEmpty()) {
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(metadataJson.toUtf8(), &err);
+        if (err.error == QJsonParseError::NoError && doc.isObject()) {
+            const QJsonObject obj = doc.object();
+            if (obj.contains(QStringLiteral("_v"))) {
+                complete = true;
+            }
+            for (auto it = obj.constBegin(); it != obj.constEnd(); ++it) {
+                if (it.key() == QLatin1String("_v")) continue;
+                out.insert(it.key(), it.value().toVariant());
+            }
+            const int w = out.value("width", 0).toInt();
+            const int h = out.value("height", 0).toInt();
+            if (w > 0 && h > 0 && !out.contains("dimensions")) {
+                out["dimensions"] = QString("%1x%2 pixels").arg(w).arg(h);
+            }
+        }
+    }
+
+    if (isCompleteOut) {
+        *isCompleteOut = complete;
+    }
+    return out;
 }
 
 bool MediaMetadataReader::hasEmbeddedGps(const QString& fullPath, int mediaType) {

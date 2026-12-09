@@ -213,6 +213,7 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath, bool deepScan) {
             const auto scanMeta = MediaMetadataReader::readScanMetadata(rec.fullPath, mediaType, fallbackDate);
             rec.dateTaken = scanMeta.dateTaken;
             rec.hasGps = scanMeta.hasGps;
+            rec.metadataJson = scanMeta.metadataJson;
             if (rec.dateTaken > 0) {
                 sumCaptureDate += static_cast<double>(rec.dateTaken);
                 ++captureDateCount;

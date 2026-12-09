@@ -24,9 +24,27 @@ ApplicationWindow {
                                   : (lastSelectedItem
                                      ? lastSelectedItem
                                      : (appController.selectionTray.length > 0 ? appController.selectionTray[appController.selectionTray.length - 1] : null))
-    property var activeMetadata: activeMediaItem
-                                 ? appController.getMediaMetadata(activeMediaItem.fullPath, activeMediaItem.mediaType)
-                                 : ({})
+    property var activeMetadata: ({})
+
+    function refreshActiveMetadata() {
+        if (!inspectorVisible || !activeMediaItem || !activeMediaItem.fullPath) {
+            activeMetadata = ({})
+            return
+        }
+        activeMetadata = appController.getMediaMetadata(activeMediaItem.fullPath, activeMediaItem.mediaType)
+    }
+
+    Connections {
+        target: appController
+        function onMediaMetadataReady(fullPath, metadata) {
+            if (window.inspectorVisible && window.activeMediaItem && window.activeMediaItem.fullPath === fullPath) {
+                window.activeMetadata = metadata
+            }
+            if (trayHoverCallout.activeItem && trayHoverCallout.activeItem.fullPath === fullPath) {
+                trayHoverCallout.itemMeta = metadata
+            }
+        }
+    }
     property bool showCaptions: false
     property bool settingsReady: false
     property var lastCollectionId: 0
@@ -244,7 +262,11 @@ ApplicationWindow {
     onShowCaptionsChanged: scheduleSaveSettings()
     onInspectorTabChanged: scheduleSaveSettings()
     onInspectorPinnedChanged: scheduleSaveSettings()
-    onInspectorVisibleChanged: scheduleSaveSettings()
+    onInspectorVisibleChanged: {
+        scheduleSaveSettings()
+        refreshActiveMetadata()
+    }
+    onActiveMediaItemChanged: refreshActiveMetadata()
     onLastSelectedItemChanged: scheduleSaveSettings()
     onClosing: saveCurrentSettings()
 

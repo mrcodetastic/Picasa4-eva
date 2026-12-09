@@ -38,7 +38,9 @@
 AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
                              ThumbnailProvider* thumbs, MediaImageProvider* mediaProvider,
                              QObject* parent)
-    : QObject(parent), m_db(db), m_scanner(scanner), m_thumbs(thumbs), m_mediaProvider(mediaProvider) {
+    : QObject(parent), m_db(db), m_scanner(scanner), m_thumbs(thumbs), m_mediaProvider(mediaProvider),
+      m_metadataCache(256) {
+    m_metadataPool.setMaxThreadCount(2);
     loadSettingsFromDisk();
 
     m_scanReloadTimer.setSingleShot(true);
@@ -118,6 +120,12 @@ AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
                 emit htmlExportChanged();
                 emit statusTextChanged();
             });
+}
+
+AppController::~AppController() {
+    m_shuttingDown.store(true, std::memory_order_release);
+    m_metadataPool.clear();
+    m_metadataPool.waitForDone();
 }
 
 QVariantList AppController::watchedFolders() const {
@@ -657,9 +665,75 @@ void AppController::openInExternalPlayer(const QString& fullPath) {
     QDesktopServices::openUrl(QUrl::fromLocalFile(fullPath));
 }
 
-QVariantMap AppController::getMediaMetadata(const QString& fullPath, int mediaType) const {
+QVariantMap AppController::getMediaMetadata(const QString& fullPath, int mediaType) {
     if (fullPath.isEmpty()) return {};
-    return MediaMetadataReader::readMetadata(fullPath, mediaType);
+    const QString cacheKey = QDir::cleanPath(fullPath);
+
+    // 1. Fast path: L1 in-memory LRU cache hit (0ms)
+    {
+        QMutexLocker lock(&m_metadataMutex);
+        if (QVariantMap* cached = m_metadataCache.object(cacheKey)) {
+            return *cached;
+        }
+    }
+
+    // 2. Fast path: L2 SQLite DB record + persisted metadata_json (0 disk I/O, 0 ffprobe)
+    const MediaRecord rec = m_db ? m_db->getMediaByPath(cacheKey) : MediaRecord{};
+    const int effectiveType = (rec.id > 0) ? rec.mediaType : mediaType;
+    bool isComplete = false;
+    QVariantMap baseline = MediaMetadataReader::buildMetadataFromCache(
+        fullPath, effectiveType, rec.fileSize, rec.fileMtime,
+        rec.width, rec.height, rec.dateTaken, rec.hasGps,
+        rec.metadataJson, &isComplete);
+
+    if (isComplete) {
+        QMutexLocker lock(&m_metadataMutex);
+        m_metadataCache.insert(cacheKey, new QVariantMap(baseline), 1);
+        return baseline;
+    }
+
+    // 3. Cache miss (e.g. first-ever view of a video or pre-migration item):
+    //    return instant DB-derived baseline now and extract/persist full metadata off the GUI thread.
+    bool shouldSchedule = false;
+    {
+        QMutexLocker lock(&m_metadataMutex);
+        if (!m_metadataInFlight.contains(cacheKey)) {
+            m_metadataInFlight.insert(cacheKey);
+            shouldSchedule = true;
+        }
+    }
+
+    if (shouldSchedule && !m_shuttingDown.load(std::memory_order_acquire)) {
+        DatabaseManager* db = m_db;
+        const qint64 mediaId = rec.id;
+        m_metadataPool.start([this, db, mediaId, fullPath, cacheKey, effectiveType]() {
+            if (m_shuttingDown.load(std::memory_order_acquire)) {
+                QMutexLocker lock(&m_metadataMutex);
+                m_metadataInFlight.remove(cacheKey);
+                return;
+            }
+
+            const QVariantMap fullMeta = MediaMetadataReader::readMetadata(fullPath, effectiveType);
+            if (!m_shuttingDown.load(std::memory_order_acquire)) {
+                if (db && mediaId > 0) {
+                    db->setMediaMetadataJson(mediaId, MediaMetadataReader::serializeMetadataJson(fullMeta));
+                }
+                {
+                    QMutexLocker lock(&m_metadataMutex);
+                    m_metadataCache.insert(cacheKey, new QVariantMap(fullMeta), 1);
+                    m_metadataInFlight.remove(cacheKey);
+                }
+                QMetaObject::invokeMethod(this, [this, fullPath, fullMeta]() {
+                    emit mediaMetadataReady(fullPath, fullMeta);
+                }, Qt::QueuedConnection);
+            } else {
+                QMutexLocker lock(&m_metadataMutex);
+                m_metadataInFlight.remove(cacheKey);
+            }
+        });
+    }
+
+    return baseline;
 }
 
 void AppController::deleteFromDisk(qint64 mediaId, const QString& fullPath) {

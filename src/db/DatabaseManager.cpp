@@ -120,6 +120,7 @@ bool DatabaseManager::runMigrations(QSqlDatabase& db) {
             is_missing INTEGER DEFAULT 0,
             file_fingerprint TEXT DEFAULT '',
             edit_stack_json TEXT DEFAULT '{}',
+            metadata_json TEXT DEFAULT '',
             FOREIGN KEY(folder_collection_id) REFERENCES collections(id) ON DELETE CASCADE
         );)",
         R"(CREATE TABLE IF NOT EXISTS collection_members (
@@ -147,6 +148,23 @@ bool DatabaseManager::runMigrations(QSqlDatabase& db) {
     for (const auto& sql : statements) {
         if (!q.exec(sql)) {
             qWarning() << "Schema init failed:" << q.lastError().text() << "SQL:" << sql;
+            return false;
+        }
+    }
+
+    // Non-destructive column upgrade for existing v3 databases lacking metadata_json
+    bool hasMetadataJsonCol = false;
+    if (q.exec("PRAGMA table_info(media_items);")) {
+        while (q.next()) {
+            if (q.value(1).toString() == QLatin1String("metadata_json")) {
+                hasMetadataJsonCol = true;
+                break;
+            }
+        }
+    }
+    if (!hasMetadataJsonCol) {
+        if (!q.exec("ALTER TABLE media_items ADD COLUMN metadata_json TEXT DEFAULT '';")) {
+            qWarning() << "Failed to add metadata_json column:" << q.lastError().text();
             return false;
         }
     }
@@ -455,6 +473,90 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
     return res;
 }
 
+QHash<qint64, FilteredCollectionCount> DatabaseManager::getFilteredCollectionCounts(
+    const QString& searchFilter, bool starredOnly, bool showHidden, bool videosOnly, bool geotaggedOnly) {
+    QHash<qint64, FilteredCollectionCount> res;
+    QSqlDatabase db = openConnection("read");
+    const QString trimmed = searchFilter.trimmed();
+    const bool hasSearch = !trimmed.isEmpty();
+    const QString searchPattern = hasSearch ? ("%" + trimmed + "%") : QString();
+
+    QString filterClause = QStringLiteral(" WHERE is_missing = 0 ");
+    if (!showHidden) filterClause += QStringLiteral(" AND is_hidden = 0 ");
+    if (starredOnly) filterClause += QStringLiteral(" AND is_starred = 1 ");
+    if (videosOnly) filterClause += QStringLiteral(" AND media_type = 1 ");
+    if (geotaggedOnly) filterClause += QStringLiteral(" AND has_gps = 1 ");
+
+    // 1. Folder collections (single grouped pass; uses partial indexes when no search text)
+    {
+        QSqlQuery q(db);
+        QString sql;
+        if (hasSearch) {
+            sql = QStringLiteral("SELECT folder_collection_id, COUNT(*), "
+                                 "SUM(CASE WHEN filename LIKE :search THEN 1 ELSE 0 END) "
+                                 "FROM media_items ")
+                + filterClause
+                + QStringLiteral(" GROUP BY folder_collection_id;");
+            q.prepare(sql);
+            q.bindValue(":search", searchPattern);
+        } else {
+            sql = QStringLiteral("SELECT folder_collection_id, COUNT(*) FROM media_items ")
+                + filterClause
+                + QStringLiteral(" GROUP BY folder_collection_id;");
+            q.prepare(sql);
+        }
+        if (q.exec()) {
+            while (q.next()) {
+                const qint64 colId = q.value(0).toLongLong();
+                FilteredCollectionCount c;
+                c.flagMatchedCount = q.value(1).toInt();
+                c.searchMatchedCount = hasSearch ? q.value(2).toInt() : c.flagMatchedCount;
+                res.insert(colId, c);
+            }
+        }
+    }
+
+    // 2. Non-folder collections (albums / people / projects)
+    {
+        QString memberFilter = QStringLiteral(" WHERE m.is_missing = 0 ");
+        if (!showHidden) memberFilter += QStringLiteral(" AND m.is_hidden = 0 ");
+        if (starredOnly) memberFilter += QStringLiteral(" AND m.is_starred = 1 ");
+        if (videosOnly) memberFilter += QStringLiteral(" AND m.media_type = 1 ");
+        if (geotaggedOnly) memberFilter += QStringLiteral(" AND m.has_gps = 1 ");
+
+        QSqlQuery q(db);
+        QString sql;
+        if (hasSearch) {
+            sql = QStringLiteral("SELECT cm.collection_id, COUNT(*), "
+                                 "SUM(CASE WHEN m.filename LIKE :search THEN 1 ELSE 0 END) "
+                                 "FROM collection_members cm "
+                                 "JOIN media_items m ON m.id = cm.media_id ")
+                + memberFilter
+                + QStringLiteral(" GROUP BY cm.collection_id;");
+            q.prepare(sql);
+            q.bindValue(":search", searchPattern);
+        } else {
+            sql = QStringLiteral("SELECT cm.collection_id, COUNT(*) "
+                                 "FROM collection_members cm "
+                                 "JOIN media_items m ON m.id = cm.media_id ")
+                + memberFilter
+                + QStringLiteral(" GROUP BY cm.collection_id;");
+            q.prepare(sql);
+        }
+        if (q.exec()) {
+            while (q.next()) {
+                const qint64 colId = q.value(0).toLongLong();
+                FilteredCollectionCount c;
+                c.flagMatchedCount = q.value(1).toInt();
+                c.searchMatchedCount = hasSearch ? q.value(2).toInt() : c.flagMatchedCount;
+                res.insert(colId, c);
+            }
+        }
+    }
+
+    return res;
+}
+
 bool DatabaseManager::updateCollectionDescription(qint64 collectionId, const QString& description) {
     QMutexLocker lock(&m_writeMutex);
     QSqlDatabase db = openConnection("write");
@@ -624,6 +726,11 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
                     height = CASE WHEN :h > 0 THEN :h ELSE height END,
                     has_gps = :gps,
                     file_fingerprint = CASE WHEN :fpHash != '' THEN :fpHash ELSE file_fingerprint END,
+                    metadata_json = CASE
+                        WHEN :mj != '' THEN :mj
+                        WHEN file_size != :fs OR file_mtime != :fm THEN ''
+                        ELSE metadata_json
+                    END,
                     is_missing = 0
                 WHERE id = :id
             )");
@@ -636,6 +743,7 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
             upd.bindValue(":h", item.height);
             upd.bindValue(":gps", item.hasGps ? 1 : 0);
             upd.bindValue(":fpHash", item.fileFingerprint);
+            upd.bindValue(":mj", item.metadataJson);
             upd.bindValue(":id", existingId);
             upd.exec();
             return existingId;
@@ -665,6 +773,7 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
                     width = CASE WHEN :w > 0 THEN :w ELSE width END,
                     height = CASE WHEN :h > 0 THEN :h ELSE height END,
                     has_gps = :gps,
+                    metadata_json = CASE WHEN :mj != '' THEN :mj ELSE metadata_json END,
                     is_missing = 0
                 WHERE id = :id
             )");
@@ -676,6 +785,7 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
             reattach.bindValue(":w", item.width);
             reattach.bindValue(":h", item.height);
             reattach.bindValue(":gps", item.hasGps ? 1 : 0);
+            reattach.bindValue(":mj", item.metadataJson);
             reattach.bindValue(":id", matchedId);
             if (reattach.exec()) {
                 return matchedId;
@@ -688,8 +798,8 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
     q.prepare(R"(
         INSERT INTO media_items (folder_collection_id, filename, full_path, file_size, file_mtime,
                                  media_type, width, height, date_taken, avg_color, has_gps,
-                                 is_missing, file_fingerprint)
-        VALUES (:fc, :fn, :fp, :fs, :fm, :mt, :w, :h, :dt, :ac, :gps, 0, :fpHash)
+                                 is_missing, file_fingerprint, metadata_json)
+        VALUES (:fc, :fn, :fp, :fs, :fm, :mt, :w, :h, :dt, :ac, :gps, 0, :fpHash, :mj)
     )");
     q.bindValue(":fc", item.folderCollectionId);
     q.bindValue(":fn", item.filename);
@@ -703,6 +813,7 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
     q.bindValue(":ac", static_cast<qint64>(item.avgColor));
     q.bindValue(":gps", item.hasGps ? 1 : 0);
     q.bindValue(":fpHash", item.fileFingerprint);
+    q.bindValue(":mj", item.metadataJson);
     if (!q.exec()) {
         qWarning() << "upsertMediaItem failed:" << q.lastError().text();
         return -1;
@@ -895,7 +1006,7 @@ MediaRecord DatabaseManager::getMediaById(qint64 mediaId) {
     QSqlDatabase db = openConnection("read");
     QSqlQuery q(db);
     q.prepare("SELECT id, folder_collection_id, full_path, filename, file_size, file_mtime, media_type, "
-              "width, height, date_taken, avg_color, rotation, is_starred, is_hidden, edit_stack_json, has_gps "
+              "width, height, date_taken, avg_color, rotation, is_starred, is_hidden, edit_stack_json, has_gps, metadata_json "
               "FROM media_items WHERE id = :id");
     q.bindValue(":id", mediaId);
     if (q.exec() && q.next()) {
@@ -915,6 +1026,38 @@ MediaRecord DatabaseManager::getMediaById(qint64 mediaId) {
         m.isHidden = q.value(13).toInt() != 0;
         m.editStackJson = q.value(14).toString();
         m.hasGps = q.value(15).toInt() != 0;
+        m.metadataJson = q.value(16).toString();
+    }
+    return m;
+}
+
+MediaRecord DatabaseManager::getMediaByPath(const QString& fullPath) {
+    MediaRecord m;
+    if (fullPath.isEmpty()) return m;
+    QSqlDatabase db = openConnection("read");
+    QSqlQuery q(db);
+    q.prepare("SELECT id, folder_collection_id, full_path, filename, file_size, file_mtime, media_type, "
+              "width, height, date_taken, avg_color, rotation, is_starred, is_hidden, edit_stack_json, has_gps, metadata_json "
+              "FROM media_items WHERE full_path = :fp LIMIT 1");
+    q.bindValue(":fp", QDir::cleanPath(fullPath));
+    if (q.exec() && q.next()) {
+        m.id = q.value(0).toLongLong();
+        m.folderCollectionId = q.value(1).toLongLong();
+        m.fullPath = q.value(2).toString();
+        m.filename = q.value(3).toString();
+        m.fileSize = q.value(4).toLongLong();
+        m.fileMtime = q.value(5).toLongLong();
+        m.mediaType = q.value(6).toInt();
+        m.width = q.value(7).toInt();
+        m.height = q.value(8).toInt();
+        m.dateTaken = q.value(9).toLongLong();
+        m.avgColor = static_cast<quint32>(q.value(10).toLongLong());
+        m.rotation = q.value(11).toInt();
+        m.isStarred = q.value(12).toInt() != 0;
+        m.isHidden = q.value(13).toInt() != 0;
+        m.editStackJson = q.value(14).toString();
+        m.hasGps = q.value(15).toInt() != 0;
+        m.metadataJson = q.value(16).toString();
     }
     return m;
 }
@@ -996,6 +1139,17 @@ bool DatabaseManager::setMediaEditStack(qint64 mediaId, const QString& editStack
     QSqlQuery q(db);
     q.prepare("UPDATE media_items SET edit_stack_json = :e WHERE id = :id");
     q.bindValue(":e", editStackJson);
+    q.bindValue(":id", mediaId);
+    return q.exec();
+}
+
+bool DatabaseManager::setMediaMetadataJson(qint64 mediaId, const QString& metadataJson) {
+    if (mediaId <= 0) return false;
+    QMutexLocker lock(&m_writeMutex);
+    QSqlDatabase db = openConnection("write");
+    QSqlQuery q(db);
+    q.prepare("UPDATE media_items SET metadata_json = :mj WHERE id = :id");
+    q.bindValue(":mj", metadataJson);
     q.bindValue(":id", mediaId);
     return q.exec();
 }

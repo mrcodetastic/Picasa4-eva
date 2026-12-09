@@ -52,6 +52,15 @@ Rectangle {
         }
     }
 
+    Connections {
+        target: appController
+        function onMediaMetadataReady(fullPath, meta) {
+            if (root.visible && root.currentItem && root.currentItem.fullPath === fullPath) {
+                root.metadata = meta
+            }
+        }
+    }
+
     MediaPlayer {
         id: videoPlayer
         audioOutput: AudioOutput {

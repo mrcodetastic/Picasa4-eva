@@ -45,6 +45,12 @@ struct MediaRecord {
     bool isMissing = false;
     QString fileFingerprint;
     QString editStackJson;
+    QString metadataJson;
+};
+
+struct FilteredCollectionCount {
+    int flagMatchedCount = 0;
+    int searchMatchedCount = 0;
 };
 
 struct WatchedFolderRecord {
@@ -85,6 +91,9 @@ public:
     qint64 upsertFolderCollection(const QString& folderPath, const QString& name, qint64 displayDate);
     qint64 createAlbum(const QString& name, const QString& description = {});
     QVector<CollectionRecord> getCollections(bool includeHidden = false, int sortMode = 0, bool reverseSort = false);
+    QHash<qint64, FilteredCollectionCount> getFilteredCollectionCounts(const QString& searchFilter,
+                                                                       bool starredOnly, bool showHidden,
+                                                                       bool videosOnly, bool geotaggedOnly);
     bool updateCollectionDescription(qint64 collectionId, const QString& description);
     bool setCollectionCustomDate(qint64 collectionId, bool useCustomDate, qint64 customDateEpoch);
     QHash<qint64, QString> getCollectionDescriptions();
@@ -107,6 +116,7 @@ public:
                                                bool showHidden = false, int sortMode = 0, bool sortDesc = false,
                                                bool videosOnly = false, bool geotaggedOnly = false);
     MediaRecord getMediaById(qint64 mediaId);
+    MediaRecord getMediaByPath(const QString& fullPath);
     int getTotalIndexedMediaCount();
     QStringList getAllActiveMediaPaths();
 
@@ -119,6 +129,7 @@ public:
     bool setMediaStarred(qint64 mediaId, bool starred);
     bool setMediaHidden(qint64 mediaId, bool hidden);
     bool setMediaEditStack(qint64 mediaId, const QString& editStackJson);
+    bool setMediaMetadataJson(qint64 mediaId, const QString& metadataJson);
     bool deleteMediaRecord(qint64 mediaId);
 
 private:

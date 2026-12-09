@@ -202,7 +202,6 @@ QVector<CollectionRecord> UnifiedGalleryModel::rebuild(DatabaseManager* db, cons
     m_mediaSortReversed = mediaSortReversed;
 
     m_collections.clear();
-    m_filteredMedia.clear();
     m_mediaCache.clear();
 
     QVector<CollectionRecord> matchedCols;
@@ -223,23 +222,27 @@ QVector<CollectionRecord> UnifiedGalleryModel::rebuild(DatabaseManager* db, cons
             }
         }
     } else {
+        // Single-pass grouped count query; per-collection items lazy-load on demand via m_mediaCache.
+        const auto counts = db
+            ? db->getFilteredCollectionCounts(trimmed, starredOnly, showHidden, videosOnly, geotaggedOnly)
+            : QHash<qint64, FilteredCollectionCount>{};
+
         for (const auto& c : collections) {
             const bool titleMatches = !trimmed.isEmpty() &&
                 (c.name.contains(trimmed, Qt::CaseInsensitive) ||
                  c.description.contains(trimmed, Qt::CaseInsensitive));
-            const QString itemSearch = titleMatches ? QString() : trimmed;
-            auto media = db->getMediaForCollection(c.id, c.type, itemSearch, starredOnly, showHidden,
-                                                   mediaSortMode, mediaSortReversed, videosOnly, geotaggedOnly);
-            if (!media.isEmpty() || (titleMatches && !starredOnly && !videosOnly && !geotaggedOnly)) {
+            const auto cnt = counts.value(c.id);
+            const int matchedCount = titleMatches ? cnt.flagMatchedCount : cnt.searchMatchedCount;
+            if (matchedCount > 0 || (titleMatches && !starredOnly && !videosOnly && !geotaggedOnly)) {
                 CollectionRecord filteredCol = c;
-                filteredCol.itemCount = media.size();
+                filteredCol.itemCount = matchedCount;
                 CollectionSpan span;
                 span.col = filteredCol;
+                span.titleMatchesSearch = titleMatches;
                 span.dateText = c.hasCustomDate
                     ? QDateTime::fromSecsSinceEpoch(c.customDate).date().toString("dd MMMM yyyy")
                     : formatDateRange(c.minDate, c.maxDate, c.displayDate);
                 m_collections.push_back(std::move(span));
-                m_filteredMedia.insert(filteredCol.id, std::move(media));
                 matchedCols.push_back(filteredCol);
             }
         }
@@ -458,20 +461,21 @@ const QVector<MediaRecord>& UnifiedGalleryModel::mediaForCollection(int colIdx) 
     static const QVector<MediaRecord> empty;
     if (colIdx < 0 || colIdx >= m_collections.size()) return empty;
 
-    const auto& col = m_collections[colIdx].col;
-    if (m_hasFilter) {
-        auto it = m_filteredMedia.constFind(col.id);
-        return (it != m_filteredMedia.constEnd()) ? it.value() : empty;
-    }
+    const auto& span = m_collections[colIdx];
+    const auto& col = span.col;
 
     if (auto* cached = m_mediaCache.object(col.id)) {
         return *cached;
     }
     if (!m_db) return empty;
 
+    const QString itemSearch = (m_hasFilter && !m_searchFilter.isEmpty() && !span.titleMatchesSearch)
+        ? m_searchFilter : QString();
     auto* loaded = new QVector<MediaRecord>(
-        m_db->getMediaForCollection(col.id, col.type, {}, false, m_showHidden,
-                                    m_mediaSortMode, m_mediaSortReversed, false, false));
+        m_db->getMediaForCollection(col.id, col.type, itemSearch,
+                                    m_starredOnly, m_showHidden,
+                                    m_mediaSortMode, m_mediaSortReversed,
+                                    m_videosOnly, m_geotaggedOnly));
     m_mediaCache.insert(col.id, loaded, 1);
     return *loaded;
 }
@@ -835,23 +839,12 @@ bool UnifiedGalleryModel::updateMediaProperty(qint64 mediaId, const QString& key
         else if (key == "editStackJson") m.editStackJson = value.toString();
     };
 
-    if (m_hasFilter) {
-        for (auto& vec : m_filteredMedia) {
-            for (auto& m : vec) {
+    for (const qint64 colId : m_mediaCache.keys()) {
+        if (auto* vec = m_mediaCache.object(colId)) {
+            for (auto& m : *vec) {
                 if (m.id == mediaId) {
                     applyToRecord(m);
                     updated = true;
-                }
-            }
-        }
-    } else {
-        for (const qint64 colId : m_mediaCache.keys()) {
-            if (auto* vec = m_mediaCache.object(colId)) {
-                for (auto& m : *vec) {
-                    if (m.id == mediaId) {
-                        applyToRecord(m);
-                        updated = true;
-                    }
                 }
             }
         }
@@ -891,12 +884,10 @@ QHash<qint64, int> UnifiedGalleryModel::removeMediaByIds(const QSet<qint64>& med
     int deletedBeforeAnchor = 0;
     bool anchorWasDeleted = false;
 
-    // Remove from any cached or filtered collections and update counts in one batch
+    // Remove from any cached collections and update counts in one batch
     for (int i = m_collections.size() - 1; i >= 0; --i) {
         const qint64 colId = m_collections[i].col.id;
-        QVector<MediaRecord>* vec = m_hasFilter
-            ? (m_filteredMedia.contains(colId) ? &m_filteredMedia[colId] : nullptr)
-            : m_mediaCache.object(colId);
+        QVector<MediaRecord>* vec = m_mediaCache.object(colId);
 
         if (!vec) continue;
         bool removed = false;
@@ -941,7 +932,6 @@ QHash<qint64, int> UnifiedGalleryModel::removeMediaByIds(const QSet<qint64>& med
         if (vec->isEmpty() && m_collections[i].col.type != "album") {
             m_collections.removeAt(i);
             m_mediaCache.remove(colId);
-            m_filteredMedia.remove(colId);
         }
     }
 
@@ -998,7 +988,6 @@ QSet<qint64> UnifiedGalleryModel::removeFolderTree(qint64 collectionId, const QS
         if (matchId || matchPath) {
             removedIds.insert(col.id);
             m_mediaCache.remove(col.id);
-            m_filteredMedia.remove(col.id);
             m_collections.removeAt(i);
         }
     }

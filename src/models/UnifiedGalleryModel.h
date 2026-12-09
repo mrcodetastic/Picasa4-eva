@@ -110,6 +110,7 @@ private:
         int thumbRowCount = 0;
         double headerY = 0.0;
         double totalHeight = 0.0;
+        bool titleMatchesSearch = false;
     };
 
     struct ViewportSlot {
@@ -161,7 +162,6 @@ private:
     double m_totalHeight = 0.0;
 
     mutable QCache<qint64, QVector<MediaRecord>> m_mediaCache;
-    QHash<qint64, QVector<MediaRecord>> m_filteredMedia;
 
     QVector<ViewportSlot> m_slots;
     quint64 m_contentGeneration = 1;

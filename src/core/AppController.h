@@ -1,7 +1,12 @@
 #pragma once
 
+#include <QCache>
+#include <QMutex>
 #include <QObject>
+#include <QSet>
+#include <QThreadPool>
 #include <QVariantList>
+#include <atomic>
 #include "db/DatabaseManager.h"
 #include "scanner/FolderScanner.h"
 #include "cache/ThumbnailProvider.h"
@@ -51,6 +56,7 @@ public:
     explicit AppController(DatabaseManager* db, FolderScanner* scanner,
                            ThumbnailProvider* thumbs, MediaImageProvider* mediaProvider,
                            QObject* parent = nullptr);
+    ~AppController() override;
 
     CollectionTreeModel* collectionModel() { return &m_collectionModel; }
     UnifiedGalleryModel* galleryModel() { return &m_galleryModel; }
@@ -159,7 +165,7 @@ public:
     Q_INVOKABLE void exportItemsToFolder(const QVariantList& items, const QUrl& destFolderUrl);
     Q_INVOKABLE void emailSelection();
     Q_INVOKABLE void emailItems(const QVariantList& items);
-    Q_INVOKABLE QVariantMap getMediaMetadata(const QString& fullPath, int mediaType) const;
+    Q_INVOKABLE QVariantMap getMediaMetadata(const QString& fullPath, int mediaType);
 
     // Selection Tray
     Q_INVOKABLE void addToTray(const QVariantMap& mediaItem);
@@ -202,6 +208,7 @@ signals:
     void htmlExportChanged();
     void moveHistoryChanged();
     void uiFontScaleChanged();
+    void mediaMetadataReady(const QString& fullPath, const QVariantMap& metadata);
 
 private:
     struct MoveUndoEntry {
@@ -254,4 +261,9 @@ private:
     QTimer m_scanReloadTimer;
     QTimer m_idleThumbTimer;
     int m_pendingDeletes = 0;
+    QMutex m_metadataMutex;
+    QCache<QString, QVariantMap> m_metadataCache;
+    QSet<QString> m_metadataInFlight;
+    QThreadPool m_metadataPool;
+    std::atomic<bool> m_shuttingDown{false};
 };
