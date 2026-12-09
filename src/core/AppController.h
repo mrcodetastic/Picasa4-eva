@@ -10,6 +10,8 @@
 #include "models/UnifiedGalleryModel.h"
 #include "core/AndroidMtpImporter.h"
 #include "core/HtmlGalleryExporter.h"
+#include "collage/CollageEngine.h"
+#include <atomic>
 
 class AppController : public QObject {
     Q_OBJECT
@@ -32,6 +34,15 @@ class AppController : public QObject {
     Q_PROPERTY(QString htmlExportStatus READ htmlExportStatus NOTIFY htmlExportChanged)
     Q_PROPERTY(double htmlExportProgress READ htmlExportProgress NOTIFY htmlExportChanged)
     Q_PROPERTY(QString htmlExportLastPath READ htmlExportLastPath NOTIFY htmlExportChanged)
+    Q_PROPERTY(QVariantList collageNodes READ collageNodes NOTIFY collageChanged)
+    Q_PROPERTY(double collagePageAspect READ collagePageAspect NOTIFY collageChanged)
+    Q_PROPERTY(QString collageAvgColor READ collageAvgColor NOTIFY collageChanged)
+    Q_PROPERTY(int collagePhotoCount READ collagePhotoCount NOTIFY collageChanged)
+    Q_PROPERTY(int collageSkippedVideos READ collageSkippedVideos NOTIFY collageChanged)
+    Q_PROPERTY(bool collageExportRunning READ collageExportRunning NOTIFY collageExportChanged)
+    Q_PROPERTY(QString collageExportStatus READ collageExportStatus NOTIFY collageExportChanged)
+    Q_PROPERTY(double collageExportProgress READ collageExportProgress NOTIFY collageExportChanged)
+    Q_PROPERTY(QString collageExportLastPath READ collageExportLastPath NOTIFY collageExportChanged)
     Q_PROPERTY(QVariantList selectionTray READ selectionTray NOTIFY selectionTrayChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY statusTextChanged)
     Q_PROPERTY(QString searchFilter READ searchFilter WRITE setSearchFilter NOTIFY filterChanged)
@@ -71,6 +82,15 @@ public:
     QString htmlExportStatus() const { return m_htmlExportStatus; }
     double htmlExportProgress() const { return m_htmlExportProgress; }
     QString htmlExportLastPath() const { return m_htmlExportLastPath; }
+    QVariantList collageNodes() const { return m_collageNodesVariant; }
+    double collagePageAspect() const { return m_collageLayout.pageAspect; }
+    QString collageAvgColor() const { return m_collageAvgColor.name(); }
+    int collagePhotoCount() const { return m_collagePhotos.size(); }
+    int collageSkippedVideos() const { return m_collageSkippedVideos; }
+    bool collageExportRunning() const { return m_collageExportRunning; }
+    QString collageExportStatus() const { return m_collageExportStatus; }
+    double collageExportProgress() const { return m_collageExportProgress; }
+    QString collageExportLastPath() const { return m_collageExportLastPath; }
     QVariantList selectionTray() const { return m_selectionTray; }
     QString statusText() const { return m_statusText; }
     QString databasePath() const { return m_db ? m_db->databasePath() : QString(); }
@@ -185,6 +205,17 @@ public:
     Q_INVOKABLE void cancelHtmlGalleryExport();
     Q_INVOKABLE void openHtmlFileInBrowser(const QString& localFilePath);
 
+    // Photo Collage Maker (Phase 1)
+    Q_INVOKABLE int prepareCollageFromTray();
+    Q_INVOKABLE void regenerateCollageLayout(const QVariantMap& settings, bool newSeed = false);
+    Q_INVOKABLE void shuffleCollageOrder(const QVariantMap& settings);
+    Q_INVOKABLE void startCollageExport(const QVariantMap& settings, const QUrl& outputFileUrl,
+                                        int outputWidth, int jpegQuality = 92);
+    Q_INVOKABLE void cancelCollageExport();
+    Q_INVOKABLE QVariantList collagePageFormats() const;
+    Q_INVOKABLE QUrl defaultCollageSaveFolderUrl() const;
+    Q_INVOKABLE QString defaultCollageFilename() const;
+
     // Persistent UI Settings (stored as settings.json in database folder)
     Q_INVOKABLE QVariantMap loadUiSettings() const;
     Q_INVOKABLE void saveUiSettings(const QVariantMap& patch);
@@ -200,6 +231,8 @@ signals:
     void androidDevicesChanged();
     void androidImportChanged();
     void htmlExportChanged();
+    void collageChanged();
+    void collageExportChanged();
     void moveHistoryChanged();
     void uiFontScaleChanged();
 
@@ -236,6 +269,17 @@ private:
     QString m_htmlExportStatus;
     double m_htmlExportProgress = 0.0;
     QString m_htmlExportLastPath;
+    QVector<CollagePhoto> m_collagePhotos;
+    CollageLayoutResult m_collageLayout;
+    QVariantList m_collageNodesVariant;
+    QColor m_collageAvgColor = QColor(QStringLiteral("#334155"));
+    int m_collageSkippedVideos = 0;
+    quint32 m_collageSeed = 1;
+    bool m_collageExportRunning = false;
+    QString m_collageExportStatus;
+    double m_collageExportProgress = 0.0;
+    QString m_collageExportLastPath;
+    std::atomic_bool m_collageCancelRequested{false};
     QString m_statusText = "Ready";
     QString m_searchFilter;
     bool m_starredOnly = false;

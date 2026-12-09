@@ -47,6 +47,8 @@ qt_add_executable(Picasa4-eva
     src/core/AndroidMtpImporter.cpp
     src/core/HtmlGalleryExporter.h
     src/core/HtmlGalleryExporter.cpp
+    src/collage/CollageEngine.h
+    src/collage/CollageEngine.cpp
     src/core/AppController.h
     src/core/AppController.cpp
 )
@@ -58,6 +60,7 @@ qt_add_qml_module(Picasa4-eva
         qml/Main.qml
         qml/FolderManagerDialog.qml
         qml/EditViewOverlay.qml
+        qml/CollageOverlay.qml
         qml/OsmMapView.qml
         qml/AndroidImportDialog.qml
         qml/ExportHtmlDialog.qml

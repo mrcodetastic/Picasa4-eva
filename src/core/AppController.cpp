@@ -18,7 +18,9 @@
 #include <QtConcurrent>
 #include <QRect>
 #include <QScreen>
+#include <QStandardPaths>
 #include <algorithm>
+#include <random>
 #include "MediaMetadataReader.h"
 #include "EmailDraftBuilder.h"
 
@@ -1784,4 +1786,251 @@ QVariantMap AppController::clampWindowGeometry(int x, int y, int width, int heig
     out["width"] = w;
     out["height"] = h;
     return out;
+}
+
+// ---------------------------------------------------------------------------
+// Photo Collage Maker (Phase 1)
+// ---------------------------------------------------------------------------
+
+int AppController::prepareCollageFromTray() {
+    m_collagePhotos.clear();
+    m_collageSkippedVideos = 0;
+
+    for (const QVariant& itemVar : m_selectionTray) {
+        const QVariantMap item = itemVar.toMap();
+        const int mediaType = item.value(QStringLiteral("mediaType"), 0).toInt();
+        if (mediaType != 0) {
+            ++m_collageSkippedVideos;
+            continue;
+        }
+
+        const qint64 mediaId = item.value(QStringLiteral("id")).toLongLong();
+        CollagePhoto photo;
+        photo.mediaId = mediaId;
+        photo.fullPath = item.value(QStringLiteral("fullPath")).toString();
+        photo.filename = item.value(QStringLiteral("filename")).toString();
+        photo.thumbUrl = item.value(QStringLiteral("thumbUrl")).toString();
+        photo.rotation = item.value(QStringLiteral("rotation"), 0).toInt();
+        photo.width = item.value(QStringLiteral("width"), 0).toInt();
+        photo.height = item.value(QStringLiteral("height"), 0).toInt();
+
+        qint64 dateTaken = 0;
+        if (m_db && mediaId > 0) {
+            const MediaRecord rec = m_db->getMediaById(mediaId);
+            if (rec.id > 0) {
+                if (!rec.fullPath.isEmpty()) photo.fullPath = rec.fullPath;
+                if (!rec.filename.isEmpty()) photo.filename = rec.filename;
+                if (rec.width > 0 && rec.height > 0) {
+                    photo.width = rec.width;
+                    photo.height = rec.height;
+                }
+                photo.rotation = rec.rotation;
+                photo.avgColor = rec.avgColor;
+                photo.editStackJson = rec.editStackJson;
+                dateTaken = rec.dateTaken;
+            }
+        }
+
+        if (photo.fullPath.isEmpty()) continue;
+        if (photo.width <= 0 || photo.height <= 0) {
+            photo.width = 1600;
+            photo.height = 1200;
+        }
+        if (photo.thumbUrl.isEmpty()) {
+            photo.thumbUrl = QStringLiteral("image://thumb/") + QString::fromUtf8(QUrl::toPercentEncoding(photo.fullPath));
+        }
+
+        if (dateTaken > 0) {
+            photo.caption = QDateTime::fromSecsSinceEpoch(dateTaken).date().toString(QStringLiteral("d MMM yyyy"));
+        } else {
+            photo.caption = QFileInfo(photo.filename.isEmpty() ? photo.fullPath : photo.filename).completeBaseName();
+        }
+
+        m_collagePhotos.push_back(std::move(photo));
+    }
+
+    m_collageAvgColor = CollageEngine::computeAverageColor(m_collagePhotos);
+    m_collageSeed = static_cast<quint32>(QDateTime::currentMSecsSinceEpoch() & 0xFFFFFFFFu);
+    if (m_collageSeed == 0) m_collageSeed = 1;
+
+    m_collageExportStatus.clear();
+    m_collageExportProgress = 0.0;
+    m_collageExportLastPath.clear();
+    emit collageExportChanged();
+    emit collageChanged();
+    return m_collagePhotos.size();
+}
+
+void AppController::regenerateCollageLayout(const QVariantMap& settingsMap, bool newSeed) {
+    if (newSeed) {
+        m_collageSeed = m_collageSeed * 1664525u + 1013904223u;
+        if (m_collageSeed == 0) m_collageSeed = 1;
+    }
+
+    CollageSettings settings = CollageSettings::fromVariantMap(settingsMap);
+    settings.seed = m_collageSeed;
+
+    m_collageLayout = CollageEngine::buildLayout(m_collagePhotos, settings);
+
+    m_collageNodesVariant.clear();
+    m_collageNodesVariant.reserve(m_collageLayout.nodes.size());
+    for (const CollageNode& node : m_collageLayout.nodes) {
+        m_collageNodesVariant.push_back(node.toVariantMap());
+    }
+    emit collageChanged();
+}
+
+void AppController::shuffleCollageOrder(const QVariantMap& settingsMap) {
+    if (m_collagePhotos.size() > 1) {
+        std::random_device rd;
+        std::mt19937 gen(rd());
+        std::shuffle(m_collagePhotos.begin(), m_collagePhotos.end(), gen);
+    }
+    regenerateCollageLayout(settingsMap, true);
+}
+
+void AppController::startCollageExport(const QVariantMap& settingsMap, const QUrl& outputFileUrl,
+                                       int outputWidth, int jpegQuality) {
+    if (m_collageExportRunning) return;
+
+    QString outPath = outputFileUrl.isLocalFile() ? outputFileUrl.toLocalFile() : outputFileUrl.toString();
+    outPath = QDir::cleanPath(outPath.trimmed());
+    if (outPath.isEmpty()) return;
+
+    const QString suffix = QFileInfo(outPath).suffix().toLower();
+    if (suffix != QStringLiteral("jpg") && suffix != QStringLiteral("jpeg") && suffix != QStringLiteral("png")) {
+        outPath += QStringLiteral(".jpg");
+    }
+
+    if (m_collageLayout.nodes.isEmpty()) {
+        m_collageExportStatus = QStringLiteral("No photos to render.");
+        emit collageExportChanged();
+        return;
+    }
+
+    const CollageSettings settings = CollageSettings::fromVariantMap(settingsMap);
+    const QColor resolvedBg = (settings.backgroundMode == QStringLiteral("avgcolor"))
+        ? m_collageAvgColor
+        : settings.backgroundColor;
+    const CollageLayoutResult layoutCopy = m_collageLayout;
+    const int quality = std::clamp(jpegQuality, 60, 100);
+    const int targetW = std::clamp(outputWidth, 640, 8192);
+
+    m_collageCancelRequested.store(false);
+    m_collageExportRunning = true;
+    m_collageExportProgress = 0.0;
+    m_collageExportStatus = QStringLiteral("Rendering collage...");
+    m_collageExportLastPath.clear();
+    emit collageExportChanged();
+
+    MediaImageProvider* mediaProv = m_mediaProvider;
+
+    (void)QtConcurrent::run([this, layoutCopy, settings, resolvedBg, targetW, quality, outPath, mediaProv]() {
+        auto progressCb = [this](int current, int total, const QString& status) {
+            const double frac = (total > 0) ? (static_cast<double>(current) / static_cast<double>(total)) : 0.0;
+            QMetaObject::invokeMethod(this, [this, frac, status]() {
+                m_collageExportProgress = frac;
+                m_collageExportStatus = status;
+                emit collageExportChanged();
+            }, Qt::QueuedConnection);
+        };
+
+        const QImage rendered = CollageEngine::renderToImage(
+            layoutCopy, settings, resolvedBg, targetW, mediaProv, progressCb, m_collageCancelRequested);
+
+        if (m_collageCancelRequested.load()) {
+            QMetaObject::invokeMethod(this, [this]() {
+                m_collageExportRunning = false;
+                m_collageExportProgress = 0.0;
+                m_collageExportStatus = QStringLiteral("Collage export cancelled.");
+                emit collageExportChanged();
+            }, Qt::QueuedConnection);
+            return;
+        }
+
+        if (rendered.isNull()) {
+            QMetaObject::invokeMethod(this, [this]() {
+                m_collageExportRunning = false;
+                m_collageExportStatus = QStringLiteral("Failed to render collage image.");
+                emit collageExportChanged();
+            }, Qt::QueuedConnection);
+            return;
+        }
+
+        const QString ext = QFileInfo(outPath).suffix().toLower();
+        const char* fmt = (ext == QStringLiteral("png")) ? "PNG" : "JPEG";
+
+        QSaveFile outFile(outPath);
+        bool ok = false;
+        if (outFile.open(QIODevice::WriteOnly)) {
+            if (rendered.save(&outFile, fmt, (ext == QStringLiteral("png")) ? -1 : quality)) {
+                ok = outFile.commit();
+            }
+        }
+
+        const QString finalDims = QStringLiteral("%1 × %2").arg(rendered.width()).arg(rendered.height());
+        QMetaObject::invokeMethod(this, [this, ok, outPath, finalDims]() {
+            m_collageExportRunning = false;
+            m_collageExportProgress = ok ? 1.0 : 0.0;
+            if (ok) {
+                m_collageExportLastPath = outPath;
+                m_collageExportStatus = QStringLiteral("Saved collage (%1) to %2")
+                                            .arg(finalDims, QFileInfo(outPath).fileName());
+                m_statusText = m_collageExportStatus;
+                emit statusTextChanged();
+
+                // If saved inside a watched folder, refresh the library so it appears right away
+                if (m_db && m_scanner) {
+                    const QString cleanOut = QDir::cleanPath(outPath);
+                    const auto folders = m_db->getWatchedFolders();
+                    for (const auto& wf : folders) {
+                        const QString cleanWf = QDir::cleanPath(wf.path);
+                        if (!cleanWf.isEmpty() && cleanOut.startsWith(cleanWf, Qt::CaseInsensitive)) {
+                            m_scanner->scanAllWatchedFolders();
+                            break;
+                        }
+                    }
+                }
+            } else {
+                m_collageExportStatus = QStringLiteral("Could not save file: %1").arg(outPath);
+            }
+            emit collageExportChanged();
+        }, Qt::QueuedConnection);
+    });
+}
+
+void AppController::cancelCollageExport() {
+    m_collageCancelRequested.store(true);
+}
+
+QVariantList AppController::collagePageFormats() const {
+    QVariantList list;
+    const auto formats = CollageEngine::pageFormats();
+    for (const auto& f : formats) {
+        QVariantMap m;
+        m[QStringLiteral("key")] = f.key;
+        m[QStringLiteral("label")] = f.label;
+        m[QStringLiteral("description")] = f.description;
+        m[QStringLiteral("display")] = f.description.isEmpty()
+            ? f.label
+            : QStringLiteral("%1 (%2)").arg(f.label, f.description);
+        list.push_back(m);
+    }
+    return list;
+}
+
+QUrl AppController::defaultCollageSaveFolderUrl() const {
+    QString dir = defaultImportFolder();
+    if (dir.isEmpty() || !QDir(dir).exists()) {
+        dir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    }
+    if (dir.isEmpty()) {
+        dir = QDir::homePath();
+    }
+    return QUrl::fromLocalFile(dir);
+}
+
+QString AppController::defaultCollageFilename() const {
+    return QStringLiteral("Collage_%1.jpg")
+        .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HHmmss")));
 }
