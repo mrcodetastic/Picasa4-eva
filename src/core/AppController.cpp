@@ -1789,11 +1789,46 @@ QVariantMap AppController::clampWindowGeometry(int x, int y, int width, int heig
 }
 
 // ---------------------------------------------------------------------------
-// Photo Collage Maker (Phase 1)
+// Photo Collage Maker (Phase 1 & Phase 2)
 // ---------------------------------------------------------------------------
+
+void AppController::pushCollageUndoSnapshot() {
+    if (m_collageLayout.nodes.isEmpty()) return;
+    m_collageUndoStack.push_back(m_collageLayout);
+    if (m_collageUndoStack.size() > 40) {
+        m_collageUndoStack.removeFirst();
+    }
+    m_collageRedoStack.clear();
+}
+
+void AppController::syncCollageNodesVariant() {
+    m_collageNodesVariant.clear();
+    m_collageNodesVariant.reserve(m_collageLayout.nodes.size());
+    for (const CollageNode& node : m_collageLayout.nodes) {
+        m_collageNodesVariant.push_back(node.toVariantMap());
+    }
+}
+
+void AppController::syncCollagePhotosVariant() {
+    m_collagePhotosVariant.clear();
+    m_collagePhotosVariant.reserve(m_collagePhotos.size());
+    for (const CollagePhoto& p : m_collagePhotos) {
+        QVariantMap m;
+        m[QStringLiteral("mediaId")] = p.mediaId;
+        m[QStringLiteral("fullPath")] = p.fullPath;
+        m[QStringLiteral("filename")] = p.filename;
+        m[QStringLiteral("thumbUrl")] = p.thumbUrl;
+        m[QStringLiteral("rotation")] = p.rotation;
+        m_collagePhotosVariant.push_back(m);
+    }
+}
 
 int AppController::prepareCollageFromTray() {
     m_collagePhotos.clear();
+    m_collageUndoStack.clear();
+    m_collageRedoStack.clear();
+    m_collageLayout = CollageLayoutResult{};
+    m_collageNodesVariant.clear();
     m_collageSkippedVideos = 0;
 
     for (const QVariant& itemVar : m_selectionTray) {
@@ -1849,6 +1884,7 @@ int AppController::prepareCollageFromTray() {
         m_collagePhotos.push_back(std::move(photo));
     }
 
+    syncCollagePhotosVariant();
     m_collageAvgColor = CollageEngine::computeAverageColor(m_collagePhotos);
     m_collageSeed = static_cast<quint32>(QDateTime::currentMSecsSinceEpoch() & 0xFFFFFFFFu);
     if (m_collageSeed == 0) m_collageSeed = 1;
@@ -1861,7 +1897,10 @@ int AppController::prepareCollageFromTray() {
     return m_collagePhotos.size();
 }
 
-void AppController::regenerateCollageLayout(const QVariantMap& settingsMap, bool newSeed) {
+void AppController::regenerateCollageLayout(const QVariantMap& settingsMap, bool newSeed, bool recordUndo) {
+    if (recordUndo && !m_collageLayout.nodes.isEmpty()) {
+        pushCollageUndoSnapshot();
+    }
     if (newSeed) {
         m_collageSeed = m_collageSeed * 1664525u + 1013904223u;
         if (m_collageSeed == 0) m_collageSeed = 1;
@@ -1871,12 +1910,7 @@ void AppController::regenerateCollageLayout(const QVariantMap& settingsMap, bool
     settings.seed = m_collageSeed;
 
     m_collageLayout = CollageEngine::buildLayout(m_collagePhotos, settings);
-
-    m_collageNodesVariant.clear();
-    m_collageNodesVariant.reserve(m_collageLayout.nodes.size());
-    for (const CollageNode& node : m_collageLayout.nodes) {
-        m_collageNodesVariant.push_back(node.toVariantMap());
-    }
+    syncCollageNodesVariant();
     emit collageChanged();
 }
 
@@ -1885,8 +1919,98 @@ void AppController::shuffleCollageOrder(const QVariantMap& settingsMap) {
         std::random_device rd;
         std::mt19937 gen(rd());
         std::shuffle(m_collagePhotos.begin(), m_collagePhotos.end(), gen);
+        syncCollagePhotosVariant();
     }
-    regenerateCollageLayout(settingsMap, true);
+    regenerateCollageLayout(settingsMap, true, true);
+}
+
+void AppController::updateCollageNodeTransform(int index, double x, double y,
+                                               double width, double height,
+                                               double angleDeg, bool recordUndo) {
+    if (index < 0 || index >= m_collageLayout.nodes.size()) return;
+    if (recordUndo) {
+        pushCollageUndoSnapshot();
+    }
+    CollageNode& node = m_collageLayout.nodes[index];
+    node.x = x;
+    node.y = y;
+    node.width = std::clamp(width, 40.0, CollageEngine::SHEET_UNITS * 1.4);
+    node.height = std::clamp(height, 40.0, CollageEngine::SHEET_UNITS * 1.4);
+    node.angleDeg = angleDeg;
+    syncCollageNodesVariant();
+    emit collageChanged();
+}
+
+int AppController::bringCollageNodeToFront(int index) {
+    const int n = m_collageLayout.nodes.size();
+    if (index < 0 || index >= n) return index;
+    if (index == n - 1) return index;
+    pushCollageUndoSnapshot();
+    CollageNode item = m_collageLayout.nodes.takeAt(index);
+    m_collageLayout.nodes.push_back(std::move(item));
+    syncCollageNodesVariant();
+    emit collageChanged();
+    return n - 1;
+}
+
+int AppController::sendCollageNodeToBack(int index) {
+    const int n = m_collageLayout.nodes.size();
+    if (index < 0 || index >= n) return index;
+    if (index == 0) return index;
+    pushCollageUndoSnapshot();
+    CollageNode item = m_collageLayout.nodes.takeAt(index);
+    m_collageLayout.nodes.prepend(std::move(item));
+    syncCollageNodesVariant();
+    emit collageChanged();
+    return 0;
+}
+
+void AppController::snapCollageNodeRotation(int index, double angleDeg) {
+    if (index < 0 || index >= m_collageLayout.nodes.size()) return;
+    pushCollageUndoSnapshot();
+    m_collageLayout.nodes[index].angleDeg = angleDeg;
+    syncCollageNodesVariant();
+    emit collageChanged();
+}
+
+void AppController::swapCollageNodes(int indexA, int indexB) {
+    const int n = m_collageLayout.nodes.size();
+    if (indexA < 0 || indexA >= n || indexB < 0 || indexB >= n || indexA == indexB) return;
+    pushCollageUndoSnapshot();
+    CollageNode& a = m_collageLayout.nodes[indexA];
+    CollageNode& b = m_collageLayout.nodes[indexB];
+    std::swap(a.mediaId, b.mediaId);
+    std::swap(a.fullPath, b.fullPath);
+    std::swap(a.thumbUrl, b.thumbUrl);
+    std::swap(a.caption, b.caption);
+    std::swap(a.editStackJson, b.editStackJson);
+    std::swap(a.photoRotation, b.photoRotation);
+    syncCollageNodesVariant();
+    emit collageChanged();
+}
+
+void AppController::removeCollageNode(int index) {
+    if (index < 0 || index >= m_collageLayout.nodes.size()) return;
+    pushCollageUndoSnapshot();
+    m_collageLayout.nodes.removeAt(index);
+    syncCollageNodesVariant();
+    emit collageChanged();
+}
+
+void AppController::undoCollage() {
+    if (m_collageUndoStack.isEmpty()) return;
+    m_collageRedoStack.push_back(m_collageLayout);
+    m_collageLayout = m_collageUndoStack.takeLast();
+    syncCollageNodesVariant();
+    emit collageChanged();
+}
+
+void AppController::redoCollage() {
+    if (m_collageRedoStack.isEmpty()) return;
+    m_collageUndoStack.push_back(m_collageLayout);
+    m_collageLayout = m_collageRedoStack.takeLast();
+    syncCollageNodesVariant();
+    emit collageChanged();
 }
 
 void AppController::startCollageExport(const QVariantMap& settingsMap, const QUrl& outputFileUrl,
@@ -1908,7 +2032,18 @@ void AppController::startCollageExport(const QVariantMap& settingsMap, const QUr
         return;
     }
 
-    const CollageSettings settings = CollageSettings::fromVariantMap(settingsMap);
+    CollageSettings settings = CollageSettings::fromVariantMap(settingsMap);
+    // Resolve background photo rotation & edit stack from loaded tray photos
+    if (settings.backgroundMode == QStringLiteral("image") && !settings.backgroundPhotoPath.isEmpty()) {
+        for (const CollagePhoto& p : m_collagePhotos) {
+            if (p.fullPath == settings.backgroundPhotoPath) {
+                settings.backgroundPhotoRotation = p.rotation;
+                settings.backgroundPhotoEditStack = p.editStackJson;
+                break;
+            }
+        }
+    }
+
     const QColor resolvedBg = (settings.backgroundMode == QStringLiteral("avgcolor"))
         ? m_collageAvgColor
         : settings.backgroundColor;

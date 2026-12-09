@@ -62,8 +62,13 @@ struct CollageSettings {
     double gridSpacing = 0.015;   // Normalized fraction of sheet width (0.0 .. 0.06)
     bool shadows = true;
     bool showCaptions = false;
-    QString backgroundMode = QStringLiteral("solid"); // "solid" or "avgcolor"
+    QString backgroundMode = QStringLiteral("solid"); // "solid", "avgcolor", or "image"
     QColor backgroundColor = QColor(QStringLiteral("#1e293b"));
+    QString backgroundPhotoPath;
+    int backgroundPhotoRotation = 0;
+    QString backgroundPhotoEditStack;
+    double backgroundDim = 0.55;  // 0.0 .. 0.90
+    bool backgroundBlur = true;
     quint32 seed = 1;
 
     static CollageSettings fromVariantMap(const QVariantMap& map);

@@ -35,10 +35,13 @@ class AppController : public QObject {
     Q_PROPERTY(double htmlExportProgress READ htmlExportProgress NOTIFY htmlExportChanged)
     Q_PROPERTY(QString htmlExportLastPath READ htmlExportLastPath NOTIFY htmlExportChanged)
     Q_PROPERTY(QVariantList collageNodes READ collageNodes NOTIFY collageChanged)
+    Q_PROPERTY(QVariantList collagePhotosList READ collagePhotosList NOTIFY collageChanged)
     Q_PROPERTY(double collagePageAspect READ collagePageAspect NOTIFY collageChanged)
     Q_PROPERTY(QString collageAvgColor READ collageAvgColor NOTIFY collageChanged)
     Q_PROPERTY(int collagePhotoCount READ collagePhotoCount NOTIFY collageChanged)
     Q_PROPERTY(int collageSkippedVideos READ collageSkippedVideos NOTIFY collageChanged)
+    Q_PROPERTY(bool canUndoCollage READ canUndoCollage NOTIFY collageChanged)
+    Q_PROPERTY(bool canRedoCollage READ canRedoCollage NOTIFY collageChanged)
     Q_PROPERTY(bool collageExportRunning READ collageExportRunning NOTIFY collageExportChanged)
     Q_PROPERTY(QString collageExportStatus READ collageExportStatus NOTIFY collageExportChanged)
     Q_PROPERTY(double collageExportProgress READ collageExportProgress NOTIFY collageExportChanged)
@@ -83,10 +86,13 @@ public:
     double htmlExportProgress() const { return m_htmlExportProgress; }
     QString htmlExportLastPath() const { return m_htmlExportLastPath; }
     QVariantList collageNodes() const { return m_collageNodesVariant; }
+    QVariantList collagePhotosList() const { return m_collagePhotosVariant; }
     double collagePageAspect() const { return m_collageLayout.pageAspect; }
     QString collageAvgColor() const { return m_collageAvgColor.name(); }
     int collagePhotoCount() const { return m_collagePhotos.size(); }
     int collageSkippedVideos() const { return m_collageSkippedVideos; }
+    bool canUndoCollage() const { return !m_collageUndoStack.isEmpty(); }
+    bool canRedoCollage() const { return !m_collageRedoStack.isEmpty(); }
     bool collageExportRunning() const { return m_collageExportRunning; }
     QString collageExportStatus() const { return m_collageExportStatus; }
     double collageExportProgress() const { return m_collageExportProgress; }
@@ -205,10 +211,18 @@ public:
     Q_INVOKABLE void cancelHtmlGalleryExport();
     Q_INVOKABLE void openHtmlFileInBrowser(const QString& localFilePath);
 
-    // Photo Collage Maker (Phase 1)
+    // Photo Collage Maker (Phase 1 & Phase 2)
     Q_INVOKABLE int prepareCollageFromTray();
-    Q_INVOKABLE void regenerateCollageLayout(const QVariantMap& settings, bool newSeed = false);
+    Q_INVOKABLE void regenerateCollageLayout(const QVariantMap& settings, bool newSeed = false, bool recordUndo = true);
     Q_INVOKABLE void shuffleCollageOrder(const QVariantMap& settings);
+    Q_INVOKABLE void updateCollageNodeTransform(int index, double x, double y, double width, double height, double angleDeg, bool recordUndo = true);
+    Q_INVOKABLE int bringCollageNodeToFront(int index);
+    Q_INVOKABLE int sendCollageNodeToBack(int index);
+    Q_INVOKABLE void snapCollageNodeRotation(int index, double angleDeg);
+    Q_INVOKABLE void swapCollageNodes(int indexA, int indexB);
+    Q_INVOKABLE void removeCollageNode(int index);
+    Q_INVOKABLE void undoCollage();
+    Q_INVOKABLE void redoCollage();
     Q_INVOKABLE void startCollageExport(const QVariantMap& settings, const QUrl& outputFileUrl,
                                         int outputWidth, int jpegQuality = 92);
     Q_INVOKABLE void cancelCollageExport();
@@ -247,6 +261,9 @@ private:
         QString newFilename;
     };
 
+    void pushCollageUndoSnapshot();
+    void syncCollageNodesVariant();
+    void syncCollagePhotosVariant();
     void recordRecentMoveFolder(const QString& folderPath);
     QString settingsFilePath() const;
     void loadSettingsFromDisk();
@@ -270,8 +287,11 @@ private:
     double m_htmlExportProgress = 0.0;
     QString m_htmlExportLastPath;
     QVector<CollagePhoto> m_collagePhotos;
+    QVariantList m_collagePhotosVariant;
     CollageLayoutResult m_collageLayout;
     QVariantList m_collageNodesVariant;
+    QVector<CollageLayoutResult> m_collageUndoStack;
+    QVector<CollageLayoutResult> m_collageRedoStack;
     QColor m_collageAvgColor = QColor(QStringLiteral("#334155"));
     int m_collageSkippedVideos = 0;
     quint32 m_collageSeed = 1;

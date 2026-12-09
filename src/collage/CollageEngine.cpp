@@ -656,6 +656,53 @@ QRectF computeCoverSourceRect(const QSize& imgSize, const QRectF& destRect) {
     return QRectF(0.0, y, imgSize.width(), cropH);
 }
 
+// Fast 3-pass separable box blur on an RGB32 image for soft photo backgrounds
+void blurRgbImage(QImage& img, int radius) {
+    if (radius < 1 || img.isNull()) return;
+    if (img.format() != QImage::Format_RGB32 && img.format() != QImage::Format_ARGB32) {
+        img = img.convertToFormat(QImage::Format_RGB32);
+    }
+    const int w = img.width();
+    const int h = img.height();
+    QVector<QRgb> tmp(w * h);
+    const int window = 2 * radius + 1;
+
+    for (int pass = 0; pass < 3; ++pass) {
+        for (int y = 0; y < h; ++y) {
+            const QRgb* src = reinterpret_cast<const QRgb*>(img.constScanLine(y));
+            QRgb* dst = tmp.data() + y * w;
+            int sumR = 0, sumG = 0, sumB = 0;
+            for (int x = -radius; x <= radius; ++x) {
+                const QRgb px = src[std::clamp(x, 0, w - 1)];
+                sumR += qRed(px); sumG += qGreen(px); sumB += qBlue(px);
+            }
+            for (int x = 0; x < w; ++x) {
+                dst[x] = qRgb(sumR / window, sumG / window, sumB / window);
+                const QRgb outPx = src[std::clamp(x - radius, 0, w - 1)];
+                const QRgb inPx = src[std::clamp(x + radius + 1, 0, w - 1)];
+                sumR += qRed(inPx) - qRed(outPx);
+                sumG += qGreen(inPx) - qGreen(outPx);
+                sumB += qBlue(inPx) - qBlue(outPx);
+            }
+        }
+        for (int x = 0; x < w; ++x) {
+            int sumR = 0, sumG = 0, sumB = 0;
+            for (int y = -radius; y <= radius; ++y) {
+                const QRgb px = tmp[std::clamp(y, 0, h - 1) * w + x];
+                sumR += qRed(px); sumG += qGreen(px); sumB += qBlue(px);
+            }
+            for (int y = 0; y < h; ++y) {
+                reinterpret_cast<QRgb*>(img.scanLine(y))[x] = qRgb(sumR / window, sumG / window, sumB / window);
+                const QRgb outPx = tmp[std::clamp(y - radius, 0, h - 1) * w + x];
+                const QRgb inPx = tmp[std::clamp(y + radius + 1, 0, h - 1) * w + x];
+                sumR += qRed(inPx) - qRed(outPx);
+                sumG += qGreen(inPx) - qGreen(outPx);
+                sumB += qBlue(inPx) - qBlue(outPx);
+            }
+        }
+    }
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -683,6 +730,11 @@ CollageSettings CollageSettings::fromVariantMap(const QVariantMap& map) {
     const QString bgHex = map.value(QStringLiteral("backgroundColor"), QStringLiteral("#1e293b")).toString();
     QColor c(bgHex);
     if (c.isValid()) s.backgroundColor = c;
+    s.backgroundPhotoPath = map.value(QStringLiteral("backgroundPhotoPath")).toString();
+    s.backgroundPhotoRotation = map.value(QStringLiteral("backgroundPhotoRotation"), 0).toInt();
+    s.backgroundPhotoEditStack = map.value(QStringLiteral("backgroundPhotoEditStack")).toString();
+    s.backgroundDim = std::clamp(map.value(QStringLiteral("backgroundDim"), 0.55).toDouble(), 0.0, 0.90);
+    s.backgroundBlur = map.value(QStringLiteral("backgroundBlur"), true).toBool();
     s.seed = map.value(QStringLiteral("seed"), 1).toUInt();
     return s;
 }
@@ -792,6 +844,33 @@ QImage CollageEngine::renderToImage(const CollageLayoutResult& layout,
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
     painter.setRenderHint(QPainter::TextAntialiasing, true);
+
+    // Optional photo-as-background (cover-cropped, softly blurred, and dimmed)
+    if (settings.backgroundMode == QStringLiteral("image") && !settings.backgroundPhotoPath.isEmpty()) {
+        CollageNode bgProxy;
+        bgProxy.fullPath = settings.backgroundPhotoPath;
+        bgProxy.photoRotation = settings.backgroundPhotoRotation;
+        bgProxy.editStackJson = settings.backgroundPhotoEditStack;
+        QImage bgImg = loadPhotoForCollage(bgProxy, mediaProvider);
+        if (!bgImg.isNull()) {
+            const QRectF canvasRect(0.0, 0.0, outW, outH);
+            const QRectF srcRect = computeCoverSourceRect(bgImg.size(), canvasRect);
+            if (settings.backgroundBlur) {
+                QImage cropped = bgImg.copy(srcRect.toAlignedRect());
+                const int blurW = std::min(360, outW);
+                const int blurH = std::max(1, static_cast<int>(std::round(blurW / std::max(0.1, layout.pageAspect))));
+                QImage small = cropped.scaled(blurW, blurH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+                blurRgbImage(small, 7);
+                painter.drawImage(canvasRect, small);
+            } else {
+                painter.drawImage(canvasRect, bgImg, srcRect);
+            }
+            const int dimAlpha = std::clamp(static_cast<int>(std::round(settings.backgroundDim * 255.0)), 0, 240);
+            if (dimAlpha > 0) {
+                painter.fillRect(canvasRect, QColor(0, 0, 0, dimAlpha));
+            }
+        }
+    }
 
     const int total = layout.nodes.size();
     for (int i = 0; i < total; ++i) {
