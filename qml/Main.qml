@@ -1894,6 +1894,11 @@ ApplicationWindow {
                     newAlbumDialog.open()
                 }
             }
+            Action {
+                text: qsTr("Create Collage from Tray...")
+                enabled: appController.selectionTray.length > 0
+                onTriggered: collageOverlay.openFromTray()
+            }
         }
         Menu {
             title: qsTr("&About")
@@ -3582,7 +3587,7 @@ ApplicationWindow {
                                   && !helpGuideDialog.opened && !aboutDialog.opened
                                   && !moveToFolderDialog.opened && !createSubfolderDialog.opened
                                   && !deleteFolderConfirmDialog.opened && !organizeByDateDialog.opened
-                                  && !exportHtmlDialog.opened
+                                  && !exportHtmlDialog.opened && !collageOverlay.visible
                 onVisibleChanged: {
                     if (visible) galleryView.stopAllScrolling()
                     appController.setIdleThumbnailsPaused(visible)
@@ -5177,6 +5182,20 @@ ApplicationWindow {
                     elide: Text.ElideRight
                 }
             }
+        }
+    }
+
+    // Full-window Photo Collage Maker overlay (launched via Tools -> Create Collage from Tray...)
+    CollageOverlay {
+        id: collageOverlay
+        anchors.fill: parent
+        z: 50
+        onVisibleChanged: {
+            if (visible) galleryView.stopAllScrolling()
+            appController.setIdleThumbnailsPaused(visible || editOverlay.visible)
+        }
+        onClosed: {
+            galleryView.forceActiveFocus()
         }
     }
 }
