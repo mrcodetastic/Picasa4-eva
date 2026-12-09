@@ -24,6 +24,7 @@ public:
 
 signals:
     void scanStarted(const QString& path);
+    void scanProgress(const QString& rootPath, int processedItems, int currentFolder, int totalFolders);
     void scanFinished(int changedCount, bool deepScan);
 
 private slots:

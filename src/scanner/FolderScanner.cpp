@@ -1,6 +1,7 @@
 #include "FolderScanner.h"
 
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QtConcurrent>
@@ -132,6 +133,10 @@ QString computeFileFingerprint(const QString& fullPath, qint64 fileSize) {
 
 void FolderScanner::scanDirectoryTree(const QString& rootPath, bool deepScan) {
     int changedCount = 0;
+    int processedItems = 0;
+    QElapsedTimer progressTimer;
+    progressTimer.start();
+
     QStringList dirsToScan;
     QSet<QString> existingDirSet;
     QString cleanRoot = QDir::cleanPath(rootPath);
@@ -146,8 +151,14 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath, bool deepScan) {
         existingDirSet.insert(d);
     }
 
-    for (const QString& dirPath : dirsToScan) {
+    const int totalDirs = static_cast<int>(dirsToScan.size());
+    for (int dirIdx = 0; dirIdx < totalDirs; ++dirIdx) {
+        const QString& dirPath = dirsToScan[dirIdx];
         if (m_cancelRequested.load(std::memory_order_acquire)) return;
+        if (progressTimer.elapsed() >= 3000) {
+            emit scanProgress(cleanRoot, processedItems, dirIdx + 1, totalDirs);
+            progressTimer.restart();
+        }
         QDir dir(dirPath);
         QFileInfoList entries = dir.entryInfoList(QDir::Files | QDir::Readable, QDir::Name);
         QVector<QFileInfo> mediaFiles;
@@ -179,6 +190,12 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath, bool deepScan) {
 
         for (const QFileInfo& fi : mediaFiles) {
             if (m_cancelRequested.load(std::memory_order_acquire)) return;
+            ++processedItems;
+            if ((processedItems & 31) == 0 && progressTimer.elapsed() >= 3000) {
+                emit scanProgress(cleanRoot, processedItems, dirIdx + 1, totalDirs);
+                progressTimer.restart();
+            }
+
             const QString fname = fi.fileName();
             existingNames.insert(fname);
 
