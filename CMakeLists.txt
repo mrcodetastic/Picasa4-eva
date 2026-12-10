@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(Picasa4-eva VERSION 1.6.0 LANGUAGES CXX)
+project(Picasa4-eva VERSION 1.6.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -68,6 +68,7 @@ qt_add_qml_module(Picasa4-eva
         qml/AndroidImportDialog.qml
         qml/ExportHtmlDialog.qml
         qml/MoveToFolderDialog.qml
+        qml/HelpGuideDialog.qml
         qml/StyledButton.qml
         qml/StyledTextField.qml
         qml/StyledComboBox.qml
