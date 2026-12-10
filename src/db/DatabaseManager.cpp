@@ -385,7 +385,9 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
     QVector<CollectionRecord> res;
     QSqlDatabase db = openConnection("read");
     QSqlQuery q(db);
-    QString sql = R"(
+    const QString folderHiddenClause = includeHidden ? QString() : QStringLiteral("is_hidden = 0 AND ");
+    const QString memberHiddenClause = includeHidden ? QString() : QStringLiteral("m.is_hidden = 0 AND ");
+    QString sql = QString(R"(
         WITH folder_stats AS (
             SELECT folder_collection_id AS col_id,
                    COUNT(*) AS item_count,
@@ -395,7 +397,7 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
                    MAX(CASE WHEN date_taken > 0 THEN date_taken END) AS max_date,
                    CAST(ROUND(AVG(CASE WHEN date_taken > 0 THEN date_taken END)) AS INTEGER) AS avg_date
             FROM media_items
-            WHERE is_hidden = 0 AND is_missing = 0
+            WHERE %1is_missing = 0
             GROUP BY folder_collection_id
         ),
         member_stats AS (
@@ -408,7 +410,7 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
                    CAST(ROUND(AVG(CASE WHEN m.date_taken > 0 THEN m.date_taken END)) AS INTEGER) AS avg_date
             FROM collection_members cm
             JOIN media_items m ON m.id = cm.media_id
-            WHERE m.is_hidden = 0 AND m.is_missing = 0
+            WHERE %2m.is_missing = 0
             GROUP BY cm.collection_id
         )
         SELECT c.id, c.uid, c.type, c.name, c.display_date, c.description, c.source_path,
@@ -423,7 +425,7 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
         FROM collections c
         LEFT JOIN folder_stats fs ON c.type = 'folder' AND fs.col_id = c.id
         LEFT JOIN member_stats ms ON c.type != 'folder' AND ms.col_id = c.id
-    )";
+    )").arg(folderHiddenClause, memberHiddenClause);
     if (!includeHidden) {
         sql += " WHERE c.is_hidden = 0 ";
     }

@@ -45,8 +45,34 @@ ApplicationWindow {
             }
         }
     }
-    property bool showCaptions: false
+    property string thumbnailCaptionMode: "none" // "none", "datetime", "filename", "resolution", "filesize"
+    readonly property bool showCaptions: thumbnailCaptionMode !== "none"
     property bool settingsReady: false
+
+    function formatThumbnailCaption(item, mode) {
+        if (!item) return ""
+        if (mode === "filename") {
+            return item.filename || ""
+        }
+        if (mode === "resolution") {
+            if (item.width > 0 && item.height > 0) {
+                return item.width + " × " + item.height
+            }
+            return item.filename || ""
+        }
+        if (mode === "filesize") {
+            var bytes = Number(item.fileSize || 0)
+            if (bytes > 0) {
+                if (bytes < 1024) return bytes + " B"
+                if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB"
+                if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MB"
+                return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GB"
+            }
+            return item.filename || ""
+        }
+        // "datetime" or hover fallback when mode === "none"
+        return item.captureDateText ? item.captureDateText : (item.filename || "")
+    }
     property var lastCollectionId: 0
     property var pendingRestoreCollectionId: 0
     property var pendingRestoreAnchor: null
@@ -148,6 +174,7 @@ ApplicationWindow {
             thumbSize: Math.round(window.thumbZoomValue),
             fontScale: window.fontScale,
             showCaptions: window.showCaptions,
+            thumbnailCaptionMode: window.thumbnailCaptionMode,
             windowMaximized: isMax,
             lastCollectionId: window.lastCollectionId ? Number(window.lastCollectionId) : 0,
             anchorCollectionId: (anchor && anchor.collectionId) ? Number(anchor.collectionId) : 0,
@@ -259,7 +286,7 @@ ApplicationWindow {
         appController.galleryModel.headerHeight = Math.round(36 + 44 * fontScale)
         scheduleSaveSettings()
     }
-    onShowCaptionsChanged: scheduleSaveSettings()
+    onThumbnailCaptionModeChanged: scheduleSaveSettings()
     onInspectorTabChanged: scheduleSaveSettings()
     onInspectorPinnedChanged: scheduleSaveSettings()
     onInspectorVisibleChanged: {
@@ -303,8 +330,14 @@ ApplicationWindow {
                 window.fontScale = Math.max(0.85, Math.min(1.6, s.fontScale))
             appController.uiFontScale = window.fontScale
             appController.galleryModel.headerHeight = Math.round(36 + 44 * window.fontScale)
-            if (s.showCaptions !== undefined)
-                window.showCaptions = !!s.showCaptions
+            if (s.thumbnailCaptionMode !== undefined) {
+                var cm = String(s.thumbnailCaptionMode)
+                if (cm === "none" || cm === "datetime" || cm === "filename" || cm === "resolution" || cm === "filesize") {
+                    window.thumbnailCaptionMode = cm
+                }
+            } else if (s.showCaptions !== undefined) {
+                window.thumbnailCaptionMode = s.showCaptions ? "datetime" : "none"
+            }
             if (s.thumbSize !== undefined)
                 window.thumbZoomValue = Math.max(110, Math.min(320, s.thumbSize))
             if (s.lastCollectionId !== undefined && s.lastCollectionId > 0) {
@@ -1748,14 +1781,41 @@ ApplicationWindow {
                 onTriggered: window.toggleInspector(2)
             }
             MenuSeparator {}
-            Action {
-                text: qsTr("Thumbnail Captions")
-                checkable: true
-                checked: window.showCaptions
-                onTriggered: window.showCaptions = checked
+            Menu {
+                title: qsTr("Thumbnail Caption")
+                Action {
+                    text: qsTr("None")
+                    checkable: true
+                    checked: window.thumbnailCaptionMode === "none"
+                    onTriggered: window.thumbnailCaptionMode = "none"
+                }
+                Action {
+                    text: qsTr("Date & Time")
+                    checkable: true
+                    checked: window.thumbnailCaptionMode === "datetime"
+                    onTriggered: window.thumbnailCaptionMode = "datetime"
+                }
+                Action {
+                    text: qsTr("Filename")
+                    checkable: true
+                    checked: window.thumbnailCaptionMode === "filename"
+                    onTriggered: window.thumbnailCaptionMode = "filename"
+                }
+                Action {
+                    text: qsTr("Resolution")
+                    checkable: true
+                    checked: window.thumbnailCaptionMode === "resolution"
+                    onTriggered: window.thumbnailCaptionMode = "resolution"
+                }
+                Action {
+                    text: qsTr("File Size")
+                    checkable: true
+                    checked: window.thumbnailCaptionMode === "filesize"
+                    onTriggered: window.thumbnailCaptionMode = "filesize"
+                }
             }
             Action {
-                text: qsTr("Show Hidden Pictures")
+                text: qsTr("Show Hidden")
                 checkable: true
                 checked: appController.showHidden
                 onTriggered: appController.showHidden = checked
@@ -3259,7 +3319,7 @@ ApplicationWindow {
                                         anchors.leftMargin: 6
                                         anchors.rightMargin: 6
                                         verticalAlignment: Text.AlignVCenter
-                                        text: modelData.captureDateText ? modelData.captureDateText : modelData.filename
+                                        text: window.formatThumbnailCaption(modelData, window.thumbnailCaptionMode)
                                         color: "#f8fafc"
                                         font.pixelSize: Math.round(11 * appController.uiFontScale)
                                         elide: Text.ElideRight
@@ -4619,12 +4679,26 @@ ApplicationWindow {
         id: contextMenu
         width: 300
         property var targetItem: null
+        property bool hasVisibleItems: false
+        property bool hasHiddenItems: false
 
         function activeSelectionItems() {
             if (window.selectedItemsList.length > 1 && contextMenu.targetItem && window.selectedIds[contextMenu.targetItem.id]) {
                 return window.selectedItemsList.slice()
             }
             return contextMenu.targetItem ? [contextMenu.targetItem] : []
+        }
+
+        onAboutToShow: {
+            var items = activeSelectionItems()
+            var anyVisible = false
+            var anyHidden = false
+            for (var i = 0; i < items.length; ++i) {
+                if (items[i] && items[i].isHidden) anyHidden = true
+                else if (items[i]) anyVisible = true
+            }
+            hasVisibleItems = anyVisible
+            hasHiddenItems = anyHidden
         }
 
         MenuItem { text: qsTr("View and Edit"); onTriggered: if (contextMenu.targetItem) editOverlay.openItem(contextMenu.targetItem) }
@@ -4735,10 +4809,68 @@ ApplicationWindow {
             }
         }
         MenuItem {
+            visible: contextMenu.hasVisibleItems
+            height: visible ? implicitHeight : 0
             text: qsTr("Hide")
             onTriggered: {
                 var items = contextMenu.activeSelectionItems()
-                for (var i = 0; i < items.length; ++i) appController.hideMedia(items[i].id, true)
+                var hiddenMap = {}
+                for (var i = 0; i < items.length; ++i) {
+                    if (!items[i].isHidden) {
+                        appController.hideMedia(items[i].id, true)
+                        hiddenMap[items[i].id] = true
+                    }
+                }
+                if (window.selectedItemsList.length > 0) {
+                    if (!appController.showHidden) {
+                        var nextSel = []
+                        var nextIds = {}
+                        for (var k = 0; k < window.selectedItemsList.length; ++k) {
+                            var s = window.selectedItemsList[k]
+                            if (!hiddenMap[s.id]) {
+                                nextSel.push(s)
+                                nextIds[s.id] = true
+                            }
+                        }
+                        window.selectedIds = nextIds
+                        window.selectedItemsList = nextSel
+                        if (window.lastSelectedItem && hiddenMap[window.lastSelectedItem.id]) {
+                            window.lastSelectedItem = nextSel.length > 0 ? nextSel[nextSel.length - 1] : null
+                        }
+                    } else {
+                        var updatedSel = []
+                        for (var k2 = 0; k2 < window.selectedItemsList.length; ++k2) {
+                            var s2 = Object.assign({}, window.selectedItemsList[k2])
+                            if (hiddenMap[s2.id]) s2.isHidden = true
+                            updatedSel.push(s2)
+                        }
+                        window.selectedItemsList = updatedSel
+                    }
+                }
+            }
+        }
+        MenuItem {
+            visible: contextMenu.hasHiddenItems
+            height: visible ? implicitHeight : 0
+            text: qsTr("Unhide")
+            onTriggered: {
+                var items = contextMenu.activeSelectionItems()
+                var unhiddenMap = {}
+                for (var i = 0; i < items.length; ++i) {
+                    if (items[i].isHidden) {
+                        appController.hideMedia(items[i].id, false)
+                        unhiddenMap[items[i].id] = true
+                    }
+                }
+                if (window.selectedItemsList.length > 0) {
+                    var updatedSel = []
+                    for (var k = 0; k < window.selectedItemsList.length; ++k) {
+                        var s = Object.assign({}, window.selectedItemsList[k])
+                        if (unhiddenMap[s.id]) s.isHidden = false
+                        updatedSel.push(s)
+                    }
+                    window.selectedItemsList = updatedSel
+                }
             }
         }
         MenuSeparator {}
