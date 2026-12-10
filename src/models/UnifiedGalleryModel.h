@@ -31,7 +31,8 @@ public:
         SlotVisibleRole,
         SlotYRole,
         HasCustomDateRole,
-        DisplayDateEpochRole
+        DisplayDateEpochRole,
+        GpsCountRole
     };
 
     explicit UnifiedGalleryModel(QObject* parent = nullptr);
@@ -125,6 +126,7 @@ private:
         QString description;
         QString sourcePath;
         int itemCount = 0;
+        int gpsCount = 0;
         bool hasCustomDate = false;
         qint64 displayDateEpoch = 0;
         QVariantList items;

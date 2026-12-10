@@ -26,7 +26,8 @@ public:
         SourcePathRole,
         DescriptionRole,
         HasCustomDateRole,
-        DisplayDateEpochRole
+        DisplayDateEpochRole,
+        GpsCountRole
     };
 
     explicit CollectionTreeModel(QObject* parent = nullptr);

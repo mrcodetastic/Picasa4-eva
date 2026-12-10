@@ -28,6 +28,7 @@ QVariant CollectionTreeModel::data(const QModelIndex& index, int role) const {
         case DescriptionRole: return r.collection.description;
         case HasCustomDateRole: return r.collection.hasCustomDate;
         case DisplayDateEpochRole: return r.collection.displayDate;
+        case GpsCountRole: return r.collection.gpsCount;
         default: return {};
     }
 }
@@ -45,7 +46,8 @@ QHash<int, QByteArray> CollectionTreeModel::roleNames() const {
         {SourcePathRole, "sourcePath"},
         {DescriptionRole, "description"},
         {HasCustomDateRole, "hasCustomDate"},
-        {DisplayDateEpochRole, "displayDateEpoch"}
+        {DisplayDateEpochRole, "displayDateEpoch"},
+        {GpsCountRole, "gpsCount"}
     };
 }
 
@@ -136,6 +138,7 @@ QVariantMap CollectionTreeModel::collectionInfo(qint64 collectionId) const {
     m["name"] = c.name;
     m["sourcePath"] = c.sourcePath;
     m["itemCount"] = c.itemCount;
+    m["gpsCount"] = c.gpsCount;
     return m;
 }
 

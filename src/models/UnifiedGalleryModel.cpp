@@ -57,6 +57,7 @@ QVariant UnifiedGalleryModel::data(const QModelIndex& index, int role) const {
         case SlotYRole: return s.y;
         case HasCustomDateRole: return s.hasCustomDate;
         case DisplayDateEpochRole: return s.displayDateEpoch;
+        case GpsCountRole: return s.gpsCount;
         default: return {};
     }
 }
@@ -76,7 +77,8 @@ QHash<int, QByteArray> UnifiedGalleryModel::roleNames() const {
         {SlotVisibleRole, "slotVisible"},
         {SlotYRole, "slotY"},
         {HasCustomDateRole, "hasCustomDate"},
-        {DisplayDateEpochRole, "displayDateEpoch"}
+        {DisplayDateEpochRole, "displayDateEpoch"},
+        {GpsCountRole, "gpsCount"}
     };
 }
 
@@ -236,6 +238,7 @@ QVector<CollectionRecord> UnifiedGalleryModel::rebuild(DatabaseManager* db, cons
             if (matchedCount > 0 || (titleMatches && !starredOnly && !videosOnly && !geotaggedOnly)) {
                 CollectionRecord filteredCol = c;
                 filteredCol.itemCount = matchedCount;
+                filteredCol.gpsCount = titleMatches ? cnt.flagGpsCount : cnt.searchGpsCount;
                 CollectionSpan span;
                 span.col = filteredCol;
                 span.titleMatchesSearch = titleMatches;
@@ -404,6 +407,7 @@ void UnifiedGalleryModel::refreshVisibleSlots() {
             slot.description = span.col.description;
             slot.sourcePath = span.col.sourcePath;
             slot.itemCount = span.col.itemCount;
+            slot.gpsCount = span.col.gpsCount;
             slot.hasCustomDate = span.col.hasCustomDate;
             slot.displayDateEpoch = span.col.displayDate;
             slot.items.clear();
@@ -414,6 +418,7 @@ void UnifiedGalleryModel::refreshVisibleSlots() {
             slot.description.clear();
             slot.sourcePath.clear();
             slot.itemCount = span.col.itemCount;
+            slot.gpsCount = span.col.gpsCount;
             slot.hasCustomDate = false;
             slot.displayDateEpoch = 0;
 
@@ -930,6 +935,11 @@ QHash<qint64, int> UnifiedGalleryModel::removeMediaByIds(const QSet<qint64>& med
         }
 
         m_collections[i].col.itemCount = vec->size();
+        int remainingGps = 0;
+        for (const auto& rec : *vec) {
+            if (rec.hasGps && (rec.gpsLat != 0.0 || rec.gpsLon != 0.0)) ++remainingGps;
+        }
+        m_collections[i].col.gpsCount = remainingGps;
         affectedCounts.insert(colId, m_collections[i].col.itemCount);
         if (vec->isEmpty() && m_collections[i].col.type != "album") {
             m_collections.removeAt(i);

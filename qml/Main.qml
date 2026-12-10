@@ -1807,13 +1807,21 @@ ApplicationWindow {
             Action {
                 text: qsTr("Map View")
                 shortcut: "Ctrl+4"
-                checkable: true
-                checked: mapOverlay.visible
                 onTriggered: {
-                    if (mapOverlay.visible) {
-                        mapOverlay.close()
-                    } else {
+                    if (editOverlay.visible) {
                         editOverlay.visible = false
+                        if (!mapOverlay.visible) {
+                            var colInfoE = window.lastCollectionId > 0
+                                ? appController.collectionModel.collectionInfo(window.lastCollectionId)
+                                : null
+                            if (colInfoE && colInfoE.id > 0) {
+                                mapOverlay.collectionId = colInfoE.id
+                                mapOverlay.collectionType = colInfoE.type || "folder"
+                                mapOverlay.collectionName = colInfoE.name || ""
+                            }
+                            mapOverlay.openAll()
+                        }
+                    } else if (!mapOverlay.visible) {
                         var colInfo = window.lastCollectionId > 0
                             ? appController.collectionModel.collectionInfo(window.lastCollectionId)
                             : null
@@ -2304,13 +2312,25 @@ ApplicationWindow {
                 ToolTip.text: qsTr("Open interactive photo Map View (Ctrl+4)")
                 ToolTip.visible: hovered
                 checkable: true
-                checked: mapOverlay.visible
+                checked: mapOverlay.visible && !editOverlay.visible
                 activeFocusOnTab: false
                 onClicked: {
-                    if (mapOverlay.visible) {
+                    if (editOverlay.visible) {
+                        editOverlay.visible = false
+                        if (!mapOverlay.visible) {
+                            var colInfoE = window.lastCollectionId > 0
+                                ? appController.collectionModel.collectionInfo(window.lastCollectionId)
+                                : null
+                            if (colInfoE && colInfoE.id > 0) {
+                                mapOverlay.collectionId = colInfoE.id
+                                mapOverlay.collectionType = colInfoE.type || "folder"
+                                mapOverlay.collectionName = colInfoE.name || ""
+                            }
+                            mapOverlay.openAll()
+                        }
+                    } else if (mapOverlay.visible) {
                         mapOverlay.close()
                     } else {
-                        editOverlay.visible = false
                         var colInfo = window.lastCollectionId > 0
                             ? appController.collectionModel.collectionInfo(window.lastCollectionId)
                             : null
@@ -2685,6 +2705,7 @@ ApplicationWindow {
                                 collectionContextMenu.targetColName = model.name
                                 collectionContextMenu.targetSourcePath = model.sourcePath || ""
                                 collectionContextMenu.targetItemCount = model.itemCount || 0
+                                collectionContextMenu.targetGpsCount = model.gpsCount || 0
                                 collectionContextMenu.targetDescription = model.description || ""
                                 collectionContextMenu.targetHasCustomDate = !!model.hasCustomDate
                                 collectionContextMenu.targetDisplayDateEpoch = model.displayDateEpoch || 0
@@ -3286,7 +3307,7 @@ ApplicationWindow {
 
                             ToolButton {
                                 id: headerMapBtn
-                                visible: (model.itemCount || 0) > 0
+                                visible: (model.gpsCount || 0) > 0
                                 text: qsTr("🗺 Map")
                                 font.pixelSize: Math.round(11 * appController.uiFontScale)
                                 ToolTip.text: qsTr("Show geotagged items from this collection on map")
@@ -3318,6 +3339,7 @@ ApplicationWindow {
                                     collectionContextMenu.targetColName = model.title
                                     collectionContextMenu.targetSourcePath = model.sourcePath || ""
                                     collectionContextMenu.targetItemCount = model.itemCount || 0
+                                    collectionContextMenu.targetGpsCount = model.gpsCount || 0
                                     collectionContextMenu.targetDescription = model.description || ""
                                     collectionContextMenu.targetHasCustomDate = !!model.hasCustomDate
                                     collectionContextMenu.targetDisplayDateEpoch = model.displayDateEpoch || 0
@@ -4219,6 +4241,7 @@ ApplicationWindow {
         property string targetColName: ""
         property string targetSourcePath: ""
         property int targetItemCount: 0
+        property int targetGpsCount: 0
         property string targetDescription: ""
         property bool targetHasCustomDate: false
         property real targetDisplayDateEpoch: 0
@@ -4255,7 +4278,7 @@ ApplicationWindow {
                              collectionContextMenu.targetDescription)
         }
         MenuItem {
-            visible: collectionContextMenu.targetItemCount > 0
+            visible: collectionContextMenu.targetGpsCount > 0
             height: visible ? implicitHeight : 0
             text: qsTr("Show on Map")
             onTriggered: {

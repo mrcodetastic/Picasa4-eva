@@ -212,7 +212,7 @@ Item {
         anchors.fill: parent
         hasLocation: true
         showDefaultPins: false
-        controlsTopMargin: 66
+        controlsTopMargin: topBar.height + 20
         controlsRightMargin: 12
         recenterTooltip: qsTr("Fit all geotagged media")
         zoomLevel: 3
@@ -408,12 +408,14 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: 10
-        height: 46
+        height: Math.max(48, Math.round(48 * appController.uiFontScale))
         radius: 8
         color: "#f2ffffff"
         border.color: "#cbd5e1"
         border.width: 1
         z: 30
+
+        readonly property int controlHeight: Math.max(34, Math.round(34 * appController.uiFontScale))
 
         RowLayout {
             anchors.fill: parent
@@ -423,7 +425,7 @@ Item {
 
             StyledButton {
                 text: qsTr("← Gallery")
-                implicitHeight: 30
+                implicitHeight: topBar.controlHeight
                 onClicked: root.close()
             }
 
@@ -431,12 +433,14 @@ Item {
 
             // Scope segmented control: Entire Library | Selected Collection | Selection Tray
             Rectangle {
-                height: 30
+                height: topBar.controlHeight
                 radius: 6
                 color: "#eef2f7"
                 border.color: "#cbd5e1"
                 border.width: 1
                 Layout.preferredWidth: scopeRow.implicitWidth + 6
+                Layout.maximumWidth: Math.max(240, topBar.width - 420)
+                clip: true
 
                 RowLayout {
                     id: scopeRow
@@ -446,9 +450,9 @@ Item {
 
                     Button {
                         text: qsTr("All Photos")
-                        implicitHeight: 24
-                        leftPadding: 10; rightPadding: 10
-                        font.pixelSize: Math.round(11 * appController.uiFontScale)
+                        implicitHeight: topBar.controlHeight - 6
+                        leftPadding: 12; rightPadding: 12
+                        font.pixelSize: Math.round(13 * appController.uiFontScale)
                         font.bold: root.scope === "all"
                         onClicked: {
                             if (root.scope !== "all") {
@@ -471,14 +475,14 @@ Item {
 
                     Button {
                         enabled: root.collectionId > 0
-                        text: root.collectionName
-                              ? (root.collectionName.length > 22
-                                 ? (root.collectionName.slice(0, 21) + "…")
-                                 : root.collectionName)
-                              : qsTr("Selected Collection")
-                        implicitHeight: 24
-                        leftPadding: 10; rightPadding: 10
-                        font.pixelSize: Math.round(11 * appController.uiFontScale)
+                        text: root.collectionName ? root.collectionName : qsTr("Selected Collection")
+                        implicitHeight: topBar.controlHeight - 6
+                        leftPadding: 12; rightPadding: 12
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: implicitWidth
+                        Layout.minimumWidth: 80
+                        Layout.maximumWidth: Math.max(140, Math.min(460, topBar.width * 0.42))
+                        font.pixelSize: Math.round(13 * appController.uiFontScale)
                         font.bold: root.scope === "collection"
                         ToolTip.visible: hovered && root.collectionName.length > 0
                         ToolTip.text: root.collectionName
@@ -495,6 +499,7 @@ Item {
                         contentItem: Label {
                             text: parent.text
                             font: parent.font
+                            elide: Text.ElideRight
                             color: !parent.enabled ? "#94a3b8" : (root.scope === "collection" ? "#ffffff" : "#334155")
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
@@ -504,9 +509,9 @@ Item {
                     Button {
                         enabled: appController.selectionTray.length > 0
                         text: qsTr("Tray (%1)").arg(appController.selectionTray.length)
-                        implicitHeight: 24
-                        leftPadding: 10; rightPadding: 10
-                        font.pixelSize: Math.round(11 * appController.uiFontScale)
+                        implicitHeight: topBar.controlHeight - 6
+                        leftPadding: 12; rightPadding: 12
+                        font.pixelSize: Math.round(13 * appController.uiFontScale)
                         font.bold: root.scope === "tray"
                         onClicked: {
                             if (appController.selectionTray.length > 0 && root.scope !== "tray") {
@@ -533,8 +538,8 @@ Item {
             StyledComboBox {
                 id: yearCombo
                 visible: root.yearChoiceLabels.length > 1
-                Layout.preferredWidth: 112
-                implicitHeight: 30
+                Layout.preferredWidth: 118
+                implicitHeight: topBar.controlHeight
                 model: root.yearChoiceLabels
                 onActivated: function(idx) {
                     if (idx >= 0 && idx < root.yearChoiceValues.length) {
@@ -555,13 +560,13 @@ Item {
                     if (total === 0) return qsTr("No geotagged items")
                     return qsTr("%1 geotagged (%2 in view)").arg(total).arg(vis)
                 }
-                font.pixelSize: Math.round(11 * appController.uiFontScale)
+                font.pixelSize: Math.round(12 * appController.uiFontScale)
                 color: "#475569"
             }
 
             StyledButton {
                 text: qsTr("Fit All")
-                implicitHeight: 30
+                implicitHeight: topBar.controlHeight
                 enabled: appController.mapClusterModel.filteredPointCount > 0
                 onClicked: root.fitAllPoints()
             }

@@ -377,6 +377,7 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
         WITH folder_stats AS (
             SELECT folder_collection_id AS col_id,
                    COUNT(*) AS item_count,
+                   SUM(CASE WHEN has_gps = 1 AND (gps_lat != 0.0 OR gps_lon != 0.0) THEN 1 ELSE 0 END) AS gps_count,
                    MAX(file_mtime) AS recent_mtime,
                    SUM(file_size) AS total_size,
                    MIN(CASE WHEN date_taken > 0 THEN date_taken END) AS min_date,
@@ -389,6 +390,7 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
         member_stats AS (
             SELECT cm.collection_id AS col_id,
                    COUNT(*) AS item_count,
+                   SUM(CASE WHEN m.has_gps = 1 AND (m.gps_lat != 0.0 OR m.gps_lon != 0.0) THEN 1 ELSE 0 END) AS gps_count,
                    MAX(m.file_mtime) AS recent_mtime,
                    SUM(m.file_size) AS total_size,
                    MIN(CASE WHEN m.date_taken > 0 THEN m.date_taken END) AS min_date,
@@ -407,7 +409,8 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
                COALESCE(fs.min_date, ms.min_date, c.display_date) AS min_date,
                COALESCE(fs.max_date, ms.max_date, c.display_date) AS max_date,
                COALESCE(c.custom_date, fs.avg_date, ms.avg_date, c.display_date) AS effective_date,
-               c.custom_date
+               c.custom_date,
+               COALESCE(fs.gps_count, ms.gps_count, 0) AS gps_count
         FROM collections c
         LEFT JOIN folder_stats fs ON c.type = 'folder' AND fs.col_id = c.id
         LEFT JOIN member_stats ms ON c.type != 'folder' AND ms.col_id = c.id
@@ -453,6 +456,7 @@ QVector<CollectionRecord> DatabaseManager::getCollections(bool includeHidden, in
         const qint64 effectiveDate = q.value(15).toLongLong();
         r.hasCustomDate = !q.value(16).isNull();
         r.customDate = r.hasCustomDate ? q.value(16).toLongLong() : 0;
+        r.gpsCount = q.value(17).toInt();
         if (r.hasCustomDate || effectiveDate > 0) {
             r.displayDate = effectiveDate;
         }
@@ -481,14 +485,18 @@ QHash<qint64, FilteredCollectionCount> DatabaseManager::getFilteredCollectionCou
         QString sql;
         if (hasSearch) {
             sql = QStringLiteral("SELECT folder_collection_id, COUNT(*), "
-                                 "SUM(CASE WHEN filename LIKE :search THEN 1 ELSE 0 END) "
+                                 "SUM(CASE WHEN filename LIKE :search THEN 1 ELSE 0 END), "
+                                 "SUM(CASE WHEN has_gps = 1 AND (gps_lat != 0.0 OR gps_lon != 0.0) THEN 1 ELSE 0 END), "
+                                 "SUM(CASE WHEN filename LIKE :search AND has_gps = 1 AND (gps_lat != 0.0 OR gps_lon != 0.0) THEN 1 ELSE 0 END) "
                                  "FROM media_items ")
                 + filterClause
                 + QStringLiteral(" GROUP BY folder_collection_id;");
             q.prepare(sql);
             q.bindValue(":search", searchPattern);
         } else {
-            sql = QStringLiteral("SELECT folder_collection_id, COUNT(*) FROM media_items ")
+            sql = QStringLiteral("SELECT folder_collection_id, COUNT(*), "
+                                 "SUM(CASE WHEN has_gps = 1 AND (gps_lat != 0.0 OR gps_lon != 0.0) THEN 1 ELSE 0 END) "
+                                 "FROM media_items ")
                 + filterClause
                 + QStringLiteral(" GROUP BY folder_collection_id;");
             q.prepare(sql);
@@ -498,7 +506,15 @@ QHash<qint64, FilteredCollectionCount> DatabaseManager::getFilteredCollectionCou
                 const qint64 colId = q.value(0).toLongLong();
                 FilteredCollectionCount c;
                 c.flagMatchedCount = q.value(1).toInt();
-                c.searchMatchedCount = hasSearch ? q.value(2).toInt() : c.flagMatchedCount;
+                if (hasSearch) {
+                    c.searchMatchedCount = q.value(2).toInt();
+                    c.flagGpsCount = q.value(3).toInt();
+                    c.searchGpsCount = q.value(4).toInt();
+                } else {
+                    c.searchMatchedCount = c.flagMatchedCount;
+                    c.flagGpsCount = q.value(2).toInt();
+                    c.searchGpsCount = c.flagGpsCount;
+                }
                 res.insert(colId, c);
             }
         }
@@ -516,7 +532,9 @@ QHash<qint64, FilteredCollectionCount> DatabaseManager::getFilteredCollectionCou
         QString sql;
         if (hasSearch) {
             sql = QStringLiteral("SELECT cm.collection_id, COUNT(*), "
-                                 "SUM(CASE WHEN m.filename LIKE :search THEN 1 ELSE 0 END) "
+                                 "SUM(CASE WHEN m.filename LIKE :search THEN 1 ELSE 0 END), "
+                                 "SUM(CASE WHEN m.has_gps = 1 AND (m.gps_lat != 0.0 OR m.gps_lon != 0.0) THEN 1 ELSE 0 END), "
+                                 "SUM(CASE WHEN m.filename LIKE :search AND m.has_gps = 1 AND (m.gps_lat != 0.0 OR m.gps_lon != 0.0) THEN 1 ELSE 0 END) "
                                  "FROM collection_members cm "
                                  "JOIN media_items m ON m.id = cm.media_id ")
                 + memberFilter
@@ -524,7 +542,8 @@ QHash<qint64, FilteredCollectionCount> DatabaseManager::getFilteredCollectionCou
             q.prepare(sql);
             q.bindValue(":search", searchPattern);
         } else {
-            sql = QStringLiteral("SELECT cm.collection_id, COUNT(*) "
+            sql = QStringLiteral("SELECT cm.collection_id, COUNT(*), "
+                                 "SUM(CASE WHEN m.has_gps = 1 AND (m.gps_lat != 0.0 OR m.gps_lon != 0.0) THEN 1 ELSE 0 END) "
                                  "FROM collection_members cm "
                                  "JOIN media_items m ON m.id = cm.media_id ")
                 + memberFilter
@@ -536,7 +555,15 @@ QHash<qint64, FilteredCollectionCount> DatabaseManager::getFilteredCollectionCou
                 const qint64 colId = q.value(0).toLongLong();
                 FilteredCollectionCount c;
                 c.flagMatchedCount = q.value(1).toInt();
-                c.searchMatchedCount = hasSearch ? q.value(2).toInt() : c.flagMatchedCount;
+                if (hasSearch) {
+                    c.searchMatchedCount = q.value(2).toInt();
+                    c.flagGpsCount = q.value(3).toInt();
+                    c.searchGpsCount = q.value(4).toInt();
+                } else {
+                    c.searchMatchedCount = c.flagMatchedCount;
+                    c.flagGpsCount = q.value(2).toInt();
+                    c.searchGpsCount = c.flagGpsCount;
+                }
                 res.insert(colId, c);
             }
         }

@@ -24,6 +24,7 @@ struct CollectionRecord {
     bool sortDesc = false;
     bool isHidden = false;
     int itemCount = 0;
+    int gpsCount = 0;
 };
 
 struct MediaRecord {
@@ -72,6 +73,8 @@ struct GeotaggedMediaPoint {
 struct FilteredCollectionCount {
     int flagMatchedCount = 0;
     int searchMatchedCount = 0;
+    int flagGpsCount = 0;
+    int searchGpsCount = 0;
 };
 
 struct WatchedFolderRecord {
