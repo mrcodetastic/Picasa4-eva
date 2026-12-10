@@ -450,7 +450,7 @@ Dialog {
                                         qsTr("Use the tray to batch-export (<b>Ctrl+Shift+S</b>), email, add items to an album, open them on the Map, or launch the Photo Collage Maker."),
                                         qsTr("Right-click thumbnails to <b>Hide</b> items from normal browsing; enable <b>View → Show Hidden</b> and right-click again to <b>Unhide</b>.")
                                     ]
-                                    tipText: qsTr("Hold <b>E</b> while hovering over any thumbnail in the Selection Tray to pop up a large preview card with resolution, date, and folder details.")
+                                    tipText: qsTr("Hover over any thumbnail in the Selection Tray to automatically pop up a large preview card with resolution, date, and folder details.")
                                 }
 
                                 FeatureCard {
@@ -639,8 +639,7 @@ Dialog {
                                         { keys: "Arrow Keys", desc: qsTr("Move selection across thumbnails (or Left/Right step in Edit View)") },
                                         { keys: "Tab", desc: qsTr("Switch keyboard focus between the collection sidebar and gallery") },
                                         { keys: "PgUp / PgDown", desc: qsTr("Jump to previous / next folder or album") },
-                                        { keys: "Ctrl+A", desc: qsTr("Select all items in the current collection") },
-                                        { keys: "Hold E (Tray)", desc: qsTr("Show large preview and metadata callout for hovered tray item") }
+                                        { keys: "Ctrl+A", desc: qsTr("Select all items in the current collection") }
                                     ]
                                 }
 

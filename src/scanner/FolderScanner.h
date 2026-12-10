@@ -19,6 +19,7 @@ public:
     void scanAllWatchedFolders(bool deepScan = false);
     void scanFolderAsync(const QString& rootPath, bool watchAlways, bool deepScan = false);
     void refreshWatchers();
+    void watchDirectory(const QString& dirPath);
     void unwatchTree(const QString& rootPath);
     void setWatchSuppressed(bool suppressed);
 

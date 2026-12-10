@@ -57,6 +57,14 @@ AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
         }
     });
 
+    m_watchUnsuppressTimer.setSingleShot(true);
+    m_watchUnsuppressTimer.setInterval(600);
+    connect(&m_watchUnsuppressTimer, &QTimer::timeout, this, [this]() {
+        if (m_pendingDeletes == 0 && m_scanner) {
+            m_scanner->setWatchSuppressed(false);
+        }
+    });
+
     connect(m_scanner, &FolderScanner::scanStarted, this, [this](const QString& p) {
         m_idleThumbTimer.stop();
         m_statusText = tr("Scanning: ") + p;
@@ -159,52 +167,127 @@ QVariantList AppController::watchedFolders() const {
 }
 
 QVariantList AppController::albums() const {
-    QVariantList list;
-    if (!m_db) return list;
-    for (const auto& c : m_db->getCollections(m_showHidden, 3, false)) {
-        if (c.type == "album") {
-            QVariantMap m;
-            m["id"] = c.id;
-            m["name"] = c.name;
-            m["itemCount"] = c.itemCount;
-            list.push_back(m);
-        }
-    }
-    return list;
+    return m_cachedAlbums;
 }
 
 QVariantList AppController::exportableCollections() const {
-    QVariantList list;
-    if (!m_db) return list;
-    const auto cols = m_db->getCollections(m_showHidden, m_collectionSortMode, m_collectionSortReversed);
-    for (const auto& c : cols) {
-        if (c.itemCount <= 0) continue;
-        QVariantMap m;
-        m["id"] = c.id;
-        m["type"] = c.type;
-        m["name"] = c.name;
-        m["itemCount"] = c.itemCount;
-        m["label"] = (c.type == "album" ? QStringLiteral("🖼 ") : QStringLiteral("📁 "))
-                     + c.name + QString(" (%1)").arg(c.itemCount);
-        list.push_back(m);
-    }
-    return list;
+    return m_cachedExportableCollections;
 }
 
 QVariantList AppController::diskFolders() const {
-    QVariantList list;
-    auto cols = m_db->getCollections(false, 3, false); // Sort by name A-Z
+    return m_cachedDiskFolders;
+}
+
+void AppController::rebuildCollectionCaches(const QVector<CollectionRecord>& cols) {
+    QVector<CollectionRecord> albumCols;
+    QVector<CollectionRecord> folderCols;
+    QVariantList exportable;
+
     for (const auto& c : cols) {
-        if (c.type != "folder" || c.sourcePath.isEmpty()) continue;
-        QVariantMap m;
-        m["id"] = c.id;
-        m["name"] = c.name;
-        m["sourcePath"] = QDir::cleanPath(c.sourcePath);
-        m["parentPath"] = QDir::cleanPath(QFileInfo(c.sourcePath).absolutePath());
-        m["itemCount"] = c.itemCount;
-        list.push_back(m);
+        if (c.type == QLatin1String("album")) {
+            albumCols.push_back(c);
+        } else if (c.type == QLatin1String("folder") && !c.sourcePath.isEmpty() && !c.isHidden) {
+            folderCols.push_back(c);
+        }
+        if (c.itemCount > 0) {
+            QVariantMap m;
+            m[QStringLiteral("id")] = c.id;
+            m[QStringLiteral("type")] = c.type;
+            m[QStringLiteral("name")] = c.name;
+            m[QStringLiteral("itemCount")] = c.itemCount;
+            m[QStringLiteral("label")] = (c.type == QLatin1String("album") ? QStringLiteral("🖼 ") : QStringLiteral("📁 "))
+                                         + c.name + QStringLiteral(" (%1)").arg(c.itemCount);
+            exportable.push_back(m);
+        }
     }
-    return list;
+
+    auto byNameAsc = [](const CollectionRecord& a, const CollectionRecord& b) {
+        const int cmp = QString::compare(a.name, b.name, Qt::CaseInsensitive);
+        return (cmp != 0) ? (cmp < 0) : (a.id < b.id);
+    };
+    std::sort(albumCols.begin(), albumCols.end(), byNameAsc);
+    std::sort(folderCols.begin(), folderCols.end(), byNameAsc);
+
+    QVariantList albumsList;
+    albumsList.reserve(albumCols.size());
+    for (const auto& c : albumCols) {
+        QVariantMap m;
+        m[QStringLiteral("id")] = c.id;
+        m[QStringLiteral("name")] = c.name;
+        m[QStringLiteral("itemCount")] = c.itemCount;
+        albumsList.push_back(m);
+    }
+
+    QVariantList foldersList;
+    foldersList.reserve(folderCols.size());
+    for (const auto& c : folderCols) {
+        QVariantMap m;
+        m[QStringLiteral("id")] = c.id;
+        m[QStringLiteral("name")] = c.name;
+        m[QStringLiteral("sourcePath")] = QDir::cleanPath(c.sourcePath);
+        m[QStringLiteral("parentPath")] = QDir::cleanPath(QFileInfo(c.sourcePath).absolutePath());
+        m[QStringLiteral("itemCount")] = c.itemCount;
+        foldersList.push_back(m);
+    }
+
+    m_cachedAlbums = std::move(albumsList);
+    m_cachedDiskFolders = std::move(foldersList);
+    m_cachedExportableCollections = std::move(exportable);
+}
+
+void AppController::updateCachedCollectionCounts(const QHash<qint64, int>& affectedCounts) {
+    if (affectedCounts.isEmpty()) return;
+
+    for (int i = 0; i < m_cachedAlbums.size(); ++i) {
+        QVariantMap m = m_cachedAlbums[i].toMap();
+        const qint64 id = m.value(QStringLiteral("id")).toLongLong();
+        auto it = affectedCounts.constFind(id);
+        if (it != affectedCounts.constEnd()) {
+            m[QStringLiteral("itemCount")] = it.value();
+            m_cachedAlbums[i] = m;
+        }
+    }
+
+    for (int i = 0; i < m_cachedDiskFolders.size(); ++i) {
+        QVariantMap m = m_cachedDiskFolders[i].toMap();
+        const qint64 id = m.value(QStringLiteral("id")).toLongLong();
+        auto it = affectedCounts.constFind(id);
+        if (it != affectedCounts.constEnd()) {
+            m[QStringLiteral("itemCount")] = it.value();
+            m_cachedDiskFolders[i] = m;
+        }
+    }
+
+    for (int i = m_cachedExportableCollections.size() - 1; i >= 0; --i) {
+        QVariantMap m = m_cachedExportableCollections[i].toMap();
+        const qint64 id = m.value(QStringLiteral("id")).toLongLong();
+        auto it = affectedCounts.constFind(id);
+        if (it != affectedCounts.constEnd()) {
+            if (it.value() <= 0) {
+                m_cachedExportableCollections.removeAt(i);
+            } else {
+                const QString type = m.value(QStringLiteral("type")).toString();
+                const QString name = m.value(QStringLiteral("name")).toString();
+                m[QStringLiteral("itemCount")] = it.value();
+                m[QStringLiteral("label")] = (type == QLatin1String("album") ? QStringLiteral("🖼 ") : QStringLiteral("📁 "))
+                                             + name + QStringLiteral(" (%1)").arg(it.value());
+                m_cachedExportableCollections[i] = m;
+            }
+        }
+    }
+}
+
+void AppController::suppressWatchForMutation() {
+    m_watchUnsuppressTimer.stop();
+    if (m_scanner) {
+        m_scanner->setWatchSuppressed(true);
+    }
+}
+
+void AppController::scheduleWatchUnsuppress() {
+    if (m_pendingDeletes == 0 && m_scanner) {
+        m_watchUnsuppressTimer.start();
+    }
 }
 
 QString AppController::defaultImportFolder() const {
@@ -795,7 +878,7 @@ void AppController::deleteItemsFromDisk(const QVariantList& items) {
 
     // 1. Suppress watcher so deleting files doesn't trigger a competing rescan
     ++m_pendingDeletes;
-    if (m_scanner) m_scanner->setWatchSuppressed(true);
+    suppressWatchForMutation();
 
     // 2. Optimistically remove from selection tray, gallery model, and collection counts immediately (<5ms)
     bool trayChanged = false;
@@ -811,6 +894,7 @@ void AppController::deleteItemsFromDisk(const QVariantList& items) {
     for (auto it = affectedCollections.cbegin(); it != affectedCollections.cend(); ++it) {
         m_collectionModel.updateCollectionItemCount(it.key(), it.value());
     }
+    updateCachedCollectionCounts(affectedCollections);
     m_mapClusterModel.removeMediaByIds(targetIds);
 
     const int total = targets.size();
@@ -838,13 +922,8 @@ void AppController::deleteItemsFromDisk(const QVariantList& items) {
 
         QMetaObject::invokeMethod(this, [this, failedNames, total, singleName]() {
             if (m_pendingDeletes > 0) --m_pendingDeletes;
-            if (m_pendingDeletes == 0 && m_scanner) {
-                // Brief delay lets any trailing OS directory-change event drain while still suppressed
-                QTimer::singleShot(350, this, [this]() {
-                    if (m_pendingDeletes == 0 && m_scanner) {
-                        m_scanner->setWatchSuppressed(false);
-                    }
-                });
+            if (m_pendingDeletes == 0) {
+                scheduleWatchUnsuppress();
             }
 
             if (!failedNames.isEmpty()) {
@@ -968,11 +1047,11 @@ QVariantMap AppController::moveMediaToFolder(const QVariantList& mediaIds, const
         createdNewDir = true;
     }
 
-    if (m_scanner) m_scanner->setWatchSuppressed(true);
+    suppressWatchForMutation();
 
     qint64 destColId = m_db->upsertFolderCollection(destClean, destDir.dirName(), QDateTime::currentSecsSinceEpoch());
     if (destColId <= 0) {
-        if (m_scanner) m_scanner->setWatchSuppressed(false);
+        scheduleWatchUnsuppress();
         m_statusText = tr("Failed to register destination folder in database.");
         emit statusTextChanged();
         result["error"] = m_statusText;
@@ -1052,12 +1131,10 @@ QVariantMap AppController::moveMediaToFolder(const QVariantList& mediaIds, const
         }
     }
 
-    if (m_scanner) {
-        if (createdNewDir) {
-            m_scanner->refreshWatchers();
-        }
-        m_scanner->setWatchSuppressed(false);
+    if (m_scanner && createdNewDir) {
+        m_scanner->watchDirectory(destClean);
     }
+    scheduleWatchUnsuppress();
 
     if (trayUpdated) {
         emit selectionTrayChanged();
@@ -1085,6 +1162,7 @@ QVariantMap AppController::moveMediaToFolder(const QVariantList& mediaIds, const
             for (auto it = affected.cbegin(); it != affected.cend(); ++it) {
                 m_collectionModel.updateCollectionItemCount(it.key(), it.value());
             }
+            updateCachedCollectionCounts(affected);
             emit albumsChanged();
         } else {
             reloadLibrary();
@@ -1124,11 +1202,12 @@ void AppController::undoLastMove() {
     if (m_moveUndoStack.isEmpty()) return;
 
     const QVector<MoveUndoEntry> batch = m_moveUndoStack.takeLast();
-    if (m_scanner) m_scanner->setWatchSuppressed(true);
+    suppressWatchForMutation();
 
     int restored = 0;
     int failed = 0;
     bool trayUpdated = false;
+    QSet<QString> recreatedDirs;
 
     for (int i = batch.size() - 1; i >= 0; --i) {
         const auto& e = batch[i];
@@ -1137,7 +1216,10 @@ void AppController::undoLastMove() {
             continue;
         }
         const QString oldParent = QDir::cleanPath(QFileInfo(e.oldFullPath).absolutePath());
-        QDir().mkpath(oldParent);
+        if (!QDir(oldParent).exists()) {
+            QDir().mkpath(oldParent);
+            recreatedDirs.insert(oldParent);
+        }
 
         const QString restorePath = QFileInfo::exists(e.oldFullPath)
             ? uniqueDestFilePath(oldParent, e.oldFilename)
@@ -1174,9 +1256,11 @@ void AppController::undoLastMove() {
     }
 
     if (m_scanner) {
-        m_scanner->refreshWatchers();
-        m_scanner->setWatchSuppressed(false);
+        for (const QString& d : recreatedDirs) {
+            m_scanner->watchDirectory(d);
+        }
     }
+    scheduleWatchUnsuppress();
 
     if (trayUpdated) {
         emit selectionTrayChanged();
@@ -1214,10 +1298,10 @@ QVariantMap AppController::createSubfolder(const QString& parentDirPath, const Q
         return result;
     }
 
-    if (m_scanner) m_scanner->setWatchSuppressed(true);
+    suppressWatchForMutation();
     bool created = QDir(parentClean).mkdir(trimmed);
     if (!created) {
-        if (m_scanner) m_scanner->setWatchSuppressed(false);
+        scheduleWatchUnsuppress();
         result["error"] = tr("Failed to create folder \"%1\" on disk.").arg(trimmed);
         m_statusText = result["error"].toString();
         emit statusTextChanged();
@@ -1226,9 +1310,9 @@ QVariantMap AppController::createSubfolder(const QString& parentDirPath, const Q
 
     qint64 colId = m_db->upsertFolderCollection(targetPath, trimmed, QDateTime::currentSecsSinceEpoch());
     if (m_scanner) {
-        m_scanner->refreshWatchers();
-        m_scanner->setWatchSuppressed(false);
+        m_scanner->watchDirectory(targetPath);
     }
+    scheduleWatchUnsuppress();
 
     m_statusText = tr("Created folder \"%1\".").arg(trimmed);
     emit statusTextChanged();
@@ -1686,6 +1770,7 @@ void AppController::openHtmlFileInBrowser(const QString& localFilePath) {
 
 void AppController::reloadLibrary() {
     auto cols = m_db->getCollections(m_showHidden, m_collectionSortMode, m_collectionSortReversed);
+    rebuildCollectionCaches(cols);
     auto matchedCols = m_galleryModel.rebuild(m_db, cols, m_searchFilter, m_starredOnly,
                                               m_showHidden, m_videosOnly, m_geotaggedOnly,
                                               m_mediaSortMode, m_mediaSortReversed);

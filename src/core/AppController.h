@@ -281,6 +281,10 @@ private:
     void syncCollageNodesVariant();
     void syncCollagePhotosVariant();
     void recordRecentMoveFolder(const QString& folderPath);
+    void rebuildCollectionCaches(const QVector<CollectionRecord>& cols);
+    void updateCachedCollectionCounts(const QHash<qint64, int>& affectedCounts);
+    void suppressWatchForMutation();
+    void scheduleWatchUnsuppress();
     QString settingsFilePath() const;
     void loadSettingsFromDisk();
     void writeSettingsToDisk() const;
@@ -294,6 +298,9 @@ private:
     CollectionTreeModel m_collectionModel;
     UnifiedGalleryModel m_galleryModel;
     MapClusterModel m_mapClusterModel;
+    QVariantList m_cachedAlbums;
+    QVariantList m_cachedDiskFolders;
+    QVariantList m_cachedExportableCollections;
     QVariantList m_selectionTray;
     QVariantList m_androidDevices;
     bool m_androidImportRunning = false;
@@ -334,6 +341,7 @@ private:
     QVector<QVector<MoveUndoEntry>> m_moveUndoStack;
     QTimer m_scanReloadTimer;
     QTimer m_idleThumbTimer;
+    QTimer m_watchUnsuppressTimer;
     int m_pendingDeletes = 0;
     QMutex m_metadataMutex;
     QCache<QString, QVariantMap> m_metadataCache;
