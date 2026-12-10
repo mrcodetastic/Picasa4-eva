@@ -117,6 +117,8 @@ bool DatabaseManager::runMigrations(QSqlDatabase& db) {
             is_starred INTEGER DEFAULT 0,
             is_hidden INTEGER DEFAULT 0,
             has_gps INTEGER DEFAULT 0,
+            gps_lat REAL DEFAULT 0.0,
+            gps_lon REAL DEFAULT 0.0,
             is_missing INTEGER DEFAULT 0,
             file_fingerprint TEXT DEFAULT '',
             edit_stack_json TEXT DEFAULT '{}',
@@ -142,29 +144,13 @@ bool DatabaseManager::runMigrations(QSqlDatabase& db) {
         R"(CREATE INDEX IF NOT EXISTS idx_collection_members_media ON collection_members(media_id);)",
         R"(CREATE INDEX IF NOT EXISTS idx_media_starred ON media_items(folder_collection_id) WHERE is_starred = 1 AND is_missing = 0;)",
         R"(CREATE INDEX IF NOT EXISTS idx_media_videos ON media_items(folder_collection_id) WHERE media_type = 1 AND is_missing = 0;)",
-        R"(CREATE INDEX IF NOT EXISTS idx_media_gps ON media_items(folder_collection_id) WHERE has_gps = 1 AND is_missing = 0;)"
+        R"(CREATE INDEX IF NOT EXISTS idx_media_gps ON media_items(folder_collection_id) WHERE has_gps = 1 AND is_missing = 0;)",
+        R"(CREATE INDEX IF NOT EXISTS idx_media_gps_coords ON media_items(gps_lat, gps_lon) WHERE has_gps = 1 AND is_missing = 0;)"
     };
 
     for (const auto& sql : statements) {
         if (!q.exec(sql)) {
             qWarning() << "Schema init failed:" << q.lastError().text() << "SQL:" << sql;
-            return false;
-        }
-    }
-
-    // Non-destructive column upgrade for existing v3 databases lacking metadata_json
-    bool hasMetadataJsonCol = false;
-    if (q.exec("PRAGMA table_info(media_items);")) {
-        while (q.next()) {
-            if (q.value(1).toString() == QLatin1String("metadata_json")) {
-                hasMetadataJsonCol = true;
-                break;
-            }
-        }
-    }
-    if (!hasMetadataJsonCol) {
-        if (!q.exec("ALTER TABLE media_items ADD COLUMN metadata_json TEXT DEFAULT '';")) {
-            qWarning() << "Failed to add metadata_json column:" << q.lastError().text();
             return false;
         }
     }
@@ -727,6 +713,8 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
                     width = CASE WHEN :w > 0 THEN :w ELSE width END,
                     height = CASE WHEN :h > 0 THEN :h ELSE height END,
                     has_gps = :gps,
+                    gps_lat = :glat,
+                    gps_lon = :glon,
                     file_fingerprint = CASE WHEN :fpHash != '' THEN :fpHash ELSE file_fingerprint END,
                     metadata_json = CASE
                         WHEN :mj != '' THEN :mj
@@ -744,6 +732,8 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
             upd.bindValue(":w", item.width);
             upd.bindValue(":h", item.height);
             upd.bindValue(":gps", item.hasGps ? 1 : 0);
+            upd.bindValue(":glat", item.hasGps ? item.gpsLat : 0.0);
+            upd.bindValue(":glon", item.hasGps ? item.gpsLon : 0.0);
             upd.bindValue(":fpHash", item.fileFingerprint);
             upd.bindValue(":mj", item.metadataJson);
             upd.bindValue(":id", existingId);
@@ -775,6 +765,8 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
                     width = CASE WHEN :w > 0 THEN :w ELSE width END,
                     height = CASE WHEN :h > 0 THEN :h ELSE height END,
                     has_gps = :gps,
+                    gps_lat = :glat,
+                    gps_lon = :glon,
                     metadata_json = CASE WHEN :mj != '' THEN :mj ELSE metadata_json END,
                     is_missing = 0
                 WHERE id = :id
@@ -787,6 +779,8 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
             reattach.bindValue(":w", item.width);
             reattach.bindValue(":h", item.height);
             reattach.bindValue(":gps", item.hasGps ? 1 : 0);
+            reattach.bindValue(":glat", item.hasGps ? item.gpsLat : 0.0);
+            reattach.bindValue(":glon", item.hasGps ? item.gpsLon : 0.0);
             reattach.bindValue(":mj", item.metadataJson);
             reattach.bindValue(":id", matchedId);
             if (reattach.exec()) {
@@ -800,8 +794,8 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
     q.prepare(R"(
         INSERT INTO media_items (folder_collection_id, filename, full_path, file_size, file_mtime,
                                  media_type, width, height, date_taken, avg_color, has_gps,
-                                 is_missing, file_fingerprint, metadata_json)
-        VALUES (:fc, :fn, :fp, :fs, :fm, :mt, :w, :h, :dt, :ac, :gps, 0, :fpHash, :mj)
+                                 gps_lat, gps_lon, is_missing, file_fingerprint, metadata_json)
+        VALUES (:fc, :fn, :fp, :fs, :fm, :mt, :w, :h, :dt, :ac, :gps, :glat, :glon, 0, :fpHash, :mj)
     )");
     q.bindValue(":fc", item.folderCollectionId);
     q.bindValue(":fn", item.filename);
@@ -814,6 +808,8 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
     q.bindValue(":dt", item.dateTaken);
     q.bindValue(":ac", static_cast<qint64>(item.avgColor));
     q.bindValue(":gps", item.hasGps ? 1 : 0);
+    q.bindValue(":glat", item.hasGps ? item.gpsLat : 0.0);
+    q.bindValue(":glon", item.hasGps ? item.gpsLon : 0.0);
     q.bindValue(":fpHash", item.fileFingerprint);
     q.bindValue(":mj", item.metadataJson);
     if (!q.exec()) {
@@ -941,11 +937,11 @@ QVector<MediaRecord> DatabaseManager::getMediaForCollection(qint64 collectionId,
     QString sql;
     if (collectionType == "folder") {
         sql = "SELECT id, folder_collection_id, full_path, filename, file_size, file_mtime, media_type, "
-              "width, height, date_taken, avg_color, rotation, is_starred, is_hidden, edit_stack_json, has_gps "
+              "width, height, date_taken, avg_color, rotation, is_starred, is_hidden, edit_stack_json, has_gps, gps_lat, gps_lon "
               "FROM media_items WHERE folder_collection_id = :cid ";
     } else {
         sql = "SELECT m.id, m.folder_collection_id, m.full_path, m.filename, m.file_size, m.file_mtime, m.media_type, "
-              "m.width, m.height, m.date_taken, m.avg_color, m.rotation, m.is_starred, m.is_hidden, m.edit_stack_json, m.has_gps "
+              "m.width, m.height, m.date_taken, m.avg_color, m.rotation, m.is_starred, m.is_hidden, m.edit_stack_json, m.has_gps, m.gps_lat, m.gps_lon "
               "FROM media_items m JOIN collection_members cm ON m.id = cm.media_id WHERE cm.collection_id = :cid ";
     }
 
@@ -997,7 +993,90 @@ QVector<MediaRecord> DatabaseManager::getMediaForCollection(qint64 collectionId,
             m.isHidden = q.value(13).toInt() != 0;
             m.editStackJson = q.value(14).toString();
             m.hasGps = q.value(15).toInt() != 0;
+            m.gpsLat = q.value(16).toDouble();
+            m.gpsLon = q.value(17).toDouble();
             res.push_back(m);
+        }
+    }
+    return res;
+}
+
+QVector<GeotaggedMediaPoint> DatabaseManager::getGeotaggedMedia(qint64 collectionId, const QString& collectionType,
+                                                                const QString& searchFilter, bool starredOnly,
+                                                                bool showHidden, bool videosOnly) {
+    QVector<GeotaggedMediaPoint> res;
+    QSqlDatabase db = openConnection("read");
+    QSqlQuery q(db);
+
+    QString sql;
+    if (collectionId > 0 && collectionType == "folder") {
+        sql = "SELECT m.id, m.folder_collection_id, COALESCE(c.name, ''), m.full_path, m.filename, "
+              "m.media_type, m.width, m.height, m.file_size, m.date_taken, m.file_mtime, m.rotation, "
+              "m.is_starred, m.is_hidden, m.edit_stack_json, m.gps_lat, m.gps_lon "
+              "FROM media_items m "
+              "LEFT JOIN collections c ON c.id = m.folder_collection_id "
+              "WHERE m.folder_collection_id = :cid ";
+    } else if (collectionId > 0) {
+        sql = "SELECT m.id, m.folder_collection_id, COALESCE(c.name, ''), m.full_path, m.filename, "
+              "m.media_type, m.width, m.height, m.file_size, m.date_taken, m.file_mtime, m.rotation, "
+              "m.is_starred, m.is_hidden, m.edit_stack_json, m.gps_lat, m.gps_lon "
+              "FROM media_items m "
+              "JOIN collection_members cm ON cm.media_id = m.id "
+              "LEFT JOIN collections c ON c.id = m.folder_collection_id "
+              "WHERE cm.collection_id = :cid ";
+    } else {
+        sql = "SELECT m.id, m.folder_collection_id, COALESCE(c.name, ''), m.full_path, m.filename, "
+              "m.media_type, m.width, m.height, m.file_size, m.date_taken, m.file_mtime, m.rotation, "
+              "m.is_starred, m.is_hidden, m.edit_stack_json, m.gps_lat, m.gps_lon "
+              "FROM media_items m "
+              "LEFT JOIN collections c ON c.id = m.folder_collection_id "
+              "WHERE 1=1 ";
+    }
+
+    sql += " AND m.is_missing = 0 AND m.has_gps = 1 AND (m.gps_lat != 0.0 OR m.gps_lon != 0.0) ";
+    if (!showHidden) {
+        sql += " AND m.is_hidden = 0 AND COALESCE(c.is_hidden, 0) = 0 ";
+    }
+    if (starredOnly) sql += " AND m.is_starred = 1 ";
+    if (videosOnly) sql += " AND m.media_type = 1 ";
+    const QString trimmed = searchFilter.trimmed();
+    if (!trimmed.isEmpty()) {
+        sql += " AND (m.filename LIKE :search OR COALESCE(c.name, '') LIKE :search) ";
+    }
+    sql += " ORDER BY m.date_taken DESC, m.id DESC;";
+
+    q.prepare(sql);
+    if (collectionId > 0) {
+        q.bindValue(":cid", collectionId);
+    }
+    if (!trimmed.isEmpty()) {
+        q.bindValue(":search", "%" + trimmed + "%");
+    }
+
+    if (q.exec()) {
+        while (q.next()) {
+            GeotaggedMediaPoint p;
+            p.id = q.value(0).toLongLong();
+            p.folderCollectionId = q.value(1).toLongLong();
+            p.collectionName = q.value(2).toString();
+            p.fullPath = q.value(3).toString();
+            p.filename = q.value(4).toString();
+            p.mediaType = q.value(5).toInt();
+            p.width = q.value(6).toInt();
+            p.height = q.value(7).toInt();
+            p.fileSize = q.value(8).toLongLong();
+            const qint64 dt = q.value(9).toLongLong();
+            const qint64 mt = q.value(10).toLongLong();
+            p.dateTaken = dt > 0 ? dt : mt;
+            p.rotation = q.value(11).toInt();
+            p.isStarred = q.value(12).toInt() != 0;
+            p.isHidden = q.value(13).toInt() != 0;
+            p.editStackJson = q.value(14).toString();
+            p.gpsLat = q.value(15).toDouble();
+            p.gpsLon = q.value(16).toDouble();
+            if (p.gpsLat >= -90.0 && p.gpsLat <= 90.0 && p.gpsLon >= -180.0 && p.gpsLon <= 180.0) {
+                res.push_back(std::move(p));
+            }
         }
     }
     return res;
@@ -1008,7 +1087,7 @@ MediaRecord DatabaseManager::getMediaById(qint64 mediaId) {
     QSqlDatabase db = openConnection("read");
     QSqlQuery q(db);
     q.prepare("SELECT id, folder_collection_id, full_path, filename, file_size, file_mtime, media_type, "
-              "width, height, date_taken, avg_color, rotation, is_starred, is_hidden, edit_stack_json, has_gps, metadata_json "
+              "width, height, date_taken, avg_color, rotation, is_starred, is_hidden, edit_stack_json, has_gps, gps_lat, gps_lon, metadata_json "
               "FROM media_items WHERE id = :id");
     q.bindValue(":id", mediaId);
     if (q.exec() && q.next()) {
@@ -1028,7 +1107,9 @@ MediaRecord DatabaseManager::getMediaById(qint64 mediaId) {
         m.isHidden = q.value(13).toInt() != 0;
         m.editStackJson = q.value(14).toString();
         m.hasGps = q.value(15).toInt() != 0;
-        m.metadataJson = q.value(16).toString();
+        m.gpsLat = q.value(16).toDouble();
+        m.gpsLon = q.value(17).toDouble();
+        m.metadataJson = q.value(18).toString();
     }
     return m;
 }
@@ -1039,7 +1120,7 @@ MediaRecord DatabaseManager::getMediaByPath(const QString& fullPath) {
     QSqlDatabase db = openConnection("read");
     QSqlQuery q(db);
     q.prepare("SELECT id, folder_collection_id, full_path, filename, file_size, file_mtime, media_type, "
-              "width, height, date_taken, avg_color, rotation, is_starred, is_hidden, edit_stack_json, has_gps, metadata_json "
+              "width, height, date_taken, avg_color, rotation, is_starred, is_hidden, edit_stack_json, has_gps, gps_lat, gps_lon, metadata_json "
               "FROM media_items WHERE full_path = :fp LIMIT 1");
     q.bindValue(":fp", QDir::cleanPath(fullPath));
     if (q.exec() && q.next()) {
@@ -1059,7 +1140,9 @@ MediaRecord DatabaseManager::getMediaByPath(const QString& fullPath) {
         m.isHidden = q.value(13).toInt() != 0;
         m.editStackJson = q.value(14).toString();
         m.hasGps = q.value(15).toInt() != 0;
-        m.metadataJson = q.value(16).toString();
+        m.gpsLat = q.value(16).toDouble();
+        m.gpsLon = q.value(17).toDouble();
+        m.metadataJson = q.value(18).toString();
     }
     return m;
 }
@@ -1152,6 +1235,21 @@ bool DatabaseManager::setMediaMetadataJson(qint64 mediaId, const QString& metada
     QSqlQuery q(db);
     q.prepare("UPDATE media_items SET metadata_json = :mj WHERE id = :id");
     q.bindValue(":mj", metadataJson);
+    q.bindValue(":id", mediaId);
+    return q.exec();
+}
+
+bool DatabaseManager::setMediaMetadataAndGps(qint64 mediaId, const QString& metadataJson,
+                                             bool hasGps, double gpsLat, double gpsLon) {
+    if (mediaId <= 0) return false;
+    QMutexLocker lock(&m_writeMutex);
+    QSqlDatabase db = openConnection("write");
+    QSqlQuery q(db);
+    q.prepare("UPDATE media_items SET metadata_json = :mj, has_gps = :gps, gps_lat = :glat, gps_lon = :glon WHERE id = :id");
+    q.bindValue(":mj", metadataJson);
+    q.bindValue(":gps", hasGps ? 1 : 0);
+    q.bindValue(":glat", hasGps ? gpsLat : 0.0);
+    q.bindValue(":glon", hasGps ? gpsLon : 0.0);
     q.bindValue(":id", mediaId);
     return q.exec();
 }

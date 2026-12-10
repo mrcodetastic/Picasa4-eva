@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QVariantMap>
 #include "db/DatabaseManager.h"
 
 struct TreeRow {
@@ -38,6 +39,7 @@ public:
     Q_INVOKABLE int rowIndexForCollection(qint64 collectionId) const;
     Q_INVOKABLE qint64 firstCollectionId() const;
     Q_INVOKABLE qint64 adjacentCollectionId(qint64 currentCollectionId, int delta) const;
+    Q_INVOKABLE QVariantMap collectionInfo(qint64 collectionId) const;
     void updateCollectionItemCount(qint64 collectionId, int newCount);
     void removeFolderTree(qint64 collectionId, const QString& folderPath);
 

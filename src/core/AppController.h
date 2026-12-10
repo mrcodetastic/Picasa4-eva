@@ -13,15 +13,16 @@
 #include "cache/MediaImageProvider.h"
 #include "models/CollectionTreeModel.h"
 #include "models/UnifiedGalleryModel.h"
+#include "models/MapClusterModel.h"
 #include "core/AndroidMtpImporter.h"
 #include "core/HtmlGalleryExporter.h"
 #include "collage/CollageEngine.h"
-#include <atomic>
 
 class AppController : public QObject {
     Q_OBJECT
     Q_PROPERTY(CollectionTreeModel* collectionModel READ collectionModel CONSTANT)
     Q_PROPERTY(UnifiedGalleryModel* galleryModel READ galleryModel CONSTANT)
+    Q_PROPERTY(MapClusterModel* mapClusterModel READ mapClusterModel CONSTANT)
     Q_PROPERTY(QVariantList watchedFolders READ watchedFolders NOTIFY watchedFoldersChanged)
     Q_PROPERTY(QVariantList albums READ albums NOTIFY albumsChanged)
     Q_PROPERTY(QVariantList diskFolders READ diskFolders NOTIFY albumsChanged)
@@ -74,6 +75,7 @@ public:
 
     CollectionTreeModel* collectionModel() { return &m_collectionModel; }
     UnifiedGalleryModel* galleryModel() { return &m_galleryModel; }
+    MapClusterModel* mapClusterModel() { return &m_mapClusterModel; }
     QVariantList watchedFolders() const;
     QVariantList albums() const;
     QVariantList diskFolders() const;
@@ -236,6 +238,13 @@ public:
     Q_INVOKABLE QUrl defaultCollageSaveFolderUrl() const;
     Q_INVOKABLE QString defaultCollageFilename() const;
 
+    // Map View
+    Q_INVOKABLE QVariantMap loadMapData(const QString& scope, qint64 collectionId = 0,
+                                        const QString& collectionType = {},
+                                        bool starredOnly = false, bool videosOnly = false,
+                                        bool showHidden = false, const QString& searchFilter = {});
+    Q_INVOKABLE void clearMapData();
+
     // Persistent UI Settings (stored as settings.json in database folder)
     Q_INVOKABLE QVariantMap loadUiSettings() const;
     Q_INVOKABLE void saveUiSettings(const QVariantMap& patch);
@@ -284,6 +293,7 @@ private:
     HtmlGalleryExporter m_htmlExporter;
     CollectionTreeModel m_collectionModel;
     UnifiedGalleryModel m_galleryModel;
+    MapClusterModel m_mapClusterModel;
     QVariantList m_selectionTray;
     QVariantList m_androidDevices;
     bool m_androidImportRunning = false;

@@ -616,6 +616,7 @@ void AppController::rotateMedia(qint64 mediaId, int deltaDegrees) {
     const int nextRot = (((rec.rotation + deltaDegrees) % 360) + 360) % 360;
     m_db->setMediaRotation(mediaId, nextRot);
     m_galleryModel.updateMediaProperty(mediaId, "rotation", nextRot);
+    m_mapClusterModel.updateMediaProperty(mediaId, "rotation", nextRot);
 }
 
 void AppController::toggleStar(qint64 mediaId, bool currentStarred) {
@@ -626,8 +627,10 @@ void AppController::toggleStar(qint64 mediaId, bool currentStarred) {
         for (auto it = affected.cbegin(); it != affected.cend(); ++it) {
             m_collectionModel.updateCollectionItemCount(it.key(), it.value());
         }
+        m_mapClusterModel.removeMediaByIds({mediaId});
     } else {
         m_galleryModel.updateMediaProperty(mediaId, "isStarred", nextStarred);
+        m_mapClusterModel.updateMediaProperty(mediaId, "isStarred", nextStarred);
     }
 }
 
@@ -638,14 +641,17 @@ void AppController::hideMedia(qint64 mediaId, bool hidden) {
         for (auto it = affected.cbegin(); it != affected.cend(); ++it) {
             m_collectionModel.updateCollectionItemCount(it.key(), it.value());
         }
+        m_mapClusterModel.removeMediaByIds({mediaId});
     } else {
         m_galleryModel.updateMediaProperty(mediaId, "isHidden", hidden);
+        m_mapClusterModel.updateMediaProperty(mediaId, "isHidden", hidden);
     }
 }
 
 void AppController::saveEditStack(qint64 mediaId, const QString& editJson) {
     m_db->setMediaEditStack(mediaId, editJson);
     m_galleryModel.updateMediaProperty(mediaId, "editStackJson", editJson);
+    m_mapClusterModel.updateMediaProperty(mediaId, "editStackJson", editJson);
 }
 
 void AppController::locateOnDisk(const QString& fullPath) {
@@ -701,7 +707,7 @@ QVariantMap AppController::getMediaMetadata(const QString& fullPath, int mediaTy
     QVariantMap baseline = MediaMetadataReader::buildMetadataFromCache(
         fullPath, effectiveType, rec.fileSize, rec.fileMtime,
         rec.width, rec.height, rec.dateTaken, rec.hasGps,
-        rec.metadataJson, &isComplete);
+        rec.metadataJson, &isComplete, rec.gpsLat, rec.gpsLon);
 
     if (isComplete) {
         QMutexLocker lock(&m_metadataMutex);
@@ -733,7 +739,12 @@ QVariantMap AppController::getMediaMetadata(const QString& fullPath, int mediaTy
             const QVariantMap fullMeta = MediaMetadataReader::readMetadata(fullPath, effectiveType);
             if (!m_shuttingDown.load(std::memory_order_acquire)) {
                 if (db && mediaId > 0) {
-                    db->setMediaMetadataJson(mediaId, MediaMetadataReader::serializeMetadataJson(fullMeta));
+                    const bool metaHasGps = fullMeta.value("hasGps", false).toBool();
+                    const double metaLat = fullMeta.value("gpsLat", 0.0).toDouble();
+                    const double metaLon = fullMeta.value("gpsLon", 0.0).toDouble();
+                    db->setMediaMetadataAndGps(mediaId,
+                                               MediaMetadataReader::serializeMetadataJson(fullMeta),
+                                               metaHasGps, metaLat, metaLon);
                 }
                 {
                     QMutexLocker lock(&m_metadataMutex);
@@ -800,6 +811,7 @@ void AppController::deleteItemsFromDisk(const QVariantList& items) {
     for (auto it = affectedCollections.cbegin(); it != affectedCollections.cend(); ++it) {
         m_collectionModel.updateCollectionItemCount(it.key(), it.value());
     }
+    m_mapClusterModel.removeMediaByIds(targetIds);
 
     const int total = targets.size();
     const QString singleName = targets.first().fileName;
@@ -2257,4 +2269,80 @@ QUrl AppController::defaultCollageSaveFolderUrl() const {
 QString AppController::defaultCollageFilename() const {
     return QStringLiteral("Collage_%1.jpg")
         .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HHmmss")));
+}
+
+QVariantMap AppController::loadMapData(const QString& scope, qint64 collectionId,
+                                       const QString& collectionType,
+                                       bool starredOnly, bool videosOnly,
+                                       bool showHidden, const QString& searchFilter) {
+    QVector<GeotaggedMediaPoint> points;
+    if (scope == QLatin1String("tray")) {
+        QSet<qint64> seen;
+        const QString trimmed = searchFilter.trimmed();
+        for (const auto& v : m_selectionTray) {
+            const QVariantMap m = v.toMap();
+            const qint64 id = m.value(QStringLiteral("id")).toLongLong();
+            if (id <= 0 || seen.contains(id)) continue;
+            seen.insert(id);
+
+            bool hasGps = m.value(QStringLiteral("hasGps")).toBool();
+            double lat = m.value(QStringLiteral("gpsLat")).toDouble();
+            double lon = m.value(QStringLiteral("gpsLon")).toDouble();
+            MediaRecord dbRec;
+            if ((!hasGps || (lat == 0.0 && lon == 0.0)) && m_db) {
+                dbRec = m_db->getMediaById(id);
+                if (dbRec.id > 0 && dbRec.hasGps) {
+                    hasGps = true;
+                    lat = dbRec.gpsLat;
+                    lon = dbRec.gpsLon;
+                }
+            }
+            if (!hasGps || (lat == 0.0 && lon == 0.0)) continue;
+
+            const bool isStarred = dbRec.id > 0 ? dbRec.isStarred : m.value(QStringLiteral("isStarred")).toBool();
+            const bool isHidden = dbRec.id > 0 ? dbRec.isHidden : m.value(QStringLiteral("isHidden")).toBool();
+            const int mediaType = dbRec.id > 0 ? dbRec.mediaType : m.value(QStringLiteral("mediaType")).toInt();
+            const QString filename = m.value(QStringLiteral("filename")).toString();
+            const QString colName = m.value(QStringLiteral("collectionName")).toString();
+
+            if (!showHidden && isHidden) continue;
+            if (starredOnly && !isStarred) continue;
+            if (videosOnly && mediaType != 1) continue;
+            if (!trimmed.isEmpty() && !filename.contains(trimmed, Qt::CaseInsensitive)
+                && !colName.contains(trimmed, Qt::CaseInsensitive)) {
+                continue;
+            }
+
+            GeotaggedMediaPoint p;
+            p.id = id;
+            p.folderCollectionId = dbRec.id > 0 ? dbRec.folderCollectionId : m.value(QStringLiteral("collectionId")).toLongLong();
+            p.collectionName = colName;
+            p.fullPath = m.value(QStringLiteral("fullPath")).toString();
+            p.filename = filename;
+            p.mediaType = mediaType;
+            p.width = m.value(QStringLiteral("width")).toInt();
+            p.height = m.value(QStringLiteral("height")).toInt();
+            p.fileSize = m.value(QStringLiteral("fileSize")).toLongLong();
+            p.dateTaken = m.value(QStringLiteral("dateTaken")).toLongLong();
+            p.rotation = dbRec.id > 0 ? dbRec.rotation : m.value(QStringLiteral("rotation")).toInt();
+            p.isStarred = isStarred;
+            p.isHidden = isHidden;
+            p.editStackJson = dbRec.id > 0 ? dbRec.editStackJson : m.value(QStringLiteral("editStackJson")).toString();
+            p.gpsLat = lat;
+            p.gpsLon = lon;
+            points.push_back(std::move(p));
+        }
+    } else if (m_db) {
+        const qint64 effectiveColId = (scope == QLatin1String("collection") && collectionId > 0) ? collectionId : 0;
+        const QString effectiveColType = effectiveColId > 0 ? collectionType : QString();
+        points = m_db->getGeotaggedMedia(effectiveColId, effectiveColType, searchFilter,
+                                         starredOnly, showHidden, videosOnly);
+    }
+
+    m_mapClusterModel.setPoints(std::move(points));
+    return m_mapClusterModel.activeBounds();
+}
+
+void AppController::clearMapData() {
+    m_mapClusterModel.clear();
 }

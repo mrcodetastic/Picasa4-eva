@@ -745,6 +745,10 @@ MediaMetadataReader::ScanMetadata MediaMetadataReader::readScanMetadata(const QS
         QVariantMap exif;
         parseExifFromFile(fullPath, exif);
         result.hasGps = exif.value("hasGps", false).toBool();
+        if (result.hasGps) {
+            result.gpsLat = exif.value("gpsLat", 0.0).toDouble();
+            result.gpsLon = exif.value("gpsLon", 0.0).toDouble();
+        }
         captureDt = extractExifDateTime(exif);
 
         const QString make = exif.value("cameraMake").toString();
@@ -758,7 +762,14 @@ MediaMetadataReader::ScanMetadata MediaMetadataReader::readScanMetadata(const QS
         }
         result.metadataJson = serializeMetadataJson(exif);
     } else {
-        result.hasGps = hasEmbeddedGps(fullPath, mediaType);
+        QVariantMap videoGps;
+        if (parseVideoGpsFromFile(fullPath, videoGps)) {
+            result.hasGps = true;
+            result.gpsLat = videoGps.value("gpsLat", 0.0).toDouble();
+            result.gpsLon = videoGps.value("gpsLon", 0.0).toDouble();
+        } else {
+            result.hasGps = false;
+        }
         captureDt = parseVideoDateFromFile(fullPath);
     }
 
@@ -801,7 +812,8 @@ QVariantMap MediaMetadataReader::buildMetadataFromCache(const QString& fullPath,
                                                         qint64 fileSize, qint64 fileMtime,
                                                         int width, int height, qint64 dateTaken,
                                                         bool hasGps, const QString& metadataJson,
-                                                        bool* isCompleteOut) {
+                                                        bool* isCompleteOut,
+                                                        double gpsLat, double gpsLon) {
     QVariantMap out;
     const QString cleanPath = QDir::cleanPath(fullPath);
     const int lastSlash = cleanPath.lastIndexOf('/');
@@ -836,6 +848,11 @@ QVariantMap MediaMetadataReader::buildMetadataFromCache(const QString& fullPath,
         out["dimensions"] = QString("%1x%2 pixels").arg(width).arg(height);
     }
     out["hasGps"] = hasGps;
+    if (hasGps && (gpsLat != 0.0 || gpsLon != 0.0)) {
+        out["gpsLat"] = gpsLat;
+        out["gpsLon"] = gpsLon;
+        out["gpsText"] = QString("%1, %2").arg(gpsLat, 0, 'f', 5).arg(gpsLon, 0, 'f', 5);
+    }
 
     bool complete = false;
     if (!metadataJson.isEmpty()) {

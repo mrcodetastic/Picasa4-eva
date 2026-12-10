@@ -124,6 +124,21 @@ qint64 CollectionTreeModel::adjacentCollectionId(qint64 currentCollectionId, int
     return currentCollectionId;
 }
 
+QVariantMap CollectionTreeModel::collectionInfo(qint64 collectionId) const {
+    QVariantMap m;
+    const int idx = m_collectionRowMap.value(collectionId, -1);
+    if (idx < 0 || idx >= m_rows.size() || m_rows[idx].isSectionHeader) {
+        return m;
+    }
+    const auto& c = m_rows[idx].collection;
+    m["id"] = c.id;
+    m["type"] = c.type;
+    m["name"] = c.name;
+    m["sourcePath"] = c.sourcePath;
+    m["itemCount"] = c.itemCount;
+    return m;
+}
+
 void CollectionTreeModel::updateCollectionItemCount(qint64 collectionId, int newCount) {
     int idx = m_collectionRowMap.value(collectionId, -1);
     if (idx < 0 || idx >= m_rows.size()) return;

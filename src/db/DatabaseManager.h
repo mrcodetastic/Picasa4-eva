@@ -42,10 +42,31 @@ struct MediaRecord {
     bool isStarred = false;
     bool isHidden = false;
     bool hasGps = false;
+    double gpsLat = 0.0;
+    double gpsLon = 0.0;
     bool isMissing = false;
     QString fileFingerprint;
     QString editStackJson;
     QString metadataJson;
+};
+
+struct GeotaggedMediaPoint {
+    qint64 id = 0;
+    qint64 folderCollectionId = 0;
+    QString collectionName;
+    QString fullPath;
+    QString filename;
+    int mediaType = 0;
+    int width = 0;
+    int height = 0;
+    qint64 fileSize = 0;
+    qint64 dateTaken = 0;
+    int rotation = 0;
+    bool isStarred = false;
+    bool isHidden = false;
+    QString editStackJson;
+    double gpsLat = 0.0;
+    double gpsLon = 0.0;
 };
 
 struct FilteredCollectionCount {
@@ -70,7 +91,7 @@ struct ExistingMediaInfo {
 class DatabaseManager : public QObject {
     Q_OBJECT
 public:
-    static constexpr int CURRENT_SCHEMA_VERSION = 3;
+    static constexpr int CURRENT_SCHEMA_VERSION = 4;
 
     explicit DatabaseManager(QObject* parent = nullptr);
     ~DatabaseManager();
@@ -115,6 +136,9 @@ public:
                                                const QString& searchFilter = {}, bool starredOnly = false,
                                                bool showHidden = false, int sortMode = 0, bool sortDesc = false,
                                                bool videosOnly = false, bool geotaggedOnly = false);
+    QVector<GeotaggedMediaPoint> getGeotaggedMedia(qint64 collectionId = 0, const QString& collectionType = {},
+                                                   const QString& searchFilter = {}, bool starredOnly = false,
+                                                   bool showHidden = false, bool videosOnly = false);
     MediaRecord getMediaById(qint64 mediaId);
     MediaRecord getMediaByPath(const QString& fullPath);
     int getTotalIndexedMediaCount();
@@ -130,6 +154,8 @@ public:
     bool setMediaHidden(qint64 mediaId, bool hidden);
     bool setMediaEditStack(qint64 mediaId, const QString& editStackJson);
     bool setMediaMetadataJson(qint64 mediaId, const QString& metadataJson);
+    bool setMediaMetadataAndGps(qint64 mediaId, const QString& metadataJson,
+                                bool hasGps, double gpsLat, double gpsLon);
     bool deleteMediaRecord(qint64 mediaId);
 
 private:

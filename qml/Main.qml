@@ -21,10 +21,47 @@ ApplicationWindow {
     property var lastSelectedItem: null
     property var activeMediaItem: editOverlay.visible && editOverlay.currentItem
                                   ? editOverlay.currentItem
-                                  : (lastSelectedItem
-                                     ? lastSelectedItem
-                                     : (appController.selectionTray.length > 0 ? appController.selectionTray[appController.selectionTray.length - 1] : null))
+                                  : (mapOverlay.visible && mapOverlay.selectedFilmstripItem
+                                     ? mapOverlay.selectedFilmstripItem
+                                     : (lastSelectedItem
+                                        ? lastSelectedItem
+                                        : (appController.selectionTray.length > 0 ? appController.selectionTray[appController.selectionTray.length - 1] : null)))
     property var activeMetadata: ({})
+    property var selectedGeoPins: {
+        var pins = []
+        var activeId = activeMediaItem ? activeMediaItem.id : -1
+        if (!editOverlay.visible && !mapOverlay.visible && selectedItemsList && selectedItemsList.length > 1) {
+            for (var i = 0; i < selectedItemsList.length; ++i) {
+                var it = selectedItemsList[i]
+                if (it && it.hasGps && (it.gpsLat !== 0 || it.gpsLon !== 0)) {
+                    pins.push({
+                        lat: Number(it.gpsLat),
+                        lon: Number(it.gpsLon),
+                        active: it.id === activeId,
+                        label: it.filename || ""
+                    })
+                }
+            }
+        }
+        if (pins.length === 0 && activeMetadata && activeMetadata.hasGps
+            && (activeMetadata.gpsLat || activeMetadata.gpsLon)) {
+            pins.push({
+                lat: Number(activeMetadata.gpsLat),
+                lon: Number(activeMetadata.gpsLon),
+                active: true,
+                label: activeMetadata.filename || ""
+            })
+        } else if (pins.length === 0 && activeMediaItem && activeMediaItem.hasGps
+                   && (activeMediaItem.gpsLat !== 0 || activeMediaItem.gpsLon !== 0)) {
+            pins.push({
+                lat: Number(activeMediaItem.gpsLat),
+                lon: Number(activeMediaItem.gpsLon),
+                active: true,
+                label: activeMediaItem.filename || ""
+            })
+        }
+        return pins
+    }
 
     function refreshActiveMetadata() {
         if (!inspectorVisible || !activeMediaItem || !activeMediaItem.fullPath) {
@@ -1361,8 +1398,8 @@ ApplicationWindow {
                                 "• <b>Shift+M</b>: Quick-repeat move to the last destination folder.<br/>" +
                                 "• <b>Drag &amp; Drop</b>: Drag selected thumbnail(s) onto any folder in the left sidebar.<br/>" +
                                 "• <b>Ctrl+D</b>: Move selected item(s) to the Recycle Bin / Trash.<br/>" +
-                                "• <b>Ctrl+Z</b>: Undo the last disk move (including <b>Organize by Date</b>).<br/>" +
-                                "• <b>Right-click any folder</b> for <i>Rename</i>, <i>Merge into Folder</i>, <i>Organize by Date</i>, <i>Go to Folder on Disk</i>, or <i>Delete Folder</i>.<br/><br/>" +
+                                "• <b>Ctrl+Z</b>: Undo the last disk move (including <b>Split Selected Folder by Date</b>).<br/>" +
+                                "• <b>Right-click any folder</b> for <i>Rename</i>, <i>Merge into Folder</i>, <i>Go to Folder on Disk</i>, or <i>Delete Folder</i> (and <b>Tools → Split Selected Folder by Date</b> to group files into date subfolders).<br/><br/>" +
                                 "<b>3. Edit View (Photo &amp; Video Viewer)</b><br/>" +
                                 "• <b>Double-click</b>, <b>Enter</b>, or <b>Ctrl+3</b> to open Edit View; <b>Esc</b> to return to the library.<br/>" +
                                 "• <b>Left / Right Arrows</b> or <b>Ctrl + Mouse Wheel</b> (up = next, down = previous) to step through photos and videos.<br/>" +
@@ -1371,7 +1408,7 @@ ApplicationWindow {
                                 "• <b>Ctrl+Z</b> undoes the last image edit (or last disk move).<br/><br/>" +
                                 "<b>4. Albums, View &amp; App Shortcuts</b><br/>" +
                                 "• <b>Ctrl+N</b>: New Album &nbsp;&nbsp;• <b>Ctrl+Shift+S</b>: Export Selection Tray &nbsp;&nbsp;• <b>F1</b>: Help Guide<br/>" +
-                                "• <b>Ctrl+1 / Ctrl+2</b>: Small / Normal thumbnails &nbsp;&nbsp;• <b>Ctrl++ / Ctrl+-</b>: Increase / Decrease UI font size<br/>" +
+                                "• <b>Ctrl+1 / Ctrl+2</b>: Small / Normal thumbnails &nbsp;&nbsp;• <b>Ctrl+4</b>: OpenStreetMap Photo Map View &nbsp;&nbsp;• <b>Ctrl++ / Ctrl+-</b>: Increase / Decrease UI font size<br/>" +
                                 "• The top-right search bar filters both <b>collection/album titles</b> and filenames, alongside quick filters for <b>Videos</b>, <b>Starred</b>, and <b>Location (GPS)</b>.<br/><br/>" +
                                 "<b>5. Moving Libraries Without Losing Metadata</b><br/>" +
                                 "• Open <b>Tools → Folder Manager</b> and click <b>Relocate...</b> to move a watched folder (e.g. C:\\photos → D:\\photos2) instantaneously with zero re-scan.<br/>" +
@@ -1553,7 +1590,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "PgDown"
         context: Qt.WindowShortcut
-        enabled: !editOverlay.visible && !searchBox.activeFocus
+        enabled: !editOverlay.visible && !mapOverlay.visible && !searchBox.activeFocus
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
                  && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
@@ -1564,7 +1601,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "PgUp"
         context: Qt.WindowShortcut
-        enabled: !editOverlay.visible && !searchBox.activeFocus
+        enabled: !editOverlay.visible && !mapOverlay.visible && !searchBox.activeFocus
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
                  && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
@@ -1578,15 +1615,21 @@ ApplicationWindow {
         enabled: galleryView.autoscrollActive
                  || (!editOverlay.visible && !searchBox.activeFocus
                      && !newAlbumDialog.opened && !renameCollectionDialog.opened
-                 && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
+                     && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                      && !folderManagerDialog.opened && !androidImportDialog.opened
                      && !helpGuideDialog.opened && !aboutDialog.opened
                      && !moveToFolderDialog.opened && !createSubfolderDialog.opened
                      && !deleteFolderConfirmDialog.opened && !organizeByDateDialog.opened
-                     && window.selectedItemsList.length > 0)
+                     && (mapOverlay.visible || window.selectedItemsList.length > 0))
         onActivated: {
             if (galleryView.autoscrollActive) {
                 galleryView.stopAutoscroll()
+            } else if (mapOverlay.visible) {
+                if (mapOverlay.hasOpenFilmstrip) {
+                    mapOverlay.dismissFilmstrip()
+                } else {
+                    mapOverlay.close()
+                }
             } else {
                 window.selectedIds = ({})
                 window.selectedItemsList = []
@@ -1598,7 +1641,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+D"
         context: Qt.WindowShortcut
-        enabled: !editOverlay.visible && !searchBox.activeFocus
+        enabled: !editOverlay.visible && !mapOverlay.visible && !searchBox.activeFocus
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
                  && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
@@ -1618,7 +1661,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+M"
         context: Qt.WindowShortcut
-        enabled: !editOverlay.visible && !searchBox.activeFocus
+        enabled: !editOverlay.visible && !mapOverlay.visible && !searchBox.activeFocus
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
                  && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
@@ -1632,7 +1675,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+Shift+M"
         context: Qt.WindowShortcut
-        enabled: !editOverlay.visible && !searchBox.activeFocus
+        enabled: !editOverlay.visible && !mapOverlay.visible && !searchBox.activeFocus
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
                  && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
@@ -1646,7 +1689,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Shift+M"
         context: Qt.WindowShortcut
-        enabled: !editOverlay.visible && !searchBox.activeFocus
+        enabled: !editOverlay.visible && !mapOverlay.visible && !searchBox.activeFocus
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
                  && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
@@ -1671,7 +1714,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+Z"
         context: Qt.WindowShortcut
-        enabled: !editOverlay.visible && !searchBox.activeFocus
+        enabled: !editOverlay.visible && !mapOverlay.visible && !searchBox.activeFocus
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
                  && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
@@ -1685,7 +1728,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+A"
         context: Qt.WindowShortcut
-        enabled: !editOverlay.visible && !searchBox.activeFocus
+        enabled: !editOverlay.visible && !mapOverlay.visible && !searchBox.activeFocus
                  && !newAlbumDialog.opened && !renameCollectionDialog.opened
                  && !setCollectionDateDialog.opened && !editDescriptionDialog.opened
                  && !folderManagerDialog.opened && !androidImportDialog.opened
@@ -1761,6 +1804,28 @@ ApplicationWindow {
                 enabled: !!window.activeMediaItem
                 onTriggered: if (window.activeMediaItem) editOverlay.openItem(window.activeMediaItem)
             }
+            Action {
+                text: qsTr("Map View")
+                shortcut: "Ctrl+4"
+                checkable: true
+                checked: mapOverlay.visible
+                onTriggered: {
+                    if (mapOverlay.visible) {
+                        mapOverlay.close()
+                    } else {
+                        editOverlay.visible = false
+                        var colInfo = window.lastCollectionId > 0
+                            ? appController.collectionModel.collectionInfo(window.lastCollectionId)
+                            : null
+                        if (colInfo && colInfo.id > 0) {
+                            mapOverlay.collectionId = colInfo.id
+                            mapOverlay.collectionType = colInfo.type || "folder"
+                            mapOverlay.collectionName = colInfo.name || ""
+                        }
+                        mapOverlay.openAll()
+                    }
+                }
+            }
             MenuSeparator {}
             Action {
                 text: qsTr("Properties")
@@ -1790,7 +1855,7 @@ ApplicationWindow {
                     onTriggered: window.thumbnailCaptionMode = "none"
                 }
                 Action {
-                    text: qsTr("Date & Time")
+                    text: qsTr("Date and Time")
                     checkable: true
                     checked: window.thumbnailCaptionMode === "datetime"
                     onTriggered: window.thumbnailCaptionMode = "datetime"
@@ -1936,13 +2001,38 @@ ApplicationWindow {
             }
         }
         Menu {
+            id: toolsMenu
             title: qsTr("&Tools")
             width: implicitWidth + 25
+            property var selectedFolder: null
+
+            onAboutToShow: {
+                var info = window.lastCollectionId > 0
+                    ? appController.collectionModel.collectionInfo(window.lastCollectionId)
+                    : null
+                if (info && info.type === "folder" && info.sourcePath && info.sourcePath.length > 0 && info.itemCount > 0) {
+                    selectedFolder = info
+                } else {
+                    selectedFolder = null
+                }
+            }
+
             Action { text: qsTr("Folder Manager"); onTriggered: folderManagerDialog.open() }
             Action { text: qsTr("Import from Android..."); onTriggered: androidImportDialog.open() }
             Action {
                 text: qsTr("Export to HTML File...")
                 onTriggered: exportHtmlDialog.openForCollection(window.lastCollectionId)
+            }
+            Action {
+                text: qsTr("Split Selected Folder by Date...")
+                enabled: toolsMenu.selectedFolder !== null
+                onTriggered: {
+                    if (toolsMenu.selectedFolder) {
+                        organizeByDateDialog.openForFolder(toolsMenu.selectedFolder.id,
+                                                           toolsMenu.selectedFolder.name,
+                                                           toolsMenu.selectedFolder.sourcePath)
+                    }
+                }
             }
             Action { text: qsTr("Rescan All Folders"); onTriggered: appController.rescanAll() }
             MenuSeparator {}
@@ -2207,6 +2297,37 @@ ApplicationWindow {
                 checked: appController.geotaggedOnly
                 activeFocusOnTab: false
                 onToggled: appController.geotaggedOnly = checked
+            }
+            ToolButton {
+                id: mapViewToggleBtn
+                text: qsTr("🗺 Map")
+                ToolTip.text: qsTr("Open interactive photo Map View (Ctrl+4)")
+                ToolTip.visible: hovered
+                checkable: true
+                checked: mapOverlay.visible
+                activeFocusOnTab: false
+                onClicked: {
+                    if (mapOverlay.visible) {
+                        mapOverlay.close()
+                    } else {
+                        editOverlay.visible = false
+                        var colInfo = window.lastCollectionId > 0
+                            ? appController.collectionModel.collectionInfo(window.lastCollectionId)
+                            : null
+                        if (colInfo && colInfo.id > 0) {
+                            mapOverlay.collectionId = colInfo.id
+                            mapOverlay.collectionType = colInfo.type || "folder"
+                            mapOverlay.collectionName = colInfo.name || ""
+                        }
+                        mapOverlay.openAll()
+                    }
+                }
+                background: Rectangle {
+                    radius: 4
+                    color: mapViewToggleBtn.checked ? "#dbeafe" : (mapViewToggleBtn.hovered ? "#e2e8f0" : "transparent")
+                    border.color: mapViewToggleBtn.checked ? "#60a5fa" : "transparent"
+                    border.width: 1
+                }
             }
 
             ToolSeparator {}
@@ -2575,6 +2696,7 @@ ApplicationWindow {
                                 editOverlay.visible = false
                                 window.lastCollectionId = model.collectionId
                                 window.scheduleSaveSettings()
+                                mapOverlay.syncActiveCollection(model.collectionId, model.collectionType, model.name)
                                 galleryView.scrollToCollection(model.collectionId)
                             }
                         }
@@ -3161,10 +3283,33 @@ ApplicationWindow {
                                 visible: (model.description || "").trim().length === 0
                                 Layout.fillWidth: true
                             }
+
+                            ToolButton {
+                                id: headerMapBtn
+                                visible: (model.itemCount || 0) > 0
+                                text: qsTr("🗺 Map")
+                                font.pixelSize: Math.round(11 * appController.uiFontScale)
+                                ToolTip.text: qsTr("Show geotagged items from this collection on map")
+                                ToolTip.visible: hovered
+                                Layout.alignment: Qt.AlignVCenter
+                                z: 5
+                                onClicked: {
+                                    editOverlay.visible = false
+                                    window.lastCollectionId = model.collectionId
+                                    mapOverlay.openForCollection(model.collectionId, model.collectionType, model.title)
+                                }
+                                background: Rectangle {
+                                    radius: 4
+                                    color: headerMapBtn.hovered ? "#dbeafe" : "transparent"
+                                    border.color: headerMapBtn.hovered ? "#93c5fd" : "transparent"
+                                    border.width: 1
+                                }
+                            }
                         }
 
                         MouseArea {
                             anchors.fill: parent
+                            z: -1
                             acceptedButtons: Qt.RightButton
                             onClicked: function(mouse) {
                                 if (mouse.button === Qt.RightButton) {
@@ -3631,6 +3776,62 @@ ApplicationWindow {
                 }
             }
 
+            // Interactive OpenStreetMap Photo Map View (keeps left collections pane visible; EditViewOverlay opens above it)
+            MapViewOverlay {
+                id: mapOverlay
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.rightMargin: (window.inspectorVisible && window.inspectorPinned) ? inspectorOverlay.width : 0
+                z: 8
+                onVisibleChanged: {
+                    if (visible) galleryView.stopAllScrolling()
+                    appController.setIdleThumbnailsPaused(visible || editOverlay.visible || collageOverlay.visible)
+                }
+                onItemSelected: function(item) {
+                    if (item && item.id !== undefined) {
+                        var nextIds = {}
+                        nextIds[item.id] = true
+                        window.selectedIds = nextIds
+                        window.selectedItemsList = [item]
+                        window.lastSelectedItem = item
+                        if (item.collectionId) {
+                            window.lastCollectionId = item.collectionId
+                        }
+                    }
+                }
+                onOpenInEditRequested: function(item) {
+                    if (item) {
+                        editOverlay.openItem(item)
+                    }
+                }
+                onShowInGalleryRequested: function(item) {
+                    if (item && item.id !== undefined) {
+                        mapOverlay.close()
+                        var nextIds = {}
+                        nextIds[item.id] = true
+                        window.selectedIds = nextIds
+                        window.selectedItemsList = [item]
+                        window.lastSelectedItem = item
+                        if (item.collectionId) {
+                            window.lastCollectionId = item.collectionId
+                        }
+                        galleryView.ensureMediaVisible(item.id)
+                        galleryView.forceActiveFocus()
+                    }
+                }
+                onContextMenuRequested: function(item) {
+                    if (item) {
+                        contextMenu.targetItem = item
+                        contextMenu.popup()
+                    }
+                }
+                onClosed: {
+                    galleryView.forceActiveFocus()
+                }
+            }
+
             // Non-Destructive Media Viewer & Editor (keeps left collections pane visible)
             EditViewOverlay {
                 id: editOverlay
@@ -3650,7 +3851,7 @@ ApplicationWindow {
                                   && !exportHtmlDialog.opened && !collageOverlay.visible
                 onVisibleChanged: {
                     if (visible) galleryView.stopAllScrolling()
-                    appController.setIdleThumbnailsPaused(visible)
+                    appController.setIdleThumbnailsPaused(visible || mapOverlay.visible || collageOverlay.visible)
                 }
                 onItemChanged: function(item) {
                     if (item && item.id !== undefined) {
@@ -3879,8 +4080,10 @@ ApplicationWindow {
                         }
                     }
 
-                    // 1: Location (Embedded OpenStreetMap)
+                    // 1: Location (Embedded OpenStreetMap — supports single & multi-selection pins)
                     Item {
+                        id: locationTabItem
+                        readonly property bool hasAnyGeoPin: window.selectedGeoPins.length > 0
                         ColumnLayout {
                             anchors.fill: parent
                             spacing: 0
@@ -3888,16 +4091,20 @@ ApplicationWindow {
                             OsmMapView {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                visible: !!window.activeMetadata.hasGps
-                                hasLocation: !!window.activeMetadata.hasGps
-                                latitude: window.activeMetadata.gpsLat || 0.0
-                                longitude: window.activeMetadata.gpsLon || 0.0
+                                visible: locationTabItem.hasAnyGeoPin
+                                hasLocation: locationTabItem.hasAnyGeoPin
+                                pins: window.selectedGeoPins
+                                latitude: window.selectedGeoPins.length > 0 ? window.selectedGeoPins[0].lat : 0.0
+                                longitude: window.selectedGeoPins.length > 0 ? window.selectedGeoPins[0].lon : 0.0
+                                recenterTooltip: window.selectedGeoPins.length > 1
+                                                 ? qsTr("Fit selected locations")
+                                                 : qsTr("Re-center on photo")
                             }
 
                             Item {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                visible: !window.activeMetadata.hasGps
+                                visible: !locationTabItem.hasAnyGeoPin
 
                                 ColumnLayout {
                                     anchors.centerIn: parent
@@ -3909,16 +4116,24 @@ ApplicationWindow {
                                         horizontalAlignment: Text.AlignHCenter
                                         wrapMode: Text.Wrap
                                         text: window.activeMediaItem
-                                              ? "No GPS coordinates embedded in this item."
-                                              : "Select a photo or video to view its location on OpenStreetMap."
+                                              ? qsTr("No GPS coordinates embedded in this item.")
+                                              : qsTr("Select a photo or video to view its location on OpenStreetMap.")
                                         color: "#64748b"
                                         font.pixelSize: Math.round(12 * appController.uiFontScale)
+                                    }
+                                    StyledButton {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        text: qsTr("Open Full Map View")
+                                        onClicked: {
+                                            editOverlay.visible = false
+                                            mapOverlay.openAll()
+                                        }
                                     }
                                 }
                             }
 
                             Rectangle {
-                                visible: !!window.activeMetadata.hasGps
+                                visible: locationTabItem.hasAnyGeoPin
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 38
                                 color: "#eef1f5"
@@ -3929,22 +4144,46 @@ ApplicationWindow {
                                     anchors.fill: parent
                                     anchors.leftMargin: 10
                                     anchors.rightMargin: 10
-                                    spacing: 8
+                                    spacing: 6
 
                                     Label {
-                                        text: window.activeMetadata.gpsText || ""
+                                        text: window.selectedGeoPins.length > 1
+                                              ? qsTr("%1 geotagged items").arg(window.selectedGeoPins.length)
+                                              : (window.activeMetadata.gpsText
+                                                 ? window.activeMetadata.gpsText
+                                                 : (window.selectedGeoPins.length === 1
+                                                    ? (window.selectedGeoPins[0].lat.toFixed(5) + ", " + window.selectedGeoPins[0].lon.toFixed(5))
+                                                    : ""))
                                         font.pixelSize: Math.round(11 * appController.uiFontScale)
                                         color: "#334155"
+                                        elide: Text.ElideRight
                                         Layout.fillWidth: true
                                     }
 
                                     Button {
-                                        text: qsTr("Open in Browser")
+                                        text: qsTr("Map View")
+                                        ToolTip.text: qsTr("Open in full interactive Map View")
+                                        ToolTip.visible: hovered
                                         font.pixelSize: Math.round(11 * appController.uiFontScale)
                                         onClicked: {
-                                            var lat = window.activeMetadata.gpsLat
-                                            var lon = window.activeMetadata.gpsLon
-                                            appController.openExternalUrl("https://www.openstreetmap.org/?mlat=" + lat + "&mlon=" + lon + "#map=15/" + lat + "/" + lon)
+                                            var p = window.selectedGeoPins.length > 0 ? window.selectedGeoPins[0] : null
+                                            if (p) {
+                                                editOverlay.visible = false
+                                                mapOverlay.openAtLocation(p.lat, p.lon, 15, window.activeMediaItem)
+                                            }
+                                        }
+                                    }
+
+                                    Button {
+                                        text: qsTr("Browser")
+                                        ToolTip.text: qsTr("Open coordinates on openstreetmap.org")
+                                        ToolTip.visible: hovered
+                                        font.pixelSize: Math.round(11 * appController.uiFontScale)
+                                        onClicked: {
+                                            var p = window.selectedGeoPins.length > 0 ? window.selectedGeoPins[0] : null
+                                            if (p) {
+                                                appController.openExternalUrl("https://www.openstreetmap.org/?mlat=" + p.lat + "&mlon=" + p.lon + "#map=15/" + p.lat + "/" + p.lon)
+                                            }
                                         }
                                     }
                                 }
@@ -4016,20 +4255,24 @@ ApplicationWindow {
                              collectionContextMenu.targetDescription)
         }
         MenuItem {
+            visible: collectionContextMenu.targetItemCount > 0
+            height: visible ? implicitHeight : 0
+            text: qsTr("Show on Map")
+            onTriggered: {
+                editOverlay.visible = false
+                window.lastCollectionId = collectionContextMenu.targetColId
+                mapOverlay.openForCollection(collectionContextMenu.targetColId,
+                                             collectionContextMenu.targetColType,
+                                             collectionContextMenu.targetColName)
+            }
+        }
+        MenuItem {
             visible: collectionContextMenu.targetColType === "folder" && collectionContextMenu.targetSourcePath.length > 0
             height: visible ? implicitHeight : 0
             text: qsTr("Merge into Folder...")
             onTriggered: moveToFolderDialog.openForMerge(collectionContextMenu.targetColId,
                                                          collectionContextMenu.targetColName,
                                                          collectionContextMenu.targetSourcePath)
-        }
-        MenuItem {
-            visible: collectionContextMenu.targetColType === "folder" && collectionContextMenu.targetSourcePath.length > 0 && collectionContextMenu.targetItemCount > 0
-            height: visible ? implicitHeight : 0
-            text: qsTr("Organize by Date...")
-            onTriggered: organizeByDateDialog.openForFolder(collectionContextMenu.targetColId,
-                                                            collectionContextMenu.targetColName,
-                                                            collectionContextMenu.targetSourcePath)
         }
         MenuItem {
             visible: collectionContextMenu.targetColType === "folder" && collectionContextMenu.targetSourcePath.length > 0
@@ -4542,7 +4785,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             spacing: 2
                             Label {
-                                text: qsTr("Organize Folder by Date")
+                                text: qsTr("Split Folder by Date")
                                 font.bold: true; font.pixelSize: Math.round(15 * appController.uiFontScale); color: "#0f172a"
                             }
                             Label {
@@ -5324,7 +5567,7 @@ ApplicationWindow {
         z: 50
         onVisibleChanged: {
             if (visible) galleryView.stopAllScrolling()
-            appController.setIdleThumbnailsPaused(visible || editOverlay.visible)
+            appController.setIdleThumbnailsPaused(visible || editOverlay.visible || mapOverlay.visible)
         }
         onClosed: {
             galleryView.forceActiveFocus()

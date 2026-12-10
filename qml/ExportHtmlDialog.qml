@@ -369,7 +369,7 @@ Dialog {
 
                 StyledButton {
                     variant: "primary"
-                    text: appController.htmlExportRunning ? qsTr("Exporting...") : qsTr("Choose File && Export...")
+                    text: appController.htmlExportRunning ? qsTr("Exporting...") : qsTr("Set Filename and Export")
                     enabled: !appController.htmlExportRunning && root.selectedCollection !== null
                     onClicked: {
                         var baseName = (titleInput.text.trim().length > 0

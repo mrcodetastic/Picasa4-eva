@@ -9,6 +9,8 @@ public:
     struct ScanMetadata {
         qint64 dateTaken = 0; // Unix epoch seconds (0 if unavailable)
         bool hasGps = false;
+        double gpsLat = 0.0;
+        double gpsLon = 0.0;
         QString metadataJson;
     };
 
@@ -19,7 +21,8 @@ public:
                                               qint64 fileSize, qint64 fileMtime,
                                               int width, int height, qint64 dateTaken,
                                               bool hasGps, const QString& metadataJson,
-                                              bool* isCompleteOut = nullptr);
+                                              bool* isCompleteOut = nullptr,
+                                              double gpsLat = 0.0, double gpsLon = 0.0);
     static QDateTime extractDateFromFilename(const QString& filename);
     static bool hasEmbeddedGps(const QString& fullPath, int mediaType);
     static QString formatFileSize(qint64 bytes);

@@ -39,6 +39,8 @@ qt_add_executable(Picasa4-eva
     src/models/CollectionTreeModel.cpp
     src/models/UnifiedGalleryModel.h
     src/models/UnifiedGalleryModel.cpp
+    src/models/MapClusterModel.h
+    src/models/MapClusterModel.cpp
     src/core/MediaMetadataReader.h
     src/core/MediaMetadataReader.cpp
     src/core/EmailDraftBuilder.h
@@ -61,6 +63,7 @@ qt_add_qml_module(Picasa4-eva
         qml/FolderManagerDialog.qml
         qml/EditViewOverlay.qml
         qml/CollageOverlay.qml
+        qml/MapViewOverlay.qml
         qml/OsmMapView.qml
         qml/AndroidImportDialog.qml
         qml/ExportHtmlDialog.qml

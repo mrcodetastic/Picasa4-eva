@@ -499,6 +499,8 @@ QVariantMap UnifiedGalleryModel::makeItemMap(const CollectionRecord& col, const 
     map["isStarred"] = m.isStarred;
     map["isHidden"] = m.isHidden;
     map["hasGps"] = m.hasGps;
+    map["gpsLat"] = m.gpsLat;
+    map["gpsLon"] = m.gpsLon;
     map["mediaType"] = m.mediaType;
     const qint64 captureTs = m.dateTaken > 0 ? m.dateTaken : m.fileMtime;
     map["dateTaken"] = captureTs;

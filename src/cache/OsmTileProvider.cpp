@@ -25,13 +25,13 @@ public:
         }
 
         // 2. Check disk cache
-        if (QFileInfo::exists(m_diskPath)) {
+        if (!m_diskPath.isEmpty() && QFileInfo::exists(m_diskPath)) {
             QImage diskImg;
             if (diskImg.load(m_diskPath)) {
                 m_image = diskImg;
                 {
                     QMutexLocker lock(m_cacheMutex);
-                    if (m_memCache->size() > 256) m_memCache->clear();
+                    if (m_memCache->size() > 512) m_memCache->clear();
                     m_memCache->insert(m_tileKey, m_image);
                 }
                 QMetaObject::invokeMethod(this, [this]() { emit finished(); }, Qt::QueuedConnection);
@@ -39,10 +39,15 @@ public:
             }
         }
 
+        if (!tileUrl.isValid() || tileUrl.isEmpty()) {
+            QMetaObject::invokeMethod(this, [this]() { emit finished(); }, Qt::QueuedConnection);
+            return;
+        }
+
         // 3. Fetch asynchronously from OpenStreetMap with compliant User-Agent
         m_nam = new QNetworkAccessManager(this);
         QNetworkRequest req(tileUrl);
-        req.setHeader(QNetworkRequest::UserAgentHeader, "Picasa4-eva/1.0 (https://github.com/mrcodetastic/Picasa4-eva)");
+        req.setHeader(QNetworkRequest::UserAgentHeader, "Picasa4-eva/1.5 (https://github.com/mrcodetastic/Picasa4-eva)");
         QNetworkReply* reply = m_nam->get(req);
         connect(reply, &QNetworkReply::finished, this, [this, reply]() {
             if (reply->error() == QNetworkReply::NoError) {
@@ -56,7 +61,7 @@ public:
                         f.write(data);
                     }
                     QMutexLocker lock(m_cacheMutex);
-                    if (m_memCache->size() > 256) m_memCache->clear();
+                    if (m_memCache->size() > 512) m_memCache->clear();
                     m_memCache->insert(m_tileKey, m_image);
                 }
             }

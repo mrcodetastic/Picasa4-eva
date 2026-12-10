@@ -408,7 +408,7 @@ Dialog {
                                 visible: root.mode === "move"
                                 variant: "primary"
                                 implicitHeight: 38
-                                text: qsTr("Create && Move")
+                                text: qsTr("Create Folder and Move")
                                 enabled: newFolderNameField.text.trim().length > 0 && root.parentChoices.length > 0
                                 onClicked: root.executeMoveToNewFolder()
                             }
@@ -583,7 +583,7 @@ Dialog {
                     StyledButton {
                         visible: root.mode === "newFolder"
                         variant: "primary"
-                        text: qsTr("Create && Move")
+                        text: qsTr("Create Folder and Move")
                         enabled: newFolderNameField.text.trim().length > 0 && root.parentChoices.length > 0
                         onClicked: root.executeMoveToNewFolder()
                     }
