@@ -120,6 +120,7 @@ bool DatabaseManager::runMigrations(QSqlDatabase& db) {
             gps_lat REAL DEFAULT 0.0,
             gps_lon REAL DEFAULT 0.0,
             is_missing INTEGER DEFAULT 0,
+            missing_since INTEGER DEFAULT 0,
             file_fingerprint TEXT DEFAULT '',
             edit_stack_json TEXT DEFAULT '{}',
             metadata_json TEXT DEFAULT '',
@@ -151,6 +152,23 @@ bool DatabaseManager::runMigrations(QSqlDatabase& db) {
     for (const auto& sql : statements) {
         if (!q.exec(sql)) {
             qWarning() << "Schema init failed:" << q.lastError().text() << "SQL:" << sql;
+            return false;
+        }
+    }
+
+    // Additive migration: ensure missing_since exists on pre-existing databases
+    bool hasMissingSince = false;
+    if (q.exec("PRAGMA table_info(media_items);")) {
+        while (q.next()) {
+            if (q.value(1).toString() == QLatin1String("missing_since")) {
+                hasMissingSince = true;
+                break;
+            }
+        }
+    }
+    if (!hasMissingSince) {
+        if (!q.exec("ALTER TABLE media_items ADD COLUMN missing_since INTEGER DEFAULT 0;")) {
+            qWarning() << "Failed to add missing_since column:" << q.lastError().text();
             return false;
         }
     }
@@ -259,8 +277,8 @@ int DatabaseManager::relocateWatchedFolder(const QString& oldRootPath, const QSt
         return -1;
     }
 
-    // 3. Update media_items.full_path (and clear is_missing)
-    q.prepare("UPDATE media_items SET full_path = :newPrefix || substr(full_path, :plen), is_missing = 0 "
+    // 3. Update media_items.full_path (and clear is_missing / missing_since)
+    q.prepare("UPDATE media_items SET full_path = :newPrefix || substr(full_path, :plen), is_missing = 0, missing_since = 0 "
               "WHERE full_path LIKE :oldLike");
     q.bindValue(":newPrefix", newPrefix);
     q.bindValue(":plen", prefixLen + 1);
@@ -748,7 +766,8 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
                         WHEN file_size != :fs OR file_mtime != :fm THEN ''
                         ELSE metadata_json
                     END,
-                    is_missing = 0
+                    is_missing = 0,
+                    missing_since = 0
                 WHERE id = :id
             )");
             upd.bindValue(":fc", item.folderCollectionId);
@@ -795,7 +814,8 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
                     gps_lat = :glat,
                     gps_lon = :glon,
                     metadata_json = CASE WHEN :mj != '' THEN :mj ELSE metadata_json END,
-                    is_missing = 0
+                    is_missing = 0,
+                    missing_since = 0
                 WHERE id = :id
             )");
             reattach.bindValue(":fc", item.folderCollectionId);
@@ -905,10 +925,12 @@ int DatabaseManager::removeMissingMediaInFolder(qint64 folderCollectionId, const
     if (toMarkMissing.isEmpty()) return 0;
 
     // Soft-delete in a single transaction so moved/renamed files can be re-attached by content fingerprint without losing metadata
+    const qint64 nowSec = QDateTime::currentSecsSinceEpoch();
     const bool inTx = db.transaction();
     for (qint64 id : toMarkMissing) {
         QSqlQuery upd(db);
-        upd.prepare("UPDATE media_items SET is_missing = 1 WHERE id = :id");
+        upd.prepare("UPDATE media_items SET is_missing = 1, missing_since = :now WHERE id = :id AND is_missing = 0");
+        upd.bindValue(":now", nowSec);
         upd.bindValue(":id", id);
         upd.exec();
     }
@@ -940,10 +962,12 @@ int DatabaseManager::markMissingFoldersUnderRoot(const QString& rootPath, const 
     if (missingCols.isEmpty()) return 0;
 
     int affectedTotal = 0;
+    const qint64 nowSec = QDateTime::currentSecsSinceEpoch();
     const bool inTx = db.transaction();
     for (qint64 colId : missingCols) {
         QSqlQuery upd(db);
-        upd.prepare("UPDATE media_items SET is_missing = 1 WHERE folder_collection_id = :cid AND is_missing = 0");
+        upd.prepare("UPDATE media_items SET is_missing = 1, missing_since = :now WHERE folder_collection_id = :cid AND is_missing = 0");
+        upd.bindValue(":now", nowSec);
         upd.bindValue(":cid", colId);
         if (upd.exec() && upd.numRowsAffected() > 0) {
             affectedTotal += upd.numRowsAffected();
@@ -1310,7 +1334,7 @@ bool DatabaseManager::moveMediaItem(qint64 mediaId, qint64 destFolderCollectionI
     QMutexLocker lock(&m_writeMutex);
     QSqlDatabase db = openConnection("write");
     QSqlQuery q(db);
-    q.prepare("UPDATE media_items SET folder_collection_id = :colId, full_path = :fp, filename = :fn, is_missing = 0 WHERE id = :id");
+    q.prepare("UPDATE media_items SET folder_collection_id = :colId, full_path = :fp, filename = :fn, is_missing = 0, missing_since = 0 WHERE id = :id");
     q.bindValue(":colId", destFolderCollectionId);
     q.bindValue(":fp", QDir::cleanPath(newFullPath));
     q.bindValue(":fn", newFilename);
