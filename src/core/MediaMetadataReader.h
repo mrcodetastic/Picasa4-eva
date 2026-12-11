@@ -11,6 +11,9 @@ public:
         bool hasGps = false;
         double gpsLat = 0.0;
         double gpsLon = 0.0;
+        int width = 0;
+        int height = 0;
+        QString fileFingerprint;
         QString metadataJson;
     };
 

@@ -37,6 +37,9 @@
 #include <unistd.h>
 #endif
 
+// Initializes application state, loads persisted UI settings, configures debounce timers
+// (250 ms post-scan reload, 5 s idle thumbnail warmup, 600 ms post-delete watch unsuppress),
+// and wires signals from `FolderScanner`, `AndroidMtpImporter`, and `HtmlGalleryExporter`.
 AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
                              ThumbnailProvider* thumbs, MediaImageProvider* mediaProvider,
                              QObject* parent)
@@ -53,7 +56,7 @@ AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
     m_idleThumbTimer.setInterval(5000);
     connect(&m_idleThumbTimer, &QTimer::timeout, this, [this]() {
         if (m_db && m_thumbs) {
-            m_thumbs->startIdleWarmup(m_db->getAllActiveMediaPaths(), 320);
+            m_thumbs->startIdleWarmup(m_db->getAllActiveMediaThumbTargets(), 320);
         }
     });
 
@@ -178,6 +181,8 @@ QVariantList AppController::diskFolders() const {
     return m_cachedDiskFolders;
 }
 
+// Partitions `cols` into QML-ready cached lists for albums, visible disk folders (sorted case-insensitively
+// by name), and non-empty exportable collections with formatted icon + count labels.
 void AppController::rebuildCollectionCaches(const QVector<CollectionRecord>& cols) {
     QVector<CollectionRecord> albumCols;
     QVector<CollectionRecord> folderCols;
@@ -235,6 +240,9 @@ void AppController::rebuildCollectionCaches(const QVector<CollectionRecord>& col
     m_cachedExportableCollections = std::move(exportable);
 }
 
+// Incrementally patches `itemCount` across `m_cachedAlbums`, `m_cachedDiskFolders`, and
+// `m_cachedExportableCollections` (rebuilding display labels and pruning entries that drop to 0)
+// so fast mutations like moves/deletes stay consistent without a full DB query.
 void AppController::updateCachedCollectionCounts(const QHash<qint64, int>& affectedCounts) {
     if (affectedCounts.isEmpty()) return;
 
@@ -413,7 +421,7 @@ void AppController::updateWatchedFolderMode(const QString& path, int scanMode) {
     emit watchedFoldersChanged();
     m_scanner->refreshWatchers();
     if (scanMode > 0) {
-        m_scanner->scanFolderAsync(path, scanMode == 2);
+        m_scanner->scanFolderAsync(path, false);
     }
 }
 
@@ -456,6 +464,9 @@ void AppController::refreshAndroidDevices() {
     emit androidDevicesChanged();
 }
 
+// Checks whether a sanitized Android import folder name collides with either:
+// 1. An existing directory under `defaultImportFolder()` (using both direct and case-insensitive checks), or
+// 2. Any existing album/folder collection name already stored in SQLite.
 bool AppController::importAlbumNameExists(const QString& albumFolderName) const {
     QString cleanAlbum = albumFolderName.trimmed();
     cleanAlbum.replace('/', '_').replace('\\', '_').replace(':', '_');
@@ -488,6 +499,8 @@ bool AppController::importAlbumNameExists(const QString& albumFolderName) const 
     return false;
 }
 
+// Validates preconditions (no import in flight, writable default import folder, unique album name)
+// and launches asynchronous MTP transfer via `m_androidImporter`.
 void AppController::startAndroidImport(const QString& deviceId, const QString& albumFolderName, bool excludeDuplicates, bool deleteAfterImport) {
     if (m_androidImportRunning) return;
     QString targetRoot = defaultImportFolder();
@@ -541,6 +554,11 @@ void AppController::createAlbumFromSelection(const QString& name) {
     reloadLibrary();
 }
 
+// Renames an album in SQLite or a disk folder both on disk and in SQLite:
+// 1. For folder collections whose target path changed, checks for destination collisions, suppresses
+//    watchers and calls `unwatchTree` to release directory handles, and renames the directory on disk
+//    (restoring watchers on failure).
+// 2. Updates the collection name/path in SQLite, refreshes watchers, and reloads the library.
 void AppController::renameCollection(qint64 collectionId, const QString& collectionType, const QString& sourcePath, const QString& newName) {
     QString trimmed = newName.trimmed();
     if (trimmed.isEmpty() || collectionId <= 0) return;
@@ -737,6 +755,10 @@ void AppController::saveEditStack(qint64 mediaId, const QString& editJson) {
     m_mapClusterModel.updateMediaProperty(mediaId, "editStackJson", editJson);
 }
 
+// Opens the OS file manager with `fullPath` highlighted/selected:
+// - Windows: invokes `SHOpenFolderAndSelectItems` (falling back to `explorer.exe /select,`).
+// - macOS: invokes `open -R`.
+// - Linux: calls D-Bus `org.freedesktop.FileManager1.ShowItems`, falling back to opening the parent folder.
 void AppController::locateOnDisk(const QString& fullPath) {
     if (fullPath.isEmpty()) return;
 #ifdef Q_OS_WIN
@@ -771,6 +793,13 @@ void AppController::openInExternalPlayer(const QString& fullPath) {
     QDesktopServices::openUrl(QUrl::fromLocalFile(fullPath));
 }
 
+// Three-tier non-blocking metadata lookup for the info panel / viewer:
+// 1. L1 in-memory LRU cache (`m_metadataCache`): returns immediately on hit.
+// 2. L2 SQLite DB record (`metadata_json` + typed columns): builds metadata with zero disk I/O via
+//    `MediaMetadataReader::buildMetadataFromCache`; promotes to L1 and returns if `_v` marks it complete.
+// 3. Cache miss (e.g. first view of a video or legacy row): returns the DB-derived baseline immediately
+//    and schedules a deduplicated background `MediaMetadataReader::readMetadata` job on `m_metadataPool`
+//    that persists results to SQLite, updates L1, and emits `mediaMetadataReady`.
 QVariantMap AppController::getMediaMetadata(const QString& fullPath, int mediaType) {
     if (fullPath.isEmpty()) return {};
     const QString cacheKey = QDir::cleanPath(fullPath);
@@ -854,6 +883,12 @@ void AppController::deleteFromDisk(qint64 mediaId, const QString& fullPath) {
     deleteItemsFromDisk({item});
 }
 
+// Optimistic-UI asynchronous batch deletion (moves files to OS Trash / Recycle Bin):
+// 1. Deduplicates target IDs, increments `m_pendingDeletes`, and suppresses filesystem watchers.
+// 2. Immediately removes targets from `m_selectionTray`, `m_galleryModel`, `m_collectionModel`,
+//    cached collection counts, and `m_mapClusterModel` so the UI responds in <5 ms.
+// 3. Performs `QFile::moveToTrash` and `DatabaseManager::deleteMediaRecord` off the GUI thread,
+//    scheduling watch unsuppression when the last batch finishes and reloading only if any file failed.
 void AppController::deleteItemsFromDisk(const QVariantList& items) {
     if (items.isEmpty()) return;
 
@@ -950,6 +985,8 @@ bool isValidSingleFolderName(const QString& name) {
     return true;
 }
 
+// Returns a non-colliding destination path inside `destDirPath`, appending " (2)", " (3)", ...
+// before the file extension if `desiredFilename` already exists.
 QString uniqueDestFilePath(const QString& destDirPath, const QString& desiredFilename) {
     QDir destDir(destDirPath);
     QString candidate = QDir::cleanPath(destDir.absoluteFilePath(desiredFilename));
@@ -971,6 +1008,8 @@ QString uniqueDestFilePath(const QString& destDirPath, const QString& desiredFil
     return candidate;
 }
 
+// Moves `srcPath` to `dstPath` safely: attempts an atomic same-volume `QFile::rename`, and falls back
+// to copy + byte-size verification + source deletion across volumes (cleaning up `dstPath` on any failure).
 bool moveFileSafely(const QString& srcPath, const QString& dstPath) {
     if (QDir::cleanPath(srcPath) == QDir::cleanPath(dstPath)) return true;
     if (QFile::rename(srcPath, dstPath)) {
@@ -1024,6 +1063,13 @@ QString AppController::parentDirectoryOf(const QString& path) const {
     return QDir::cleanPath(QFileInfo(path).absolutePath());
 }
 
+// Moves a batch of media items to `destFolderPath` on disk and in SQLite with full undo support:
+// 1. Validates/optionally creates `destFolderPath`, suppresses watchers, and upserts the destination folder collection.
+// 2. For each item: skips if already in destination, picks a collision-free filename, moves via
+//    `moveFileSafely`, updates SQLite (rolling back the disk move on failure), appends a `MoveUndoEntry`,
+//    and updates matching entries in `m_selectionTray`.
+// 3. Watches newly created dirs, pushes the undo batch (max 20) + records recent folder, and updates
+//    `m_galleryModel` in place when the destination already exists in the gallery (otherwise reloads).
 QVariantMap AppController::moveMediaToFolder(const QVariantList& mediaIds, const QString& destFolderPath, bool createIfMissing) {
     QVariantMap result;
     result["moved"] = 0;
@@ -1198,6 +1244,12 @@ QVariantMap AppController::moveMediaToNewSubfolder(const QVariantList& mediaIds,
     return moveMediaToFolder(mediaIds, targetPath, true);
 }
 
+// Reverts the most recent batch on `m_moveUndoStack`:
+// 1. Pops the last `MoveUndoEntry` batch and suppresses filesystem watchers.
+// 2. Iterates entries in reverse: recreates missing parent folders if needed, picks a collision-free
+//    restore path, moves each file back via `moveFileSafely`, restores its DB folder link (rolling
+//    back the disk move if DB update fails), and keeps `m_selectionTray` paths synchronized.
+// 3. Watches any recreated directories, schedules watch unsuppression, and reloads the library.
 void AppController::undoLastMove() {
     if (m_moveUndoStack.isEmpty()) return;
 
@@ -1278,6 +1330,10 @@ void AppController::undoLastMove() {
     reloadLibrary();
 }
 
+// Creates a new subfolder on disk and registers it in the library:
+// 1. Validates the folder name and parent path and checks for an existing directory collision.
+// 2. Suppresses watchers, creates the directory via `mkdir`, upserts its DB folder collection,
+//    starts watching the new path, schedules watch unsuppression, and reloads the library.
 QVariantMap AppController::createSubfolder(const QString& parentDirPath, const QString& newFolderName) {
     QVariantMap result;
     result["ok"] = false;
@@ -1324,6 +1380,11 @@ QVariantMap AppController::createSubfolder(const QString& parentDirPath, const Q
     return result;
 }
 
+// Merges all media items from `sourceFolderPath` into `destFolderPath`:
+// 1. Queries all DB media IDs belonging to `sourceCollectionId` and delegates relocation to `moveMediaToFolder`.
+// 2. If `trashEmptySource` is requested, zero moves failed, and the source directory is now completely
+//    empty on disk, suppresses/unwatches it, moves/removes the directory, deletes its DB collection,
+//    and refreshes watchers and library models.
 QVariantMap AppController::mergeFolderInto(qint64 sourceCollectionId, const QString& sourceFolderPath, const QString& destFolderPath, bool trashEmptySource) {
     QVariantMap result;
     result["moved"] = 0;
@@ -1372,6 +1433,13 @@ QVariantMap AppController::mergeFolderInto(qint64 sourceCollectionId, const QStr
     return result;
 }
 
+// Optimistic-UI asynchronous folder deletion (moves folder to OS Trash / Recycle Bin):
+// 1. Increments `m_pendingDeletes`, suppresses watchers, and calls `unwatchTree` so OS directory
+//    handles are released before deletion (crucial on Windows).
+// 2. Immediately strips matching items from `m_selectionTray` and removes the subtree from
+//    `m_galleryModel` and `m_collectionModel` so the UI updates in <5 ms.
+// 3. Runs `QFile::moveToTrash` + `DatabaseManager::deleteFolderCollection` off the GUI thread,
+//    reloads on failure, and re-enables watching after a 350 ms drain delay once all deletes finish.
 bool AppController::deleteFolderOnDisk(qint64 collectionId, const QString& folderPath) {
     const QString cleanPath = QDir::cleanPath(folderPath.trimmed());
     if (collectionId <= 0 || cleanPath.isEmpty()) return false;
@@ -1439,6 +1507,8 @@ bool AppController::deleteFolderOnDisk(qint64 collectionId, const QString& folde
     return true;
 }
 
+// Recursively counts nested subdirectories under `folderPath` and collects up to 6 relative names
+// so the folder-deletion confirmation dialog can warn the user about nested content.
 QVariantMap AppController::inspectFolderForDelete(const QString& folderPath) const {
     QVariantMap out;
     out["subfolderCount"] = 0;
@@ -1462,6 +1532,8 @@ QVariantMap AppController::inspectFolderForDelete(const QString& folderPath) con
     return out;
 }
 
+// Dry-run preview for `organizeFolderByDate`: queries the folder's media items from SQLite and
+// tallies how many items would land in each `dateBucketName` folder without touching disk.
 QVariantMap AppController::previewOrganizeFolderByDate(qint64 collectionId, const QString& granularity) const {
     QVariantMap out;
     out["totalItems"] = 0;
@@ -1489,6 +1561,12 @@ QVariantMap AppController::previewOrganizeFolderByDate(qint64 collectionId, cons
     return out;
 }
 
+// Sorts all media in a folder into date-bucketed subfolders (`yyyy`, `yyyy-MM`, `yyyy-MM-dd`, or `Undated`):
+// 1. Suppresses filesystem watchers, iterates the folder's DB media records, lazily creates each
+//    date subfolder on disk and registers its DB folder collection.
+// 2. Relocates each file via `moveFileSafely` (rolling back the disk move if the DB update fails),
+//    keeps `m_selectionTray` paths in sync, and records every move into a single undo batch.
+// 3. Refreshes watchers, pushes the batch onto `m_moveUndoStack` (capped at 20), and reloads the library.
 QVariantMap AppController::organizeFolderByDate(qint64 collectionId, const QString& sourceFolderPath, const QString& granularity) {
     QVariantMap result;
     result["moved"] = 0;
@@ -1684,8 +1762,8 @@ void AppController::clearTray() {
 }
 
 void AppController::preloadViewport(double contentY, double viewportHeight) {
-    auto paths = m_galleryModel.pathsNearY(contentY, viewportHeight);
-    m_thumbs->preloadPaths(paths, 320);
+    auto targets = m_galleryModel.thumbTargetsNearY(contentY, viewportHeight);
+    m_thumbs->preloadPaths(targets, 320);
 }
 
 void AppController::preloadMedia(const QStringList& filePaths) {
@@ -1719,7 +1797,7 @@ void AppController::openDatabaseFolder() {
 
 QString AppController::vacuumThumbCache() {
     if (!m_thumbs || !m_db) return {};
-    const QString result = m_thumbs->vacuumBlobCache(m_db->getAllActiveMediaPaths());
+    const QString result = m_thumbs->vacuumBlobCache(m_db->getAllActiveMediaThumbTargets());
     m_statusText = result;
     emit statusTextChanged();
     return result;
@@ -1768,6 +1846,11 @@ void AppController::openHtmlFileInBrowser(const QString& localFilePath) {
     }
 }
 
+// Full UI library refresh pipeline:
+// 1. Queries sorted collections from SQLite and refreshes cached album/folder/exportable lists.
+// 2. Rebuilds `m_galleryModel` with the active search/filter/sort parameters, obtaining only matched collections.
+// 3. Updates `m_collectionModel` (using matched collections when filtered, and enabling year grouping only
+//    when sorting collections by date) and emits `albumsChanged()`.
 void AppController::reloadLibrary() {
     auto cols = m_db->getCollections(m_showHidden, m_collectionSortMode, m_collectionSortReversed);
     rebuildCollectionCaches(cols);
@@ -1780,6 +1863,9 @@ void AppController::reloadLibrary() {
     emit albumsChanged();
 }
 
+// Collects a human-readable snapshot of process and cache memory usage for the diagnostics UI:
+// Queries OS resident memory (Win32 `K32GetProcessMemoryInfo`, macOS `task_info`, or Linux
+// `/proc/self/statm`) alongside L1 thumbnail cache and full-res edit cache occupancy.
 QVariantMap AppController::getMemoryStats() const {
     auto fmtMb = [](qint64 kb) -> QString {
         if (kb < 1024) return QString("%1 KB").arg(kb);
@@ -1842,6 +1928,9 @@ QString AppController::settingsFilePath() const {
     return QFileInfo(dbPath).absolutePath() + "/settings.json";
 }
 
+// Loads persisted UI preferences from `settings.json` alongside the SQLite database:
+// Parses the JSON object into `m_uiSettings`, restores bounded filter/sort flags and gallery thumbnail
+// size, and cleans/deduplicates the persisted `recentMoveFolders` list.
 void AppController::loadSettingsFromDisk() {
     const QString path = settingsFilePath();
     if (path.isEmpty()) return;
@@ -1911,6 +2000,11 @@ void AppController::saveUiSettings(const QVariantMap& patch) {
     writeSettingsToDisk();
 }
 
+// Validates and clamps saved window geometry against currently attached monitors:
+// 1. Enforces minimum window dimensions (640x440) and, when `hasPos` is set, selects the screen
+//    with the largest overlap area against the saved rectangle (falling back to primary/first screen).
+// 2. Caps width/height to the screen's available geometry (reserving 40 px vertically for title bar/borders).
+// 3. Clamps `(x, y)` inside that screen if a saved screen matched; otherwise clears `hasPos` so the OS centers it.
 QVariantMap AppController::clampWindowGeometry(int x, int y, int width, int height, bool hasPos) const {
     const int minW = 640;
     const int minH = 440;
@@ -2009,6 +2103,11 @@ void AppController::syncCollagePhotosVariant() {
     }
 }
 
+// Initializes a fresh collage workspace from `m_selectionTray`:
+// 1. Clears prior photos, layout, and undo/redo stacks, skipping video items (counting them in `m_collageSkippedVideos`).
+// 2. Hydrates authoritative paths, dimensions, rotation, average color, edit stack, date, and fingerprint
+//    from SQLite, falling back to 1600x1200 dimensions and generating thumbnail URLs + date/name captions.
+// 3. Computes the aggregate average color, seeds the layout PRNG, resets export state, and notifies QML.
 int AppController::prepareCollageFromTray() {
     m_collagePhotos.clear();
     m_collageUndoStack.clear();
@@ -2036,6 +2135,7 @@ int AppController::prepareCollageFromTray() {
         photo.height = item.value(QStringLiteral("height"), 0).toInt();
 
         qint64 dateTaken = 0;
+        QString fileFingerprint;
         if (m_db && mediaId > 0) {
             const MediaRecord rec = m_db->getMediaById(mediaId);
             if (rec.id > 0) {
@@ -2049,6 +2149,7 @@ int AppController::prepareCollageFromTray() {
                 photo.avgColor = rec.avgColor;
                 photo.editStackJson = rec.editStackJson;
                 dateTaken = rec.dateTaken;
+                fileFingerprint = rec.fileFingerprint;
             }
         }
 
@@ -2058,7 +2159,7 @@ int AppController::prepareCollageFromTray() {
             photo.height = 1200;
         }
         if (photo.thumbUrl.isEmpty()) {
-            photo.thumbUrl = QStringLiteral("image://thumb/") + QString::fromUtf8(QUrl::toPercentEncoding(photo.fullPath));
+            photo.thumbUrl = ThumbnailProvider::buildThumbUrl(photo.fullPath, fileFingerprint);
         }
 
         if (dateTaken > 0) {
@@ -2199,6 +2300,13 @@ void AppController::redoCollage() {
     emit collageChanged();
 }
 
+// Renders and saves the current collage asynchronously:
+// 1. Guards against concurrent exports, normalizes the output path/extension (defaulting to `.jpg`),
+//    verifies nodes exist, and resolves background photo rotation/edits or average-color fill.
+// 2. Runs `CollageEngine::renderToImage` on a worker thread with queued progress updates and atomic
+//    cancellation checks.
+// 3. Commits the rendered PNG/JPEG atomically via `QSaveFile`, updates UI status, and triggers a
+//    library scan if the file was saved inside a watched folder.
 void AppController::startCollageExport(const QVariantMap& settingsMap, const QUrl& outputFileUrl,
                                        int outputWidth, int jpegQuality) {
     if (m_collageExportRunning) return;
@@ -2356,6 +2464,11 @@ QString AppController::defaultCollageFilename() const {
         .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HHmmss")));
 }
 
+// Populates `m_mapClusterModel` for the requested map scope and returns the resulting viewport bounds:
+// - `"tray"` scope: iterates `m_selectionTray`, deduplicates IDs, backfills missing GPS coordinates
+//   and flags from SQLite when needed, applies active visibility/star/video/search filters in-memory,
+//   and constructs `GeotaggedMediaPoint` entries.
+// - Library or `"collection"` scope: delegates directly to `DatabaseManager::getGeotaggedMedia`.
 QVariantMap AppController::loadMapData(const QString& scope, qint64 collectionId,
                                        const QString& collectionType,
                                        bool starredOnly, bool videosOnly,

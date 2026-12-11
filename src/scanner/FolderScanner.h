@@ -8,6 +8,7 @@
 #include <QMutex>
 #include <QThreadPool>
 #include <atomic>
+#include <cstdint>
 #include "db/DatabaseManager.h"
 
 class FolderScanner : public QObject {
@@ -41,8 +42,11 @@ private:
     QTimer m_debounceTimer;
     QSet<QString> m_pendingDirs;
     QThreadPool m_scanPool;
+    QThreadPool m_workerPool;
+    QThreadPool m_watcherPool;
     QMutex m_queueMutex;
     QSet<QString> m_queuedRoots;
     std::atomic<bool> m_cancelRequested{false};
     std::atomic<bool> m_watchSuppressed{false};
+    std::atomic<uint64_t> m_watcherRefreshGen{0};
 };

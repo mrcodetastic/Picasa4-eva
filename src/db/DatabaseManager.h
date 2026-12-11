@@ -66,8 +66,14 @@ struct GeotaggedMediaPoint {
     bool isStarred = false;
     bool isHidden = false;
     QString editStackJson;
+    QString fileFingerprint;
     double gpsLat = 0.0;
     double gpsLon = 0.0;
+};
+
+struct ThumbnailTarget {
+    QString filePath;
+    QString fileFingerprint;
 };
 
 struct FilteredCollectionCount {
@@ -146,6 +152,7 @@ public:
     MediaRecord getMediaByPath(const QString& fullPath);
     int getTotalIndexedMediaCount();
     QStringList getAllActiveMediaPaths();
+    QVector<ThumbnailTarget> getAllActiveMediaThumbTargets();
 
     // Collection Members (Albums / People / Projects)
     bool addMediaToCollection(qint64 collectionId, qint64 mediaId);

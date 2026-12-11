@@ -964,11 +964,11 @@ QVector<MediaRecord> DatabaseManager::getMediaForCollection(qint64 collectionId,
     QString sql;
     if (collectionType == "folder") {
         sql = "SELECT id, folder_collection_id, full_path, filename, file_size, file_mtime, media_type, "
-              "width, height, date_taken, avg_color, rotation, is_starred, is_hidden, edit_stack_json, has_gps, gps_lat, gps_lon "
+              "width, height, date_taken, avg_color, rotation, is_starred, is_hidden, edit_stack_json, has_gps, gps_lat, gps_lon, file_fingerprint "
               "FROM media_items WHERE folder_collection_id = :cid ";
     } else {
         sql = "SELECT m.id, m.folder_collection_id, m.full_path, m.filename, m.file_size, m.file_mtime, m.media_type, "
-              "m.width, m.height, m.date_taken, m.avg_color, m.rotation, m.is_starred, m.is_hidden, m.edit_stack_json, m.has_gps, m.gps_lat, m.gps_lon "
+              "m.width, m.height, m.date_taken, m.avg_color, m.rotation, m.is_starred, m.is_hidden, m.edit_stack_json, m.has_gps, m.gps_lat, m.gps_lon, m.file_fingerprint "
               "FROM media_items m JOIN collection_members cm ON m.id = cm.media_id WHERE cm.collection_id = :cid ";
     }
 
@@ -1022,6 +1022,7 @@ QVector<MediaRecord> DatabaseManager::getMediaForCollection(qint64 collectionId,
             m.hasGps = q.value(15).toInt() != 0;
             m.gpsLat = q.value(16).toDouble();
             m.gpsLon = q.value(17).toDouble();
+            m.fileFingerprint = q.value(18).toString();
             res.push_back(m);
         }
     }
@@ -1039,14 +1040,14 @@ QVector<GeotaggedMediaPoint> DatabaseManager::getGeotaggedMedia(qint64 collectio
     if (collectionId > 0 && collectionType == "folder") {
         sql = "SELECT m.id, m.folder_collection_id, COALESCE(c.name, ''), m.full_path, m.filename, "
               "m.media_type, m.width, m.height, m.file_size, m.date_taken, m.file_mtime, m.rotation, "
-              "m.is_starred, m.is_hidden, m.edit_stack_json, m.gps_lat, m.gps_lon "
+              "m.is_starred, m.is_hidden, m.edit_stack_json, m.gps_lat, m.gps_lon, m.file_fingerprint "
               "FROM media_items m "
               "LEFT JOIN collections c ON c.id = m.folder_collection_id "
               "WHERE m.folder_collection_id = :cid ";
     } else if (collectionId > 0) {
         sql = "SELECT m.id, m.folder_collection_id, COALESCE(c.name, ''), m.full_path, m.filename, "
               "m.media_type, m.width, m.height, m.file_size, m.date_taken, m.file_mtime, m.rotation, "
-              "m.is_starred, m.is_hidden, m.edit_stack_json, m.gps_lat, m.gps_lon "
+              "m.is_starred, m.is_hidden, m.edit_stack_json, m.gps_lat, m.gps_lon, m.file_fingerprint "
               "FROM media_items m "
               "JOIN collection_members cm ON cm.media_id = m.id "
               "LEFT JOIN collections c ON c.id = m.folder_collection_id "
@@ -1054,7 +1055,7 @@ QVector<GeotaggedMediaPoint> DatabaseManager::getGeotaggedMedia(qint64 collectio
     } else {
         sql = "SELECT m.id, m.folder_collection_id, COALESCE(c.name, ''), m.full_path, m.filename, "
               "m.media_type, m.width, m.height, m.file_size, m.date_taken, m.file_mtime, m.rotation, "
-              "m.is_starred, m.is_hidden, m.edit_stack_json, m.gps_lat, m.gps_lon "
+              "m.is_starred, m.is_hidden, m.edit_stack_json, m.gps_lat, m.gps_lon, m.file_fingerprint "
               "FROM media_items m "
               "LEFT JOIN collections c ON c.id = m.folder_collection_id "
               "WHERE 1=1 ";
@@ -1101,6 +1102,7 @@ QVector<GeotaggedMediaPoint> DatabaseManager::getGeotaggedMedia(qint64 collectio
             p.editStackJson = q.value(14).toString();
             p.gpsLat = q.value(15).toDouble();
             p.gpsLon = q.value(16).toDouble();
+            p.fileFingerprint = q.value(17).toString();
             if (p.gpsLat >= -90.0 && p.gpsLat <= 90.0 && p.gpsLon >= -180.0 && p.gpsLon <= 180.0) {
                 res.push_back(std::move(p));
             }
@@ -1114,7 +1116,7 @@ MediaRecord DatabaseManager::getMediaById(qint64 mediaId) {
     QSqlDatabase db = openConnection("read");
     QSqlQuery q(db);
     q.prepare("SELECT id, folder_collection_id, full_path, filename, file_size, file_mtime, media_type, "
-              "width, height, date_taken, avg_color, rotation, is_starred, is_hidden, edit_stack_json, has_gps, gps_lat, gps_lon, metadata_json "
+              "width, height, date_taken, avg_color, rotation, is_starred, is_hidden, edit_stack_json, has_gps, gps_lat, gps_lon, metadata_json, file_fingerprint "
               "FROM media_items WHERE id = :id");
     q.bindValue(":id", mediaId);
     if (q.exec() && q.next()) {
@@ -1137,6 +1139,7 @@ MediaRecord DatabaseManager::getMediaById(qint64 mediaId) {
         m.gpsLat = q.value(16).toDouble();
         m.gpsLon = q.value(17).toDouble();
         m.metadataJson = q.value(18).toString();
+        m.fileFingerprint = q.value(19).toString();
     }
     return m;
 }
@@ -1147,7 +1150,7 @@ MediaRecord DatabaseManager::getMediaByPath(const QString& fullPath) {
     QSqlDatabase db = openConnection("read");
     QSqlQuery q(db);
     q.prepare("SELECT id, folder_collection_id, full_path, filename, file_size, file_mtime, media_type, "
-              "width, height, date_taken, avg_color, rotation, is_starred, is_hidden, edit_stack_json, has_gps, gps_lat, gps_lon, metadata_json "
+              "width, height, date_taken, avg_color, rotation, is_starred, is_hidden, edit_stack_json, has_gps, gps_lat, gps_lon, metadata_json, file_fingerprint "
               "FROM media_items WHERE full_path = :fp LIMIT 1");
     q.bindValue(":fp", QDir::cleanPath(fullPath));
     if (q.exec() && q.next()) {
@@ -1170,6 +1173,7 @@ MediaRecord DatabaseManager::getMediaByPath(const QString& fullPath) {
         m.gpsLat = q.value(16).toDouble();
         m.gpsLon = q.value(17).toDouble();
         m.metadataJson = q.value(18).toString();
+        m.fileFingerprint = q.value(19).toString();
     }
     return m;
 }
@@ -1193,6 +1197,18 @@ QStringList DatabaseManager::getAllActiveMediaPaths() {
         }
     }
     return paths;
+}
+
+QVector<ThumbnailTarget> DatabaseManager::getAllActiveMediaThumbTargets() {
+    QVector<ThumbnailTarget> targets;
+    QSqlDatabase db = openConnection("read");
+    QSqlQuery q(db);
+    if (q.exec("SELECT full_path, file_fingerprint FROM media_items WHERE is_missing = 0 ORDER BY date_taken DESC")) {
+        while (q.next()) {
+            targets.push_back({q.value(0).toString(), q.value(1).toString()});
+        }
+    }
+    return targets;
 }
 
 bool DatabaseManager::addMediaToCollection(qint64 collectionId, qint64 mediaId) {

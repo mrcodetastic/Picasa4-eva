@@ -80,6 +80,7 @@ public:
     Q_INVOKABLE double nextHeaderY(double currentY) const;
     Q_INVOKABLE double prevHeaderY(double currentY) const;
     Q_INVOKABLE QStringList pathsNearY(double currentY, double viewportHeight) const;
+    QVector<ThumbnailTarget> thumbTargetsNearY(double currentY, double viewportHeight) const;
     Q_INVOKABLE QVariantList itemsForCollection(qint64 collectionId) const;
     Q_INVOKABLE QVariantList itemsInRange(qint64 fromId, qint64 toId) const;
     Q_INVOKABLE QVariantMap itemById(qint64 mediaId) const;

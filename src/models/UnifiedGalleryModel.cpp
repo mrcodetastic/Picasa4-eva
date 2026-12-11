@@ -1,4 +1,5 @@
 #include "UnifiedGalleryModel.h"
+#include "cache/ThumbnailProvider.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -495,7 +496,7 @@ QVariantMap UnifiedGalleryModel::makeItemMap(const CollectionRecord& col, const 
     map["collectionDescription"] = col.description;
     map["filename"] = m.filename;
     map["fullPath"] = m.fullPath;
-    map["thumbUrl"] = "image://thumb/" + encodedPath;
+    map["thumbUrl"] = ThumbnailProvider::buildThumbUrl(m.fullPath, m.fileFingerprint);
     map["mediaUrlBase"] = "image://media/" + encodedPath;
     map["fileSize"] = m.fileSize;
     map["width"] = m.width;
@@ -698,6 +699,31 @@ QStringList UnifiedGalleryModel::pathsNearY(double currentY, double viewportHeig
         }
     }
     return paths;
+}
+
+QVector<ThumbnailTarget> UnifiedGalleryModel::thumbTargetsNearY(double currentY, double viewportHeight) const {
+    QVector<ThumbnailTarget> targets;
+    if (m_collections.isEmpty()) return targets;
+
+    const double minY = qMax(0.0, currentY - viewportHeight);
+    const double maxY = qMin(m_totalHeight, currentY + viewportHeight * 3.0);
+    const int startCol = qMax(0, collectionIndexAtY(minY));
+    const int endCol = qMax(startCol, collectionIndexAtY(maxY));
+    const double rHeight = thumbRowHeight();
+
+    for (int c = startCol; c <= endCol && c < m_collections.size(); ++c) {
+        const auto& span = m_collections[c];
+        if (span.thumbRowCount <= 0) continue;
+        const auto& media = mediaForCollection(c);
+        const int firstLocal = qMax(0, static_cast<int>((minY - (span.headerY + m_headerHeight)) / rHeight));
+        const int lastLocal = qMin(span.thumbRowCount - 1, static_cast<int>((maxY - (span.headerY + m_headerHeight)) / rHeight));
+        const int startM = firstLocal * m_columns;
+        const int endM = qMin((lastLocal + 1) * m_columns, static_cast<int>(media.size()));
+        for (int j = startM; j < endM; ++j) {
+            targets.push_back({media[j].fullPath, media[j].fileFingerprint});
+        }
+    }
+    return targets;
 }
 
 QVariantList UnifiedGalleryModel::itemsForCollection(qint64 collectionId) const {

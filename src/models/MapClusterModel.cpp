@@ -1,4 +1,5 @@
 #include "MapClusterModel.h"
+#include "cache/ThumbnailProvider.h"
 
 #include <QDateTime>
 #include <QHash>
@@ -86,7 +87,7 @@ QVariant MapClusterModel::data(const QModelIndex& index, int role) const {
         case IsStarredRole: return rep ? rep->isStarred : false;
         case ThumbUrlRole: {
             if (!rep) return QString();
-            return QStringLiteral("image://thumb/") + QString::fromUtf8(QUrl::toPercentEncoding(rep->fullPath));
+            return ThumbnailProvider::buildThumbUrl(rep->fullPath, rep->fileFingerprint);
         }
         case RotationRole: return rep ? rep->rotation : 0;
         case MediaIdRole: return rep ? rep->id : 0;
@@ -503,7 +504,7 @@ QVariantMap MapClusterModel::makeItemMap(const GeotaggedMediaPoint& p) {
     map["collectionDescription"] = QString();
     map["filename"] = p.filename;
     map["fullPath"] = p.fullPath;
-    map["thumbUrl"] = QStringLiteral("image://thumb/") + encodedPath;
+    map["thumbUrl"] = ThumbnailProvider::buildThumbUrl(p.fullPath, p.fileFingerprint);
     map["mediaUrlBase"] = QStringLiteral("image://media/") + encodedPath;
     map["fileSize"] = p.fileSize;
     map["width"] = p.width;

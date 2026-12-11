@@ -1,5 +1,7 @@
 #include "MediaMetadataReader.h"
 
+#include <QBuffer>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -16,18 +18,24 @@
 
 namespace {
 
+// Reads an unsigned 16-bit integer from `data` at `offset` using the specified TIFF byte order.
+// Returns 0 if `offset` is negative or fewer than 2 bytes remain in the buffer.
 quint16 readU16(const QByteArray& data, int offset, bool littleEndian) {
     if (offset < 0 || offset + 2 > data.size()) return 0;
     const uchar* p = reinterpret_cast<const uchar*>(data.constData() + offset);
     return littleEndian ? qFromLittleEndian<quint16>(p) : qFromBigEndian<quint16>(p);
 }
 
+// Reads an unsigned 32-bit integer from `data` at `offset` using the specified TIFF byte order.
+// Returns 0 if `offset` is negative or fewer than 4 bytes remain in the buffer.
 quint32 readU32(const QByteArray& data, int offset, bool littleEndian) {
     if (offset < 0 || offset + 4 > data.size()) return 0;
     const uchar* p = reinterpret_cast<const uchar*>(data.constData() + offset);
     return littleEndian ? qFromLittleEndian<quint32>(p) : qFromBigEndian<quint32>(p);
 }
 
+// Reads an 8-byte TIFF unsigned rational (32-bit numerator / 32-bit denominator) at `offset`.
+// Returns 0.0 when out of bounds or when the denominator is zero to avoid division by zero.
 double readRational(const QByteArray& data, int offset, bool littleEndian) {
     if (offset < 0 || offset + 8 > data.size()) return 0.0;
     quint32 num = readU32(data, offset, littleEndian);
@@ -35,6 +43,10 @@ double readRational(const QByteArray& data, int offset, bool littleEndian) {
     return den != 0 ? static_cast<double>(num) / static_cast<double>(den) : 0.0;
 }
 
+// Reads an EXIF ASCII string tag from a 12-byte IFD entry:
+// - If `count <= 4`, the characters are stored inline in the entry's 4-byte value field (entryOffset + 8).
+// - Otherwise, the value field holds a TIFF-relative offset to the string data.
+// Clamps to buffer bounds, truncates at the first NUL byte, and trims whitespace.
 QString readAscii(const QByteArray& data, int tiffStart, int entryOffset, quint32 count, bool littleEndian) {
     int valOffset = (count <= 4)
         ? (entryOffset + 8)
@@ -47,6 +59,13 @@ QString readAscii(const QByteArray& data, int tiffStart, int entryOffset, quint3
     return QString::fromLatin1(raw).trimmed();
 }
 
+// Walks a TIFF Image File Directory (IFD) starting at `tiffStart + ifdRelOffset`:
+// 1. Reads the 16-bit entry count and iterates each 12-byte tag entry within buffer bounds.
+// 2. Decodes camera metadata (Make, Model, Orientation), capture timestamps (giving
+//    DateTimeOriginal > DateTimeDigitized > DateTime precedence for `dateTaken`),
+//    exposure settings (shutter speed, aperture, ISO, focal length / 35mm equiv), and
+//    fallback pixel dimensions (PixelXDimension/PixelYDimension) into `out`.
+// 3. Captures relative offsets to the Exif (0x8769) and GPS (0x8825) sub-IFDs for the caller.
 void parseIfd(const QByteArray& data, int tiffStart, int ifdRelOffset, bool littleEndian,
               QVariantMap& out, int& exifIfdRel, int& gpsIfdRel) {
     int ifdOffset = tiffStart + ifdRelOffset;
@@ -164,6 +183,12 @@ void parseIfd(const QByteArray& data, int tiffStart, int ifdRelOffset, bool litt
     }
 }
 
+// Walks the TIFF GPS Info sub-IFD to extract geographic coordinates:
+// 1. Scans entries for hemisphere refs (GPSLatitudeRef 0x0001, GPSLongitudeRef 0x0003) and
+//    3-rational DMS arrays (GPSLatitude 0x0002, GPSLongitude 0x0004), converting DMS to decimal degrees.
+// 2. Negates latitude for South and longitude for West, validates finite [-90..90] / [-180..180]
+//    bounds, and rejects Null Island (0, 0) placeholders before populating `hasGps`, `gpsLat`, `gpsLon`,
+//    and formatted `gpsText` in `out`.
 void parseGpsIfd(const QByteArray& data, int tiffStart, int gpsRelOffset, bool littleEndian, QVariantMap& out) {
     int ifdOffset = tiffStart + gpsRelOffset;
     if (ifdOffset < tiffStart || ifdOffset + 2 > data.size()) return;
@@ -218,6 +243,10 @@ void parseGpsIfd(const QByteArray& data, int tiffStart, int gpsRelOffset, bool l
     }
 }
 
+// Parses a raw TIFF header and its EXIF/GPS directories starting at `tiffStart`:
+// 1. Checks the 2-byte byte-order marker ("II" little-endian or "MM" big-endian) and magic number 42.
+// 2. Reads the first IFD offset, parses IFD0 via `parseIfd`, and then follows any discovered
+//    Exif sub-IFD (`parseIfd`) and GPS sub-IFD (`parseGpsIfd`) pointers.
 bool parseTiffBuffer(const QByteArray& data, int tiffStart, QVariantMap& out) {
     if (tiffStart < 0 || tiffStart + 8 > data.size()) return false;
 
@@ -246,6 +275,8 @@ bool parseTiffBuffer(const QByteArray& data, int tiffStart, QVariantMap& out) {
     return true;
 }
 
+// Reads a variable-width big-endian unsigned integer (1..8 bytes) from `data` at `offset`.
+// Used for ISO BMFF (HEIF/MP4) 64-bit box sizes and variable-width `iloc` offset/length fields.
 quint64 readUintNBE(const QByteArray& data, int offset, int numBytes) {
     if (numBytes <= 0 || offset < 0 || offset + numBytes > data.size()) return 0;
     quint64 val = 0;
@@ -256,6 +287,12 @@ quint64 readUintNBE(const QByteArray& data, int offset, int numBytes) {
 }
 
 // Parse ISO BMFF (HEIC/HEIF) meta -> iinf (Exif item_id) -> iloc (offset, length) -> TIFF payload
+// 1. Walks top-level ISO BMFF boxes in `file` until it locates and loads the `meta` box (up to 4 MB).
+// 2. Inside `meta`, scans `iinf`/`infe` entries to find the item ID whose type is "Exif", and saves
+//    the `iloc` box payload.
+// 3. Parses `iloc` item extents (handling versions 0-2 and variable field widths) to locate the
+//    Exif item's absolute file offset and length, reads the raw item bytes, and strips the leading
+//    4-byte TIFF header offset (or falls back to scanning for an "Exif\0\0" prefix) into `outTiff`.
 bool extractHeifExifTiff(QFile& file, QByteArray& outTiff) {
     const qint64 fileSize = file.size();
     qint64 pos = 0;
@@ -391,6 +428,11 @@ bool extractHeifExifTiff(QFile& file, QByteArray& outTiff) {
     return false;
 }
 
+// Standalone EXIF extractor that opens `fullPath` and tries four container layouts in order:
+// 1. Scans the first 256 KB for an "Exif\0\0" APP1 marker (covers JPEG, WebP, PNG, etc.).
+// 2. Checks for a raw TIFF header ("II" or "MM") at byte 0.
+// 3. Detects ISO BMFF ("ftyp" at offset 4) and extracts the HEIC/HEIF Exif item via `extractHeifExifTiff`.
+// 4. Falls back to scanning the last 256 KB of the file for trailing EXIF blocks.
 void parseExifFromFile(const QString& fullPath, QVariantMap& out) {
     QFile file(fullPath);
     if (!file.open(QIODevice::ReadOnly)) return;
@@ -427,6 +469,9 @@ void parseExifFromFile(const QString& fullPath, QVariantMap& out) {
     }
 }
 
+// Parses ISO-8601 and space-separated video timestamp strings (trying Qt::ISODate, Qt::ISODateWithMs,
+// and truncated 19-char "yyyy-MM-ddTHH:mm:ss" / "yyyy-MM-dd HH:mm:ss" formats).
+// Returns an invalid QDateTime if parsing fails or the year falls outside [1970, 2100].
 QDateTime parseIsoLikeDateTime(const QString& raw) {
     const QString s = raw.trimmed();
     if (s.isEmpty()) return {};
@@ -445,11 +490,13 @@ QDateTime parseIsoLikeDateTime(const QString& raw) {
 }
 
 // Fast native MP4/MOV/M4V/3GP capture date extractor (walks top-level boxes, skips mdat)
-QDateTime parseVideoDateFromFile(const QString& fullPath) {
-    QFile file(fullPath);
-    if (!file.open(QIODevice::ReadOnly)) return {};
-
-    const qint64 fileSize = file.size();
+// 1. Steps through top-level ISO BMFF box headers on the already-open `file` until it finds `moov`
+//    and loads its payload (capped at 16 MB).
+// 2. Searches `moov` for a QuickTime "©day" creation-date atom (supporting both "data" sub-atoms
+//    and Pascal-style length-prefixed strings) and parses it via `parseIsoLikeDateTime`.
+// 3. Falls back to the `mvhd` Movie Header Box creation_time (32-bit v0 or 64-bit v1), converting
+//    from the 1904-01-01 QuickTime epoch to Unix time and sanity-checking the year [1970, 2100].
+QDateTime parseVideoDateFromOpenFile(QFile& file, qint64 fileSize) {
     qint64 pos = 0;
     QByteArray moovBuf;
 
@@ -534,6 +581,15 @@ QDateTime parseVideoDateFromFile(const QString& fullPath) {
     return {};
 }
 
+// Convenience wrapper that opens `fullPath` read-only and delegates to `parseVideoDateFromOpenFile`.
+QDateTime parseVideoDateFromFile(const QString& fullPath) {
+    QFile file(fullPath);
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    return parseVideoDateFromOpenFile(file, file.size());
+}
+
+// Parses an ISO 6709 coordinate string (e.g., "+37.7749-122.4194/") via regex into decimal degrees.
+// Rejects out-of-range coordinates ([-90..90], [-180..180]) and Null Island (0, 0).
 bool parseIso6709Location(const QString& raw, double& latOut, double& lonOut) {
     static const QRegularExpression re(
         QStringLiteral("([+-]\\d+(?:\\.\\d+)?)([+-]\\d+(?:\\.\\d+)?)")
@@ -551,6 +607,11 @@ bool parseIso6709Location(const QString& raw, double& latOut, double& lonOut) {
     return true;
 }
 
+// Scans a raw byte buffer for embedded QuickTime/MP4 GPS metadata:
+// 1. Searches all occurrences of the "©xyz" atom tag and inspects up to 96 bytes following each tag.
+// 2. If not found, searches for the "com.apple.quicktime.location.ISO6709" metadata key and inspects
+//    up to 128 bytes after it.
+// Delegates candidate snippets to `parseIso6709Location` and returns true on the first valid fix.
 bool extractIso6709FromAtomBuffer(const QByteArray& buf, double& latOut, double& lonOut) {
     const QByteArray xyzAtom("\xA9xyz", 4);
     int pos = 0;
@@ -582,6 +643,10 @@ bool extractIso6709FromAtomBuffer(const QByteArray& buf, double& latOut, double&
     return false;
 }
 
+// Standalone native video GPS extractor:
+// Opens `fullPath`, scans the first 256 KB via `extractIso6709FromAtomBuffer`, and if no location
+// is found in the header, seeks to and scans the last 256 KB (where trailing `moov` boxes live).
+// Populates `hasGps`, `gpsLat`, `gpsLon`, and formatted `gpsText` in `out` when found.
 bool parseVideoGpsFromFile(const QString& fullPath, QVariantMap& out) {
     QFile file(fullPath);
     if (!file.open(QIODevice::ReadOnly)) return false;
@@ -609,6 +674,12 @@ bool parseVideoGpsFromFile(const QString& fullPath, QVariantMap& out) {
     return false;
 }
 
+// Invokes external `ffprobe` (with a 1.5 s timeout) to retrieve JSON format and stream metadata:
+// 1. Extracts and formats `duration` as "M:SS" from format.duration.
+// 2. Reads creation date (`com.apple.quicktime.creationdate` -> `creation_time`) and ISO 6709 GPS
+//    tags (`com.apple.quicktime.location.ISO6709` -> `location` -> `location-eng`) from format.tags.
+// 3. Iterates streams to capture pixel `width`, `height`, and uppercase `videoCodec` from the first
+//    video stream.
 void probeVideoMetadata(const QString& fullPath, QVariantMap& out) {
     QProcess proc;
     proc.start("ffprobe", {"-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", fullPath});
@@ -665,6 +736,8 @@ void probeVideoMetadata(const QString& fullPath, QVariantMap& out) {
     }
 }
 
+// Parses a standard 19-character EXIF timestamp ("yyyy:MM:dd HH:mm:ss") and validates that the
+// resulting year lies within [1970, 2100].
 QDateTime parseExifDateString(const QString& raw) {
     if (raw.size() < 19) return {};
     // Standard EXIF format: "YYYY:MM:DD HH:MM:SS"
@@ -675,6 +748,8 @@ QDateTime parseExifDateString(const QString& raw) {
     return {};
 }
 
+// Selects the highest-priority valid capture timestamp from an EXIF map, checking
+// `exifDateTimeOriginal`, `exifDateTimeDigitized`, `exifDateTime`, and `dateTaken` in order.
 QDateTime extractExifDateTime(const QVariantMap& exif) {
     static const char* const keys[] = {
         "exifDateTimeOriginal",
@@ -691,6 +766,9 @@ QDateTime extractExifDateTime(const QVariantMap& exif) {
 
 } // namespace
 
+// Fallback capture-date parser that matches the file's base name (without extension) against an
+// ordered list of regex patterns (e.g., YYYYMMDD_HHMMSS with optional prefixes/suffixes).
+// Validates the extracted year [1970, 2100], calendar date, and clock time before returning.
 QDateTime MediaMetadataReader::extractDateFromFilename(const QString& filename) {
     struct FilenameDatePattern {
         QRegularExpression regex;
@@ -737,40 +815,145 @@ QDateTime MediaMetadataReader::extractDateFromFilename(const QString& filename) 
     return {};
 }
 
+// Fast single-open metadata & fingerprint extractor used during folder indexing:
+// 1. Opens `fullPath` once, reads up to 256 KB from the head, and defines a lazy `ensureTail`
+//    helper so the file's tail is only seeked/read when needed.
+// 2. For images (`mediaType == 0`):
+//    - Extracts EXIF/GPS from the head (APP1 "Exif\0\0", raw TIFF, HEIF `ftyp`) or 256 KB tail.
+//    - Reads pixel dimensions via `QImageReader` on an in-memory `QBuffer` over `head`, falling
+//      back to the same open `QFile` handle only if the header extends past 256 KB.
+//    - Normalizes the combined `camera` label and serializes cached UI fields to `metadataJson`.
+// 3. For videos (`mediaType != 0`):
+//    - Scans head (and lazily tail) for QuickTime/ISO 6709 GPS coordinates.
+//    - Extracts capture date from `moov` via `parseVideoDateFromOpenFile`.
+// 4. Computes the SHA-256 `fileFingerprint` from (fileSize + first 64 KB + last 64 KB) reusing the
+//    already-buffered head/tail slices without reopening the file.
+// 5. Resolves final `dateTaken` with fallback chain: embedded date -> filename date -> `fallbackMtime`.
 MediaMetadataReader::ScanMetadata MediaMetadataReader::readScanMetadata(const QString& fullPath, int mediaType, qint64 fallbackMtime) {
     ScanMetadata result;
     QDateTime captureDt;
 
-    if (mediaType == 0) {
-        QVariantMap exif;
-        parseExifFromFile(fullPath, exif);
-        result.hasGps = exif.value("hasGps", false).toBool();
-        if (result.hasGps) {
-            result.gpsLat = exif.value("gpsLat", 0.0).toDouble();
-            result.gpsLon = exif.value("gpsLon", 0.0).toDouble();
-        }
-        captureDt = extractExifDateTime(exif);
+    QFile file(fullPath);
+    if (file.open(QIODevice::ReadOnly)) {
+        constexpr qint64 kScanHeadSize = 262144; // 256 KB
+        constexpr qint64 kFpChunkSize = 65536;   // 64 KB
+        const qint64 fileSize = file.size();
+        QByteArray head = file.read(kScanHeadSize);
+        QByteArray tail;
+        qint64 tailOffset = -1;
 
-        const QString make = exif.value("cameraMake").toString();
-        const QString model = exif.value("cameraModel").toString();
-        if (!make.isEmpty() && !model.isEmpty()) {
-            exif["camera"] = model.startsWith(make, Qt::CaseInsensitive) ? model : (make + " " + model);
-        } else if (!model.isEmpty()) {
-            exif["camera"] = model;
-        } else if (!make.isEmpty()) {
-            exif["camera"] = make;
-        }
-        result.metadataJson = serializeMetadataJson(exif);
-    } else {
-        QVariantMap videoGps;
-        if (parseVideoGpsFromFile(fullPath, videoGps)) {
-            result.hasGps = true;
-            result.gpsLat = videoGps.value("gpsLat", 0.0).toDouble();
-            result.gpsLon = videoGps.value("gpsLon", 0.0).toDouble();
+        auto ensureTail = [&](qint64 bytesWanted) -> const QByteArray& {
+            if (fileSize <= kScanHeadSize) {
+                return head;
+            }
+            const qint64 clampedWanted = qMin(bytesWanted, fileSize);
+            if (tailOffset < 0 || tail.size() < clampedWanted) {
+                tailOffset = qMax<qint64>(0, fileSize - clampedWanted);
+                if (file.seek(tailOffset)) {
+                    tail = file.read(fileSize - tailOffset);
+                } else {
+                    tail.clear();
+                    tailOffset = -1;
+                }
+            }
+            return tail;
+        };
+
+        if (mediaType == 0) {
+            QVariantMap exif;
+            bool exifParsed = false;
+
+            const int exifPos = head.indexOf(QByteArray("Exif\0\0", 6));
+            if (exifPos >= 0 && parseTiffBuffer(head, exifPos + 6, exif)) {
+                exifParsed = true;
+            } else if (head.size() >= 8 && ((head[0] == 'I' && head[1] == 'I') || (head[0] == 'M' && head[1] == 'M'))) {
+                exifParsed = parseTiffBuffer(head, 0, exif);
+            } else if (head.size() >= 12 && head.mid(4, 4) == "ftyp") {
+                QByteArray tiffBuf;
+                if (extractHeifExifTiff(file, tiffBuf) && parseTiffBuffer(tiffBuf, 0, exif)) {
+                    exifParsed = true;
+                }
+            }
+
+            if (!exifParsed && fileSize > kScanHeadSize) {
+                const QByteArray& tailBuf = ensureTail(kScanHeadSize);
+                const int tailExif = tailBuf.indexOf(QByteArray("Exif\0\0", 6));
+                if (tailExif >= 0) {
+                    parseTiffBuffer(tailBuf, tailExif + 6, exif);
+                }
+            }
+
+            result.hasGps = exif.value("hasGps", false).toBool();
+            if (result.hasGps) {
+                result.gpsLat = exif.value("gpsLat", 0.0).toDouble();
+                result.gpsLon = exif.value("gpsLon", 0.0).toDouble();
+            }
+            captureDt = extractExifDateTime(exif);
+
+            // Read pixel dimensions from already-buffered head bytes (zero extra file open);
+            // fall back to the same open QFile handle only if the header lies past 256 KB.
+            {
+                QBuffer headBuf(&head);
+                headBuf.open(QIODevice::ReadOnly);
+                QImageReader reader(&headBuf);
+                QSize sz = reader.size();
+                if (!sz.isValid() && fileSize > head.size()) {
+                    if (file.seek(0)) {
+                        QImageReader fileReader(&file);
+                        sz = fileReader.size();
+                    }
+                }
+                if (sz.isValid()) {
+                    result.width = sz.width();
+                    result.height = sz.height();
+                }
+            }
+
+            const QString make = exif.value("cameraMake").toString();
+            const QString model = exif.value("cameraModel").toString();
+            if (!make.isEmpty() && !model.isEmpty()) {
+                exif["camera"] = model.startsWith(make, Qt::CaseInsensitive) ? model : (make + " " + model);
+            } else if (!model.isEmpty()) {
+                exif["camera"] = model;
+            } else if (!make.isEmpty()) {
+                exif["camera"] = make;
+            }
+            result.metadataJson = serializeMetadataJson(exif);
         } else {
-            result.hasGps = false;
+            double lat = 0.0, lon = 0.0;
+            bool foundGps = extractIso6709FromAtomBuffer(head, lat, lon);
+            if (!foundGps && fileSize > kScanHeadSize) {
+                const QByteArray& tailBuf = ensureTail(kScanHeadSize);
+                foundGps = extractIso6709FromAtomBuffer(tailBuf, lat, lon);
+            }
+            if (foundGps) {
+                result.hasGps = true;
+                result.gpsLat = lat;
+                result.gpsLon = lon;
+            }
+            captureDt = parseVideoDateFromOpenFile(file, fileSize);
         }
-        captureDt = parseVideoDateFromFile(fullPath);
+
+        // Compute SHA-256 content fingerprint (size + first 64 KB + last 64 KB) reusing the same open file & buffers
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        hash.addData(QByteArray::number(fileSize));
+        hash.addData(QByteArrayView(head.constData(), qMin<qsizetype>(head.size(), static_cast<qsizetype>(kFpChunkSize))));
+        if (fileSize > kFpChunkSize) {
+            if (fileSize <= kScanHeadSize) {
+                const qsizetype tailStart = static_cast<qsizetype>(qMax<qint64>(kFpChunkSize, fileSize - kFpChunkSize));
+                if (tailStart < head.size()) {
+                    const qsizetype tailLen = qMin<qsizetype>(head.size() - tailStart, static_cast<qsizetype>(kFpChunkSize));
+                    hash.addData(QByteArrayView(head.constData() + tailStart, tailLen));
+                }
+            } else {
+                const QByteArray& tailBuf = ensureTail(kFpChunkSize);
+                const qsizetype fpLen = qMin<qsizetype>(tailBuf.size(), static_cast<qsizetype>(kFpChunkSize));
+                if (fpLen > 0) {
+                    hash.addData(QByteArrayView(tailBuf.constData() + (tailBuf.size() - fpLen), fpLen));
+                }
+            }
+        }
+        result.fileFingerprint = QString::fromLatin1(hash.result().toHex());
     }
 
     if (!captureDt.isValid()) {
@@ -785,6 +968,9 @@ MediaMetadataReader::ScanMetadata MediaMetadataReader::readScanMetadata(const QS
     return result;
 }
 
+// Serializes the allow-listed UI metadata fields from `metadata` into a compact JSON string for
+// storage in `media_items.metadata_json`, omitting null/empty values and tagging the object with
+// schema version `_v: 1` so cache readers can distinguish complete records from legacy rows.
 QString MediaMetadataReader::serializeMetadataJson(const QVariantMap& metadata) {
     static const char* const persistedKeys[] = {
         "cameraMake", "cameraModel", "camera",
@@ -808,6 +994,12 @@ QString MediaMetadataReader::serializeMetadataJson(const QVariantMap& metadata) 
     return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
 }
 
+// Builds the UI metadata map purely from cached SQLite columns and `metadataJson` (zero disk I/O):
+// 1. Derives filename, parent folder name, and uppercase extension by string-slicing `fullPath`.
+// 2. Populates file type, formatted size, modified/display dates, pixel dimensions, and GPS fields
+//    from the typed DB columns.
+// 3. Parses `metadataJson` (if present), marks `*isCompleteOut = true` when the `_v` marker exists,
+//    overlays all persisted keys onto `out`, and backfills the formatted `dimensions` string if needed.
 QVariantMap MediaMetadataReader::buildMetadataFromCache(const QString& fullPath, int mediaType,
                                                         qint64 fileSize, qint64 fileMtime,
                                                         int width, int height, qint64 dateTaken,
@@ -881,6 +1073,9 @@ QVariantMap MediaMetadataReader::buildMetadataFromCache(const QString& fullPath,
     return out;
 }
 
+// Lightweight check for whether a media file contains embedded GPS metadata:
+// - Images: delegates to `parseExifFromFile` and checks `hasGps`.
+// - Videos: scans the first 128 KB and (if larger) last 128 KB for QuickTime "©xyz" or 3GPP "loci" atoms.
 bool MediaMetadataReader::hasEmbeddedGps(const QString& fullPath, int mediaType) {
     if (mediaType == 0) {
         QVariantMap tmp;
@@ -903,6 +1098,7 @@ bool MediaMetadataReader::hasEmbeddedGps(const QString& fullPath, int mediaType)
     return false;
 }
 
+// Formats a byte count into a human-readable size string using B, KB, MB, or GB units.
 QString MediaMetadataReader::formatFileSize(qint64 bytes) {
     if (bytes < 1024) return QString("%1 B").arg(bytes);
     if (bytes < 1024 * 1024) return QString("%1 KB").arg(bytes / 1024.0, 0, 'f', 1);
@@ -910,6 +1106,14 @@ QString MediaMetadataReader::formatFileSize(qint64 bytes) {
     return QString("%1 GB").arg(bytes / (1024.0 * 1024.0 * 1024.0), 0, 'f', 2);
 }
 
+// Full on-disk metadata extraction used asynchronously on cache misses or legacy DB rows:
+// 1. Collects filesystem attributes (name, folder, extension, size, modified time) via `QFileInfo`.
+// 2. For images, reads auto-transformed pixel dimensions via `QImageReader` and parses EXIF/GPS
+//    via `parseExifFromFile`. For videos, runs `probeVideoMetadata` (`ffprobe`) and falls back to
+//    native `parseVideoGpsFromFile` if `ffprobe` did not find GPS coordinates.
+// 3. Resolves `displayDate` with precedence: EXIF / video creation date -> filename date ->
+//    file birth time -> file modified time.
+// 4. Combines `cameraMake` and `cameraModel` into a deduplicated `camera` display string.
 QVariantMap MediaMetadataReader::readMetadata(const QString& fullPath, int mediaType) {
     QVariantMap out;
     QFileInfo fi(fullPath);

@@ -1,7 +1,6 @@
 #include "ThumbnailProvider.h"
 
 #include <QBuffer>
-#include <QCryptographicHash>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -18,6 +17,7 @@
 #include <QSqlQuery>
 #include <QThread>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QDebug>
 #include <atomic>
 #include <memory>
@@ -26,8 +26,10 @@
 class ThumbnailResponse : public QQuickImageResponse, public QRunnable {
 public:
     // Async decode response
-    ThumbnailResponse(ThumbnailProvider* provider, const QString& filePath, int targetSize)
-        : m_provider(provider), m_filePath(filePath), m_targetSize(targetSize) {
+    ThumbnailResponse(ThumbnailProvider* provider, const QString& filePath, int targetSize,
+                      const QString& fileFingerprint)
+        : m_provider(provider), m_filePath(filePath), m_targetSize(targetSize),
+          m_fileFingerprint(fileFingerprint) {
         setAutoDelete(false);
     }
 
@@ -48,7 +50,7 @@ public:
         if (m_provider && !m_canceled.load(std::memory_order_acquire)) {
             // Defer disk/source decoding while user is fast-scrubbing; canceled off-screen rows exit immediately.
             if (m_provider->waitWhileFastScrolling(m_canceled) && !m_canceled.load(std::memory_order_acquire)) {
-                m_image = m_provider->loadOrGenerateThumbnail(m_filePath, m_targetSize);
+                m_image = m_provider->loadOrGenerateThumbnail(m_filePath, m_targetSize, m_fileFingerprint);
             }
         }
         emit finished();
@@ -62,10 +64,21 @@ private:
     ThumbnailProvider* m_provider;
     QString m_filePath;
     int m_targetSize;
+    QString m_fileFingerprint;
     std::atomic<bool> m_canceled{false};
     QImage m_image;
 };
 
+QString ThumbnailProvider::buildThumbUrl(const QString& fullPath, const QString& fileFingerprint) {
+    QString url = QStringLiteral("image://thumb/") + QString::fromUtf8(QUrl::toPercentEncoding(fullPath));
+    if (!fileFingerprint.isEmpty()) {
+        url += QStringLiteral("?fp=") + fileFingerprint;
+    }
+    return url;
+}
+
+// Initializes the 512 MB L1 RAM cache, ensures the cache directory and WAL-backed SQLite blob DB
+// exist, and sizes the three dedicated worker pools (visible viewport, scroll preload, idle warmup).
 ThumbnailProvider::ThumbnailProvider(const QString& cacheDir)
     : m_cacheDir(cacheDir),
       m_blobDbPath(cacheDir + "/thumbcache.db"),
@@ -78,6 +91,8 @@ ThumbnailProvider::ThumbnailProvider(const QString& cacheDir)
     m_idlePool.setMaxThreadCount(4);
 }
 
+// Coordinated teardown: signals idle workers to stop, releases any threads waiting on the
+// fast-scroll condition variable, discards queued tasks, and waits for all three pools to drain.
 ThumbnailProvider::~ThumbnailProvider() {
     m_stopIdle.store(true, std::memory_order_release);
     m_fastScrolling.store(false, std::memory_order_release);
@@ -94,6 +109,9 @@ ThumbnailProvider::~ThumbnailProvider() {
     m_pool.waitForDone();
 }
 
+// Returns a thread-local SQLite connection (`thumbblob_<role>_<threadId>`) to `thumbcache.db`.
+// On first open for a thread/role, configures `busy_timeout`, `synchronous = NORMAL`, in-memory
+// temp tables, and a 256 MB mmap window for concurrent reads alongside WAL writes.
 QSqlDatabase ThumbnailProvider::openBlobDb(const QString& role) const {
     const QString conn = QString("thumbblob_%1_%2")
         .arg(role)
@@ -128,13 +146,9 @@ void ThumbnailProvider::initBlobDb() {
     }
 }
 
-QString ThumbnailProvider::blobCacheKey(const QString& filePath, int targetSize) const {
-    QFileInfo fi(filePath);
-    const QString key = QString("v2|%1|%2|%3")
-        .arg(filePath)
-        .arg(fi.lastModified().toSecsSinceEpoch())
-        .arg(targetSize);
-    return QString::fromLatin1(QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Md5).toHex());
+QString ThumbnailProvider::cacheKeyFor(const QString& filePath, int targetSize, const QString& fileFingerprint) {
+    const QString& base = !fileFingerprint.isEmpty() ? fileFingerprint : filePath;
+    return base + QLatin1Char('@') + QString::number(targetSize);
 }
 
 bool ThumbnailProvider::hasBlobThumbnail(const QString& key) const {
@@ -162,6 +176,8 @@ QImage ThumbnailProvider::loadBlobThumbnail(const QString& key) const {
     return {};
 }
 
+// Encodes `img` to a quality-82 JPEG in memory (outside the DB write lock to minimize contention),
+// then acquires `m_dbWriteMutex` to upsert `(cache_key, jpeg_data)` into `thumbcache.db`.
 void ThumbnailProvider::saveBlobThumbnail(const QString& key, const QImage& img) {
     if (img.isNull()) return;
     QByteArray bytes;
@@ -179,6 +195,13 @@ void ThumbnailProvider::saveBlobThumbnail(const QString& key, const QImage& img)
     q.exec();
 }
 
+// Decodes a thumbnail from the source file via a progressive fallback chain and persists it to L2:
+// 1. Qt `QImageReader` with auto-transform and DCT-scaled target dimensions.
+// 2. Native Windows Shell thumbnail (covers HEIC/HEIF and HEVC videos on Windows).
+// 3. Native Windows WIC full-image decode followed by smooth downscaling.
+// 4. For `video/*` MIME types: `ffmpeg` frame extraction under a shared 4 s total timeout
+//    (trying `thumbnail=n=30`, then 1 s seek, then 0 s seek), falling back to a dark play-icon placeholder.
+// 5. Persists any non-null result to `thumbcache.db` via `saveBlobThumbnail`.
 QImage ThumbnailProvider::decodeAndSaveThumbnail(const QString& filePath, int targetSize, const QString& blobKey) {
     QImage img;
     QImageReader reader(filePath);
@@ -267,42 +290,52 @@ QImage ThumbnailProvider::decodeAndSaveThumbnail(const QString& filePath, int ta
     return img;
 }
 
-bool ThumbnailProvider::ensureDiskThumbnail(const QString& filePath, int targetSize) {
-    if (filePath.isEmpty() || !QFileInfo::exists(filePath)) return false;
-    const QString key = blobCacheKey(filePath, targetSize);
-    if (hasBlobThumbnail(key)) return false; // Already cached in thumbcache.db
+bool ThumbnailProvider::ensureDiskThumbnail(const QString& filePath, int targetSize,
+                                            const QString& fileFingerprint) {
+    if (filePath.isEmpty()) return false;
+    const QString key = cacheKeyFor(filePath, targetSize, fileFingerprint);
+    if (hasBlobThumbnail(key)) return false; // Already cached in thumbcache.db (0 hashing, 0 disk stat)
+    if (!QFileInfo::exists(filePath)) return false;
     QImage img = decodeAndSaveThumbnail(filePath, targetSize, key);
     return !img.isNull();
 }
 
-QImage ThumbnailProvider::loadOrGenerateThumbnail(const QString& filePath, int targetSize) {
-    const QString cacheKey = QString("%1@%2").arg(filePath).arg(targetSize);
+// Three-tier thumbnail lookup pipeline keyed by `fileFingerprint@targetSize`:
+// 1. L1 RAM (`m_l1Cache`): returns immediately under `m_cacheMutex` if already decoded.
+// 2. L2 SQLite (`thumbcache.db`): loads cached JPEG blob without touching the source file.
+// 3. L3 Source decode: invokes `decodeAndSaveThumbnail` (which also persists to L2).
+// Inserts any loaded/decoded image into L1 RAM with cost weighted by image size in KB.
+QImage ThumbnailProvider::loadOrGenerateThumbnail(const QString& filePath, int targetSize,
+                                                  const QString& fileFingerprint) {
+    const QString key = cacheKeyFor(filePath, targetSize, fileFingerprint);
 
-    // L1 RAM Cache
+    // L1 RAM Cache (direct file_fingerprint@size hit — zero hashing, zero disk stat)
     {
         QMutexLocker lock(&m_cacheMutex);
-        if (QImage* cached = m_l1Cache.object(cacheKey)) {
+        if (QImage* cached = m_l1Cache.object(key)) {
             return *cached;
         }
     }
 
-    // L2 Single-File SQLite Blob Cache (thumbcache.db)
-    const QString bKey = blobCacheKey(filePath, targetSize);
-    QImage img = loadBlobThumbnail(bKey);
+    // L2 Single-File SQLite Blob Cache (thumbcache.db) — identical file_fingerprint@size key
+    QImage img = loadBlobThumbnail(key);
 
     // L3 Source Decode (DCT Scaled via QImageReader / WIC / Shell / ffmpeg)
     if (img.isNull()) {
-        img = decodeAndSaveThumbnail(filePath, targetSize, bKey);
+        img = decodeAndSaveThumbnail(filePath, targetSize, key);
     }
 
     if (!img.isNull()) {
         QMutexLocker lock(&m_cacheMutex);
         int costKb = qMax(1, static_cast<int>(img.sizeInBytes() / 1024));
-        m_l1Cache.insert(cacheKey, new QImage(img), costKb);
+        m_l1Cache.insert(key, new QImage(img), costKb);
     }
     return img;
 }
 
+// Blocks a worker thread in 40 ms condition-variable waits while fast-scrolling is active so
+// off-screen rows can be canceled before wasting disk/decode work.
+// Returns true if decoding should proceed, or false if the request was canceled or the provider is stopping.
 bool ThumbnailProvider::waitWhileFastScrolling(const std::atomic<bool>& canceled) {
     if (!m_fastScrolling.load(std::memory_order_acquire)) return true;
     QMutexLocker lock(&m_scrollGateMutex);
@@ -327,43 +360,63 @@ void ThumbnailProvider::setFastScrolling(bool fast) {
     }
 }
 
+// QML `image://thumb/` async provider entry point:
+// 1. Decodes the percent-encoded file path and optional `?fp=` fingerprint query parameter, clamping
+//    `targetSize` to [128, 1024] (default 320).
+// 2. Checks L1 RAM synchronously; on a hit, returns an already-populated `ThumbnailResponse` and
+//    queues `finished()` immediately (zero worker thread hop, even while fast-scrolling).
+// 3. On a miss, schedules an async `ThumbnailResponse` on the high-priority viewport pool (`m_pool`, priority 10).
 QQuickImageResponse* ThumbnailProvider::requestImageResponse(const QString& id, const QSize& requestedSize) {
-    const QString filePath = QUrl::fromPercentEncoding(id.toUtf8());
+    const int qIdx = id.indexOf('?');
+    const QString encodedPath = (qIdx >= 0) ? id.left(qIdx) : id;
+    const QString filePath = QUrl::fromPercentEncoding(encodedPath.toUtf8());
+    QString fileFingerprint;
+    if (qIdx >= 0) {
+        const QUrlQuery query(id.mid(qIdx + 1));
+        fileFingerprint = query.queryItemValue(QStringLiteral("fp"));
+    }
+
     int targetSize = requestedSize.isValid() ? qMax(requestedSize.width(), requestedSize.height()) : 320;
     targetSize = qBound(128, targetSize, 1024);
 
     // Synchronous L1 RAM Cache fast path: instant delivery even while fast-scrolling
-    const QString cacheKey = QString("%1@%2").arg(filePath).arg(targetSize);
+    const QString key = cacheKeyFor(filePath, targetSize, fileFingerprint);
     {
         QMutexLocker lock(&m_cacheMutex);
-        if (QImage* cached = m_l1Cache.object(cacheKey)) {
+        if (QImage* cached = m_l1Cache.object(key)) {
             auto* response = new ThumbnailResponse(*cached);
             QMetaObject::invokeMethod(response, &QQuickImageResponse::finished, Qt::QueuedConnection);
             return response;
         }
     }
 
-    auto* response = new ThumbnailResponse(this, filePath, targetSize);
+    auto* response = new ThumbnailResponse(this, filePath, targetSize, fileFingerprint);
     m_pool.start(response, 10); // High priority for visible viewport items
     return response;
 }
 
-void ThumbnailProvider::preloadPaths(const QStringList& filePaths, int targetSize) {
+// Predictive viewport preloader triggered near the current scroll position:
+// 1. Clears stale queued preload jobs so rapid scrolling never builds a backlog, and exits early if fast-scrolling.
+// 2. Queues up to 40 targets not already present in L1 RAM onto `m_preloadPool` at low priority (1),
+//    re-checking fast-scroll state before decoding each item.
+void ThumbnailProvider::preloadPaths(const QVector<ThumbnailTarget>& targets, int targetSize) {
     // Discard stale queued preloads from previous scroll positions so fast scrolling never backs up
     m_preloadPool.clear();
     if (m_fastScrolling.load(std::memory_order_acquire)) return;
 
     int queued = 0;
-    for (const QString& path : filePaths) {
+    for (const auto& entry : targets) {
         if (queued >= 40) break;
-        const QString cacheKey = QString("%1@%2").arg(path).arg(targetSize);
+        const QString& path = entry.filePath;
+        const QString& fp = entry.fileFingerprint;
+        const QString key = cacheKeyFor(path, targetSize, fp);
         {
             QMutexLocker lock(&m_cacheMutex);
-            if (m_l1Cache.contains(cacheKey)) continue;
+            if (m_l1Cache.contains(key)) continue;
         }
-        m_preloadPool.start([this, path, targetSize]() {
+        m_preloadPool.start([this, path, targetSize, fp]() {
             if (!m_fastScrolling.load(std::memory_order_acquire)) {
-                loadOrGenerateThumbnail(path, targetSize);
+                loadOrGenerateThumbnail(path, targetSize, fp);
             }
         }, 1);
         ++queued;
@@ -374,22 +427,27 @@ void ThumbnailProvider::setIdleWarmupPaused(bool paused) {
     m_idlePaused.store(paused, std::memory_order_release);
 }
 
-void ThumbnailProvider::startIdleWarmup(const QStringList& filePaths, int targetSize) {
-    if (m_stopIdle.load(std::memory_order_acquire) || filePaths.isEmpty()) return;
+// Populates the L2 SQLite blob cache in the background while the app is idle:
+// 1. Increments `m_idleGeneration` (preempting any prior warmup) and clears pending idle tasks.
+// 2. Spawns low-priority workers on `m_idlePool` sharing an atomic index across `targets`.
+// 3. Each worker yields (200 ms sleep) whenever warmup is paused, fast-scrolling is active, or
+//    foreground/preload pools are busy, and throttles 15 ms after generating each new thumbnail.
+void ThumbnailProvider::startIdleWarmup(const QVector<ThumbnailTarget>& targets, int targetSize) {
+    if (m_stopIdle.load(std::memory_order_acquire) || targets.isEmpty()) return;
     const uint64_t gen = m_idleGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
     m_idlePool.clear();
 
-    auto sharedPaths = std::make_shared<QStringList>(filePaths);
+    auto sharedTargets = std::make_shared<QVector<ThumbnailTarget>>(targets);
     auto nextIndex = std::make_shared<std::atomic<int>>(0);
-    const int workerCount = qMin(m_idlePool.maxThreadCount(), static_cast<int>(sharedPaths->size()));
+    const int workerCount = qMin(m_idlePool.maxThreadCount(), static_cast<int>(sharedTargets->size()));
 
     for (int w = 0; w < workerCount; ++w) {
-        m_idlePool.start([this, sharedPaths, nextIndex, targetSize, gen]() {
+        m_idlePool.start([this, sharedTargets, nextIndex, targetSize, gen]() {
             if (QThread* cur = QThread::currentThread()) {
                 cur->setPriority(QThread::LowPriority);
             }
 
-            const int total = static_cast<int>(sharedPaths->size());
+            const int total = static_cast<int>(sharedTargets->size());
             while (true) {
                 if (m_stopIdle.load(std::memory_order_acquire) ||
                     m_idleGeneration.load(std::memory_order_acquire) != gen) {
@@ -416,7 +474,8 @@ void ThumbnailProvider::startIdleWarmup(const QStringList& filePaths, int target
                     return;
                 }
 
-                if (ensureDiskThumbnail(sharedPaths->at(idx), targetSize)) {
+                const auto& entry = sharedTargets->at(idx);
+                if (ensureDiskThumbnail(entry.filePath, targetSize, entry.fileFingerprint)) {
                     // Gentle throttle after generating a new blob thumbnail so UI/disk stay responsive
                     QThread::msleep(15);
                 }
@@ -440,7 +499,11 @@ void ThumbnailProvider::clearCache() {
     }
 }
 
-QString ThumbnailProvider::vacuumBlobCache(const QStringList& activeMediaPaths) {
+// Reclaims orphaned L2 thumbnail blobs and compacts `thumbcache.db`:
+// 1. Measures current DB + WAL file size and builds the set of valid `@320` cache keys from `activeTargets`.
+// 2. Scans `thumbnails` for keys not in the active set and deletes them inside a single transaction.
+// 3. Runs `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)`, returning a formatted before/after size summary.
+QString ThumbnailProvider::vacuumBlobCache(const QVector<ThumbnailTarget>& activeTargets) {
     auto fmtBytes = [](qint64 bytes) -> QString {
         if (bytes < 1024 * 1024) return QString("%1 KB").arg(qMax<qint64>(1, bytes / 1024));
         return QString("%1 MB").arg(static_cast<double>(bytes) / (1024.0 * 1024.0), 0, 'f', 1);
@@ -452,9 +515,9 @@ QString ThumbnailProvider::vacuumBlobCache(const QStringList& activeMediaPaths) 
     const qint64 beforeBytes = dbSizeBytes();
 
     QSet<QString> validKeys;
-    validKeys.reserve(activeMediaPaths.size());
-    for (const QString& path : activeMediaPaths) {
-        validKeys.insert(blobCacheKey(path, 320));
+    validKeys.reserve(activeTargets.size());
+    for (const auto& entry : activeTargets) {
+        validKeys.insert(cacheKeyFor(entry.filePath, 320, entry.fileFingerprint));
     }
 
     int removedOrphans = 0;

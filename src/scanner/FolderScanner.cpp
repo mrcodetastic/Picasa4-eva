@@ -3,17 +3,17 @@
 #include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFileInfo>
-#include <QImageReader>
-#include <QtConcurrent>
 #include <QDateTime>
 #include <QMimeDatabase>
-#include <QCryptographicHash>
-#include <QFile>
+#include <QMetaObject>
+#include <QThread>
 #include "core/MediaMetadataReader.h"
 
 FolderScanner::FolderScanner(DatabaseManager* db, QObject* parent)
     : QObject(parent), m_db(db) {
     m_scanPool.setMaxThreadCount(1);
+    m_workerPool.setMaxThreadCount(qBound(2, QThread::idealThreadCount() / 2, 4));
+    m_watcherPool.setMaxThreadCount(1);
     m_debounceTimer.setSingleShot(true);
     m_debounceTimer.setInterval(500);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, &FolderScanner::onDirectoryChanged);
@@ -22,8 +22,13 @@ FolderScanner::FolderScanner(DatabaseManager* db, QObject* parent)
 
 FolderScanner::~FolderScanner() {
     m_cancelRequested.store(true, std::memory_order_release);
+    m_watcherRefreshGen.fetch_add(1, std::memory_order_acq_rel);
+    m_watcherPool.clear();
     m_scanPool.clear();
+    m_workerPool.clear();
+    m_watcherPool.waitForDone();
     m_scanPool.waitForDone();
+    m_workerPool.waitForDone();
 }
 
 bool FolderScanner::isSupportedMedia(const QFileInfo& fi, int& mediaTypeOut) const {
@@ -40,7 +45,7 @@ bool FolderScanner::isSupportedMedia(const QFileInfo& fi, int& mediaTypeOut) con
     if (imgExts.contains(s)) { mediaTypeOut = 0; return true; }
     if (vidExts.contains(s)) { mediaTypeOut = 1; return true; }
 
-    QMimeDatabase mimeDb;
+    static thread_local QMimeDatabase mimeDb;
     QMimeType mime = mimeDb.mimeTypeForFile(fi, QMimeDatabase::MatchExtension);
     if (mime.isValid() && mime.name().startsWith(QLatin1String("video/"))) {
         mediaTypeOut = 1;
@@ -50,19 +55,87 @@ bool FolderScanner::isSupportedMedia(const QFileInfo& fi, int& mediaTypeOut) con
 }
 
 void FolderScanner::refreshWatchers() {
-    if (!m_watcher.directories().isEmpty()) {
-        m_watcher.removePaths(m_watcher.directories());
-    }
-    auto folders = m_db->getWatchedFolders();
-    for (const auto& f : folders) {
-        if (f.scanMode == 2 && QDir(f.path).exists()) {
-            m_watcher.addPath(f.path);
-            QDirIterator it(f.path, QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
-            while (it.hasNext()) {
-                m_watcher.addPath(it.next());
+    if (m_cancelRequested.load(std::memory_order_acquire)) return;
+
+    const uint64_t gen = m_watcherRefreshGen.fetch_add(1, std::memory_order_acq_rel) + 1;
+    m_watcherPool.clear();
+
+    QStringList watchRoots;
+    if (m_db) {
+        const auto folders = m_db->getWatchedFolders();
+        for (const auto& f : folders) {
+            if (f.scanMode == 2 && !f.path.isEmpty()) {
+                watchRoots.push_back(QDir::cleanPath(f.path));
             }
         }
     }
+
+    if (watchRoots.isEmpty()) {
+        const QStringList existing = m_watcher.directories();
+        if (!existing.isEmpty()) {
+            m_watcher.removePaths(existing);
+        }
+        return;
+    }
+
+    // Enumerate subdirectories off the GUI thread so deep folder trees or slow drives never stall the UI.
+    m_watcherPool.start([this, watchRoots, gen]() {
+        QSet<QString> desiredClean;
+        for (const QString& root : watchRoots) {
+            if (m_cancelRequested.load(std::memory_order_acquire) ||
+                m_watcherRefreshGen.load(std::memory_order_acquire) != gen) {
+                return;
+            }
+            if (!QDir(root).exists()) continue;
+            desiredClean.insert(root);
+            QDirIterator it(root, QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+            while (it.hasNext()) {
+                if (m_cancelRequested.load(std::memory_order_acquire) ||
+                    m_watcherRefreshGen.load(std::memory_order_acquire) != gen) {
+                    return;
+                }
+                desiredClean.insert(QDir::cleanPath(it.next()));
+            }
+        }
+
+        if (m_cancelRequested.load(std::memory_order_acquire) ||
+            m_watcherRefreshGen.load(std::memory_order_acquire) != gen) {
+            return;
+        }
+
+        QMetaObject::invokeMethod(this, [this, desiredClean = std::move(desiredClean), gen]() {
+            if (m_cancelRequested.load(std::memory_order_acquire) ||
+                m_watcherRefreshGen.load(std::memory_order_acquire) != gen) {
+                return;
+            }
+
+            const QStringList currentRaw = m_watcher.directories();
+            QSet<QString> currentClean;
+            currentClean.reserve(currentRaw.size());
+            QStringList toRemove;
+            for (const QString& raw : currentRaw) {
+                const QString clean = QDir::cleanPath(raw);
+                currentClean.insert(clean);
+                if (!desiredClean.contains(clean)) {
+                    toRemove.push_back(raw);
+                }
+            }
+
+            QStringList toAdd;
+            for (const QString& dir : desiredClean) {
+                if (!currentClean.contains(dir)) {
+                    toAdd.push_back(dir);
+                }
+            }
+
+            if (!toRemove.isEmpty()) {
+                m_watcher.removePaths(toRemove);
+            }
+            if (!toAdd.isEmpty()) {
+                m_watcher.addPaths(toAdd);
+            }
+        }, Qt::QueuedConnection);
+    });
 }
 
 void FolderScanner::watchDirectory(const QString& dirPath) {
@@ -84,6 +157,10 @@ void FolderScanner::watchDirectory(const QString& dirPath) {
 }
 
 void FolderScanner::unwatchTree(const QString& rootPath) {
+    // Cancel any in-flight background watcher refresh so it cannot re-watch a directory about to be renamed/trashed.
+    m_watcherRefreshGen.fetch_add(1, std::memory_order_acq_rel);
+    m_watcherPool.clear();
+
     const QString clean = QDir::cleanPath(rootPath);
     if (clean.isEmpty()) return;
     const QString prefix = clean.endsWith('/') ? clean : (clean + '/');
@@ -105,7 +182,7 @@ void FolderScanner::scanAllWatchedFolders(bool deepScan) {
     auto folders = m_db->getWatchedFolders();
     for (const auto& f : folders) {
         if (f.scanMode > 0 && QDir(f.path).exists()) {
-            scanFolderAsync(f.path, f.scanMode == 2, deepScan);
+            scanFolderAsync(f.path, false, deepScan);
         }
     }
     refreshWatchers();
@@ -133,22 +210,6 @@ void FolderScanner::scanFolderAsync(const QString& rootPath, bool watchAlways, b
     });
 }
 
-namespace {
-QString computeFileFingerprint(const QString& fullPath, qint64 fileSize) {
-    QFile f(fullPath);
-    if (!f.open(QIODevice::ReadOnly)) return {};
-    QCryptographicHash hash(QCryptographicHash::Sha256);
-    hash.addData(QByteArray::number(fileSize));
-    constexpr qint64 chunkSize = 65536; // 64 KB
-    hash.addData(f.read(chunkSize));
-    if (fileSize > chunkSize) {
-        f.seek(qMax<qint64>(chunkSize, fileSize - chunkSize));
-        hash.addData(f.read(chunkSize));
-    }
-    return QString::fromLatin1(hash.result().toHex());
-}
-} // namespace
-
 void FolderScanner::scanDirectoryTree(const QString& rootPath, bool deepScan) {
     int changedCount = 0;
     int processedItems = 0;
@@ -169,6 +230,19 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath, bool deepScan) {
         existingDirSet.insert(d);
     }
 
+    struct ScannedEntry {
+        QFileInfo fi;
+        int mediaType = 0;
+    };
+    struct PendingFile {
+        QString filename;
+        QString fullPath;
+        qint64 fileSize = 0;
+        qint64 fileMtime = 0;
+        qint64 fallbackDate = 0;
+        int mediaType = 0;
+    };
+
     const int totalDirs = static_cast<int>(dirsToScan.size());
     for (int dirIdx = 0; dirIdx < totalDirs; ++dirIdx) {
         const QString& dirPath = dirsToScan[dirIdx];
@@ -179,13 +253,14 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath, bool deepScan) {
         }
         QDir dir(dirPath);
         QFileInfoList entries = dir.entryInfoList(QDir::Files | QDir::Readable, QDir::Name);
-        QVector<QFileInfo> mediaFiles;
+        QVector<ScannedEntry> mediaFiles;
+        mediaFiles.reserve(entries.size());
         qint64 newestMtime = 0;
 
         for (const QFileInfo& fi : entries) {
             int mediaType = 0;
             if (isSupportedMedia(fi, mediaType)) {
-                mediaFiles.push_back(fi);
+                mediaFiles.push_back({fi, mediaType});
                 qint64 mt = fi.lastModified().toSecsSinceEpoch();
                 if (mt > newestMtime) newestMtime = mt;
             }
@@ -202,18 +277,14 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath, bool deepScan) {
 
         QSet<QString> existingNames;
         existingNames.reserve(mediaFiles.size());
-        QVector<MediaRecord> toUpsert;
+        QVector<PendingFile> pendingFiles;
         double sumCaptureDate = 0.0;
         int captureDateCount = 0;
 
-        for (const QFileInfo& fi : mediaFiles) {
+        for (const ScannedEntry& entry : mediaFiles) {
             if (m_cancelRequested.load(std::memory_order_acquire)) return;
-            ++processedItems;
-            if ((processedItems & 31) == 0 && progressTimer.elapsed() >= 3000) {
-                emit scanProgress(cleanRoot, processedItems, dirIdx + 1, totalDirs);
-                progressTimer.restart();
-            }
 
+            const QFileInfo& fi = entry.fi;
             const QString fname = fi.fileName();
             existingNames.insert(fname);
 
@@ -224,6 +295,11 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath, bool deepScan) {
             if (!deepScan) {
                 auto it = existingMap.constFind(fname);
                 if (it != existingMap.constEnd() && it->fileSize == fsize && it->fileMtime == fmtime) {
+                    ++processedItems;
+                    if ((processedItems & 31) == 0 && progressTimer.elapsed() >= 3000) {
+                        emit scanProgress(cleanRoot, processedItems, dirIdx + 1, totalDirs);
+                        progressTimer.restart();
+                    }
                     if (it->dateTaken > 0) {
                         sumCaptureDate += static_cast<double>(it->dateTaken);
                         ++captureDateCount;
@@ -232,43 +308,83 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath, bool deepScan) {
                 }
             }
 
-            int mediaType = 0;
-            isSupportedMedia(fi, mediaType);
+            const QDateTime birthDt = fi.birthTime();
+            const qint64 fallbackDate = birthDt.isValid() ? birthDt.toSecsSinceEpoch() : fmtime;
+            pendingFiles.push_back({
+                fname,
+                QDir::cleanPath(fi.absoluteFilePath()),
+                fsize,
+                fmtime,
+                fallbackDate,
+                entry.mediaType
+            });
+        }
 
+        auto buildRecord = [colId](const PendingFile& pf) -> MediaRecord {
             MediaRecord rec;
             rec.folderCollectionId = colId;
-            rec.filename = fname;
-            rec.fullPath = QDir::cleanPath(fi.absoluteFilePath());
-            rec.fileSize = fsize;
-            rec.fileMtime = fmtime;
-            rec.mediaType = mediaType;
+            rec.filename = pf.filename;
+            rec.fullPath = pf.fullPath;
+            rec.fileSize = pf.fileSize;
+            rec.fileMtime = pf.fileMtime;
+            rec.mediaType = pf.mediaType;
 
-            const QDateTime birthDt = fi.birthTime();
-            const qint64 fallbackDate = birthDt.isValid() ? birthDt.toSecsSinceEpoch() : rec.fileMtime;
-            const auto scanMeta = MediaMetadataReader::readScanMetadata(rec.fullPath, mediaType, fallbackDate);
+            // Single-open inspection: EXIF/GPS + image dimensions + SHA-256 fingerprint in one pass
+            const auto scanMeta = MediaMetadataReader::readScanMetadata(pf.fullPath, pf.mediaType, pf.fallbackDate);
             rec.dateTaken = scanMeta.dateTaken;
             rec.hasGps = scanMeta.hasGps;
             rec.gpsLat = scanMeta.gpsLat;
             rec.gpsLon = scanMeta.gpsLon;
+            rec.width = scanMeta.width;
+            rec.height = scanMeta.height;
+            rec.fileFingerprint = scanMeta.fileFingerprint;
             rec.metadataJson = scanMeta.metadataJson;
-            if (rec.dateTaken > 0) {
-                sumCaptureDate += static_cast<double>(rec.dateTaken);
-                ++captureDateCount;
+            return rec;
+        };
+
+        int upsertedInFolder = 0;
+        constexpr int kBatchChunkSize = 256;
+        const int totalPending = static_cast<int>(pendingFiles.size());
+
+        for (int chunkStart = 0; chunkStart < totalPending; chunkStart += kBatchChunkSize) {
+            if (m_cancelRequested.load(std::memory_order_acquire)) return;
+            const int chunkLen = qMin(kBatchChunkSize, totalPending - chunkStart);
+            QVector<MediaRecord> chunkRecords(chunkLen);
+
+            if (chunkLen == 1) {
+                chunkRecords[0] = buildRecord(pendingFiles[chunkStart]);
+            } else {
+                std::atomic<int> nextIdx{0};
+                const int workerCount = qMin(m_workerPool.maxThreadCount(), chunkLen);
+                for (int w = 0; w < workerCount; ++w) {
+                    m_workerPool.start([this, &pendingFiles, &chunkRecords, &nextIdx, &buildRecord, chunkStart, chunkLen]() {
+                        while (!m_cancelRequested.load(std::memory_order_acquire)) {
+                            const int localIdx = nextIdx.fetch_add(1, std::memory_order_relaxed);
+                            if (localIdx >= chunkLen) break;
+                            chunkRecords[localIdx] = buildRecord(pendingFiles[chunkStart + localIdx]);
+                        }
+                    });
+                }
+                m_workerPool.waitForDone();
             }
 
-            if (mediaType == 0) {
-                QImageReader reader(rec.fullPath);
-                QSize sz = reader.size();
-                if (sz.isValid()) {
-                    rec.width = sz.width();
-                    rec.height = sz.height();
+            if (m_cancelRequested.load(std::memory_order_acquire)) return;
+
+            for (const MediaRecord& rec : chunkRecords) {
+                if (rec.dateTaken > 0) {
+                    sumCaptureDate += static_cast<double>(rec.dateTaken);
+                    ++captureDateCount;
                 }
             }
-            rec.fileFingerprint = computeFileFingerprint(rec.fullPath, rec.fileSize);
-            toUpsert.push_back(std::move(rec));
+
+            upsertedInFolder += m_db->upsertMediaItemsBatch(chunkRecords);
+            processedItems += chunkLen;
+            if (progressTimer.elapsed() >= 3000) {
+                emit scanProgress(cleanRoot, processedItems, dirIdx + 1, totalDirs);
+                progressTimer.restart();
+            }
         }
 
-        const int upsertedInFolder = m_db->upsertMediaItemsBatch(toUpsert);
         const int removedInFolder = m_db->removeMissingMediaInFolder(colId, existingNames);
         changedCount += upsertedInFolder + removedInFolder;
 
