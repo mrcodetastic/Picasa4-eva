@@ -5192,6 +5192,7 @@ ApplicationWindow {
                 Label {
                     text: qsTr("Zoom:")
                     color: "#334155"
+                    opacity: zoomSlider.enabled ? 1.0 : 0.45
                     font.pixelSize: Math.round(12 * window.fontScale)
                     verticalAlignment: Text.AlignVCenter
                     Layout.alignment: Qt.AlignVCenter
@@ -5202,7 +5203,7 @@ ApplicationWindow {
                     Layout.preferredWidth: 118
                     Layout.preferredHeight: 24
                     Layout.alignment: Qt.AlignVCenter
-                    enabled: !editOverlay.visible || !editOverlay.isVideo
+                    enabled: editOverlay.visible ? !editOverlay.isVideo : !mapOverlay.visible
                     opacity: enabled ? 1.0 : 0.45
                     from: editOverlay.visible ? 0.1 : 110
                     to: editOverlay.visible ? 4.0 : 320
