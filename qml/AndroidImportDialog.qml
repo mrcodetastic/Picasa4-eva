@@ -19,10 +19,27 @@ Dialog {
 
     property string trimmedAlbumName: albumNameInput.text.trim()
     property bool albumNameTaken: false
+    property bool importCompleted: false
+    property bool wasImportRunning: false
 
     function revalidateAlbumName() {
         var trimmed = albumNameInput.text.trim()
         albumNameTaken = trimmed.length > 0 && appController.importAlbumNameExists(trimmed)
+    }
+
+    Connections {
+        target: appController
+        function onAndroidImportChanged() {
+            if (root.wasImportRunning && !appController.androidImportRunning) {
+                if (appController.androidImportProgress >= 1.0) {
+                    root.importCompleted = true
+                    albumNameInput.text = ""
+                    deleteAfterImportCheck.checked = false
+                }
+                root.revalidateAlbumName()
+            }
+            root.wasImportRunning = appController.androidImportRunning
+        }
     }
 
     background: Rectangle {
@@ -35,6 +52,8 @@ Dialog {
     signal requestOpenFolderManager()
 
     onOpened: {
+        root.importCompleted = false
+        root.wasImportRunning = appController.androidImportRunning
         deleteAfterImportCheck.checked = false
         appController.refreshAndroidDevices()
         revalidateAlbumName()
@@ -278,7 +297,12 @@ Dialog {
                             placeholderTextColor: "#94a3b8"
                             enabled: !appController.androidImportRunning
                             placeholderText: qsTr("e.g. Trip to London 2026")
-                            onTextChanged: root.revalidateAlbumName()
+                            onTextChanged: {
+                                if (text.trim().length > 0) {
+                                    root.importCompleted = false
+                                }
+                                root.revalidateAlbumName()
+                            }
 
                             background: Rectangle {
                                 radius: 6
@@ -375,6 +399,7 @@ Dialog {
                     Item { Layout.fillWidth: true }
 
                     StyledButton {
+                        visible: !root.importCompleted || appController.androidImportRunning
                         text: appController.androidImportRunning ? qsTr("Cancel Import") : qsTr("Close")
                         onClicked: {
                             if (appController.androidImportRunning) {
@@ -388,13 +413,18 @@ Dialog {
                     StyledButton {
                         id: startImportBtn
                         variant: "primary"
-                        text: qsTr("Start Import")
-                        enabled: !appController.androidImportRunning
-                                 && appController.androidDevices.length > 0
-                                 && appController.defaultImportWritable
-                                 && root.trimmedAlbumName.length > 0
-                                 && !root.albumNameTaken
+                        text: (root.importCompleted && !appController.androidImportRunning) ? qsTr("Done") : qsTr("Start Import")
+                        enabled: (root.importCompleted && !appController.androidImportRunning)
+                                 || (!appController.androidImportRunning
+                                     && appController.androidDevices.length > 0
+                                     && appController.defaultImportWritable
+                                     && root.trimmedAlbumName.length > 0
+                                     && !root.albumNameTaken)
                         onClicked: {
+                            if (root.importCompleted && !appController.androidImportRunning) {
+                                root.close()
+                                return
+                            }
                             root.revalidateAlbumName()
                             if (root.albumNameTaken) return
                             var dev = appController.androidDevices[deviceCombo.currentIndex]
