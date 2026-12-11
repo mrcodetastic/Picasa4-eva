@@ -100,7 +100,7 @@ struct ExistingMediaInfo {
 class DatabaseManager : public QObject {
     Q_OBJECT
 public:
-    static constexpr int CURRENT_SCHEMA_VERSION = 4;
+    static constexpr int CURRENT_SCHEMA_VERSION = 5;
 
     explicit DatabaseManager(QObject* parent = nullptr);
     ~DatabaseManager();
