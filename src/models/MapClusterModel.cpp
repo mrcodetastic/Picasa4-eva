@@ -14,15 +14,36 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kMaxMercatorLat = 85.05112878;
 
+inline double wrapLon(double lon) {
+    return std::fmod(std::fmod(lon + 180.0, 360.0) + 360.0, 360.0) - 180.0;
+}
+
+inline double lonToNormX(double lon) {
+    return (wrapLon(lon) + 180.0) / 360.0;
+}
+
+inline double latToNormY(double lat) {
+    const double clamped = qBound(-kMaxMercatorLat, lat, kMaxMercatorLat);
+    const double rad = clamped * (kPi / 180.0);
+    return (1.0 - std::log(std::tan(rad) + 1.0 / std::cos(rad)) / kPi) * 0.5;
+}
+
+inline double normXToLon(double nx) {
+    return wrapLon(nx * 360.0 - 180.0);
+}
+
+inline double normYToLat(double ny) {
+    const double clamped = qBound(0.0, ny, 1.0);
+    const double n = kPi - 2.0 * kPi * clamped;
+    return qBound(-kMaxMercatorLat, 180.0 / kPi * std::atan(0.5 * (std::exp(n) - std::exp(-n))), kMaxMercatorLat);
+}
+
 inline double lonToWorldX(double lon, double worldSize) {
-    return (lon + 180.0) / 360.0 * worldSize;
+    return lonToNormX(lon) * worldSize;
 }
 
 inline double latToWorldY(double lat, double worldSize) {
-    const double clamped = qBound(-kMaxMercatorLat, lat, kMaxMercatorLat);
-    const double rad = clamped * (kPi / 180.0);
-    const double yNorm = (1.0 - std::log(std::tan(rad) + 1.0 / std::cos(rad)) / kPi) * 0.5;
-    return yNorm * worldSize;
+    return latToNormY(lat) * worldSize;
 }
 
 inline quint64 cellKey(int cx, int cy) {
@@ -177,12 +198,12 @@ void MapClusterModel::rebuildYearIndexAndFilter() {
     }
 }
 
-void MapClusterModel::updateViewport(double centerLat, double centerLon, int zoomLevel,
+void MapClusterModel::updateViewport(double centerLat, double centerLon, double zoomLevel,
                                      double viewportWidth, double viewportHeight,
                                      double cellSizePx) {
     m_centerLat = qBound(-kMaxMercatorLat, centerLat, kMaxMercatorLat);
-    m_centerLon = centerLon;
-    m_zoomLevel = qBound(2, zoomLevel, 18);
+    m_centerLon = wrapLon(centerLon);
+    m_zoomLevel = qBound(2.0, zoomLevel, 18.0);
     m_viewportWidth = viewportWidth;
     m_viewportHeight = viewportHeight;
     m_cellSizePx = qMax(32.0, cellSizePx);
@@ -195,25 +216,23 @@ void MapClusterModel::recluster() {
     int visibleCount = 0;
 
     if (m_hasViewport && !m_filteredIndices.isEmpty()) {
-        const double worldSize = 256.0 * std::ldexp(1.0, m_zoomLevel);
+        const double worldSize = 256.0 * std::pow(2.0, m_zoomLevel);
         const double centerPx = lonToWorldX(m_centerLon, worldSize);
         const double centerPy = latToWorldY(m_centerLat, worldSize);
         const double halfW = m_viewportWidth * 0.5;
         const double halfH = m_viewportHeight * 0.5;
 
         double effectiveCell = m_cellSizePx;
-        if (m_zoomLevel >= 18) {
+        if (m_zoomLevel >= 17.75) {
             effectiveCell = 24.0;
-        } else if (m_zoomLevel == 17) {
+        } else if (m_zoomLevel >= 16.75) {
             effectiveCell = qMin(m_cellSizePx, 44.0);
         }
-        const double pad = effectiveCell;
+        const double pad = qMax(effectiveCell * 2.0, 140.0);
 
         struct Bucket {
             double sumSx = 0.0;
             double sumSy = 0.0;
-            double sumLat = 0.0;
-            double sumLon = 0.0;
             double minLat = 90.0;
             double maxLat = -90.0;
             double minLon = 180.0;
@@ -261,8 +280,6 @@ void MapClusterModel::recluster() {
             Bucket& b = buckets[bIdx];
             b.sumSx += sx;
             b.sumSy += sy;
-            b.sumLat += p.gpsLat;
-            b.sumLon += p.gpsLon;
             b.minLat = qMin(b.minLat, p.gpsLat);
             b.maxLat = qMax(b.maxLat, p.gpsLat);
             b.minLon = qMin(b.minLon, p.gpsLon);
@@ -309,8 +326,6 @@ void MapClusterModel::recluster() {
                     absorbed[bj] = true;
                     merged.sumSx += other.sumSx;
                     merged.sumSy += other.sumSy;
-                    merged.sumLat += other.sumLat;
-                    merged.sumLon += other.sumLon;
                     merged.minLat = qMin(merged.minLat, other.minLat);
                     merged.maxLat = qMax(merged.maxLat, other.maxLat);
                     merged.minLon = qMin(merged.minLon, other.minLon);
@@ -330,15 +345,23 @@ void MapClusterModel::recluster() {
             const double countD = static_cast<double>(merged.indices.size());
             c.screenX = merged.sumSx / countD;
             c.screenY = merged.sumSy / countD;
-            c.lat = merged.sumLat / countD;
-            c.lon = merged.sumLon / countD;
+            if (merged.indices.size() == 1) {
+                const GeotaggedMediaPoint& singlePt = m_allPoints[merged.indices[0]];
+                c.lat = singlePt.gpsLat;
+                c.lon = singlePt.gpsLon;
+            } else {
+                const double worldX = centerPx + (c.screenX - halfW);
+                const double worldY = centerPy + (c.screenY - halfH);
+                c.lon = normXToLon(worldX / worldSize);
+                c.lat = normYToLat(worldY / worldSize);
+            }
             c.minLat = merged.minLat;
             c.maxLat = merged.maxLat;
             c.minLon = merged.minLon;
             c.maxLon = merged.maxLon;
             c.representativePointIdx = merged.repIdx;
             const bool hasSpread = (c.maxLat - c.minLat) > 0.00008 || (c.maxLon - c.minLon) > 0.00008;
-            c.canExpand = (merged.indices.size() > 1) && (m_zoomLevel < 18) && hasSpread;
+            c.canExpand = (merged.indices.size() > 1) && (m_zoomLevel < 17.99) && hasSpread;
             c.pointIndices = std::move(merged.indices);
             nextClusters.push_back(std::move(c));
         }
@@ -384,6 +407,89 @@ QVariantMap MapClusterModel::activeBounds() const {
     out["maxLon"] = maxLon;
     out["centerLat"] = (minLat + maxLat) * 0.5;
     out["centerLon"] = (minLon + maxLon) * 0.5;
+    return out;
+}
+
+QVariantMap MapClusterModel::clusterExpansionTarget(int clusterIndex, double currentZoom,
+                                                    double viewportWidth, double viewportHeight,
+                                                    double paddingPx) const {
+    QVariantMap out;
+    out["valid"] = false;
+    if (clusterIndex < 0 || clusterIndex >= m_clusters.size() || viewportWidth <= 1.0 || viewportHeight <= 1.0) {
+        return out;
+    }
+    const Cluster& c = m_clusters[clusterIndex];
+    if (c.pointIndices.isEmpty()) {
+        return out;
+    }
+
+    // Compute antimeridian-safe Mercator bounding box across all points in this cluster
+    const double refNx = lonToNormX(c.lon);
+    double minDx = 1.0;
+    double maxDx = -1.0;
+    double minNy = 1.0;
+    double maxNy = 0.0;
+
+    for (int idx : c.pointIndices) {
+        if (idx < 0 || idx >= m_allPoints.size()) continue;
+        const GeotaggedMediaPoint& p = m_allPoints[idx];
+        double dx = lonToNormX(p.gpsLon) - refNx;
+        if (dx > 0.5) dx -= 1.0;
+        else if (dx < -0.5) dx += 1.0;
+        const double ny = latToNormY(p.gpsLat);
+        minDx = qMin(minDx, dx);
+        maxDx = qMax(maxDx, dx);
+        minNy = qMin(minNy, ny);
+        maxNy = qMax(maxNy, ny);
+    }
+
+    const double centerNx = refNx + (minDx + maxDx) * 0.5;
+    const double centerNy = (minNy + maxNy) * 0.5;
+    const double targetLon = normXToLon(centerNx);
+    const double targetLat = normYToLat(centerNy);
+
+    const double spanNx = qMax(0.0, maxDx - minDx);
+    const double spanNy = qMax(0.0, maxNy - minNy);
+    const double pad = qMax(48.0, paddingPx);
+    const double availW = qMax(64.0, viewportWidth - pad * 2.0);
+    const double availH = qMax(64.0, viewportHeight - pad * 2.2);
+
+    double targetZ = 18.0;
+    if (spanNx > 1e-9 || spanNy > 1e-9) {
+        const double zX = (spanNx > 1e-9) ? std::log2(availW / (spanNx * 256.0)) : 18.0;
+        const double zY = (spanNy > 1e-9) ? std::log2(availH / (spanNy * 256.0)) : 18.0;
+        const double fitZ = std::min(zX, zY);
+        targetZ = std::floor(fitZ);
+    } else {
+        targetZ = qMin(18.0, qMax(std::floor(currentZoom) + 2.0, 15.0));
+    }
+
+    // Always advance at least 1 zoom level from currentZoom
+    targetZ = qMax(targetZ, std::floor(currentZoom) + 1.0);
+    targetZ = qBound(2.0, targetZ, 18.0);
+
+    // Ensure the cluster spans wide enough to actually split into sub-clusters or thumbnails
+    const double maxSpanN = qMax(spanNx, spanNy);
+    if (maxSpanN > 1e-9) {
+        while (targetZ < 18.0) {
+            const double effCell = (targetZ >= 17.75) ? 24.0
+                                 : (targetZ >= 16.75 ? qMin(m_cellSizePx, 44.0) : m_cellSizePx);
+            const double pxSpan = maxSpanN * 256.0 * std::pow(2.0, targetZ);
+            if (pxSpan >= effCell * 1.35) {
+                break;
+            }
+            targetZ = qMin(18.0, targetZ + 1.0);
+        }
+    }
+
+    const double deltaZ = qMax(0.0, targetZ - currentZoom);
+    const int durationMs = qBound(1400, static_cast<int>(std::round(1400.0 + deltaZ * 140.0)), 2200);
+
+    out["valid"] = true;
+    out["lat"] = targetLat;
+    out["lon"] = targetLon;
+    out["zoom"] = targetZ;
+    out["durationMs"] = durationMs;
     return out;
 }
 

@@ -14,10 +14,10 @@ Item {
     property var pins: []
     property bool showDefaultPins: true
 
-    // Viewport state (direct center lat/lon + slippy tile zoom)
+    // Viewport state (direct center lat/lon + continuous fractional slippy tile zoom)
     property double centerLat: 20.0
     property double centerLon: 0.0
-    property int zoomLevel: 14
+    property double zoomLevel: 14.0
     property int minZoom: 2
     property int maxZoom: 18
 
@@ -28,9 +28,73 @@ Item {
     property real controlsRightMargin: 8
     property string recenterTooltip: qsTr("Re-center map")
 
+    readonly property bool animating: cameraAnim.running
+
+    // Tile-layer zoom state: integer tileZoom <= floor(zoomLevel), scaled smoothly by tileScale
+    property int tileZoom: 14
+    property int lastLoadedZoom: 2
+
+    QtObject {
+        id: animState
+        property real progress: 0.0
+        property int mode: 0 // 0 = idle, 1 = anchored zoom, 2 = flyTo
+        property bool suppressHandler: false
+        property double zoomStartZ: 14.0
+        property double zoomTargetZ: 14.0
+        property double anchorLat: 0.0
+        property double anchorLon: 0.0
+        property real anchorScreenX: 0.0
+        property real anchorScreenY: 0.0
+        property double flyStartZ: 14.0
+        property double flyTargetZ: 14.0
+        property double flyStartMx: 0.5
+        property double flyStartMy: 0.5
+        property double flyTargetMx: 0.5
+        property double flyTargetMy: 0.5
+        property double flyDmx: 0.0
+        property double flyDmy: 0.0
+
+        onProgressChanged: {
+            if (suppressHandler || mode === 0) return
+            if (mode === 1) {
+                var z = zoomStartZ + (zoomTargetZ - zoomStartZ) * progress
+                mapRoot.zoomLevel = z
+                var ws = Math.pow(2.0, z) * 256.0
+                var newCenterX = mapRoot.lonToWorldX(anchorLon, z) - (anchorScreenX - mapRoot.width * 0.5)
+                var newCenterY = Math.max(0.0, Math.min(ws, mapRoot.latToWorldY(anchorLat, z) - (anchorScreenY - mapRoot.height * 0.5)))
+                mapRoot.centerLon = mapRoot.worldXToLon(newCenterX, z)
+                mapRoot.centerLat = mapRoot.worldYToLat(newCenterY, z)
+                mapRoot.viewportChanged()
+            } else if (mode === 2) {
+                var u = progress
+                var fz = flyStartZ + (flyTargetZ - flyStartZ) * u
+                var mx, my
+                if (flyTargetZ >= flyStartZ) {
+                    var sfIn = Math.pow(2.0, flyStartZ - fz)
+                    mx = flyTargetMx - flyDmx * (1.0 - u) * sfIn
+                    my = flyTargetMy - flyDmy * (1.0 - u) * sfIn
+                } else {
+                    var sfOut = Math.pow(2.0, flyTargetZ - fz)
+                    mx = flyStartMx + flyDmx * u * sfOut
+                    my = flyStartMy + flyDmy * u * sfOut
+                }
+                mapRoot.zoomLevel = fz
+                mapRoot.centerLon = mapRoot.normXToLon(mx)
+                mapRoot.centerLat = mapRoot.normYToLat(my)
+                mapRoot.viewportChanged()
+            }
+        }
+    }
+
     signal viewportChanged()
+    signal animationFinished()
     signal backgroundClicked()
     signal recenterRequested()
+
+    Component.onCompleted: {
+        tileZoom = Math.max(minZoom, Math.min(maxZoom, Math.floor(zoomLevel)))
+        lastLoadedZoom = tileZoom
+    }
 
     function clampLat(lat) {
         return Math.max(-85.05112878, Math.min(85.05112878, lat))
@@ -40,29 +104,45 @@ Item {
         return ((lon + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
     }
 
-    function lonToWorldX(lon, z) {
-        return (lon + 180.0) / 360.0 * Math.pow(2, z) * 256.0
+    function lonToNormX(lon) {
+        return (wrapLon(lon) + 180.0) / 360.0
     }
 
-    function latToWorldY(lat, z) {
+    function latToNormY(lat) {
         var clamped = clampLat(lat)
         var rad = clamped * Math.PI / 180.0
-        return (1.0 - Math.log(Math.tan(rad) + 1.0 / Math.cos(rad)) / Math.PI) / 2.0 * Math.pow(2, z) * 256.0
+        return (1.0 - Math.log(Math.tan(rad) + 1.0 / Math.cos(rad)) / Math.PI) / 2.0
     }
 
-    function worldXToLon(wx, z) {
-        return wrapLon((wx / (Math.pow(2, z) * 256.0)) * 360.0 - 180.0)
+    function normXToLon(nx) {
+        return wrapLon(nx * 360.0 - 180.0)
     }
 
-    function worldYToLat(wy, z) {
-        var worldSize = Math.pow(2, z) * 256.0
-        var clampedY = Math.max(0.0, Math.min(worldSize, wy))
-        var n = Math.PI - 2.0 * Math.PI * (clampedY / worldSize)
+    function normYToLat(ny) {
+        var clamped = Math.max(0.0, Math.min(1.0, ny))
+        var n = Math.PI - 2.0 * Math.PI * clamped
         return clampLat(180.0 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n))))
     }
 
+    function lonToWorldX(lon, z) {
+        return lonToNormX(lon) * Math.pow(2.0, z) * 256.0
+    }
+
+    function latToWorldY(lat, z) {
+        return latToNormY(lat) * Math.pow(2.0, z) * 256.0
+    }
+
+    function worldXToLon(wx, z) {
+        return normXToLon(wx / (Math.pow(2.0, z) * 256.0))
+    }
+
+    function worldYToLat(wy, z) {
+        var worldSize = Math.pow(2.0, z) * 256.0
+        return normYToLat(wy / worldSize)
+    }
+
     function latLonToScreen(lat, lon) {
-        var worldSize = Math.pow(2, zoomLevel) * 256.0
+        var worldSize = Math.pow(2.0, zoomLevel) * 256.0
         var dx = lonToWorldX(lon, zoomLevel) - centerPixelX
         if (dx > worldSize * 0.5) dx -= worldSize
         else if (dx < -worldSize * 0.5) dx += worldSize
@@ -70,8 +150,35 @@ Item {
         return { x: width * 0.5 + dx, y: height * 0.5 + dy }
     }
 
+    function stopAnimation() {
+        var wasRunning = cameraAnim.running || animState.mode !== 0
+        animState.suppressHandler = true
+        cameraAnim.stop()
+        animState.mode = 0
+        animState.suppressHandler = false
+        tileZoomUpgradeTimer.stop()
+        var desired = Math.max(minZoom, Math.min(maxZoom, Math.floor(zoomLevel)))
+        if (tileZoom !== desired) {
+            tileZoom = desired
+        }
+        return wasRunning
+    }
+
+    function startCameraAnimation(mode, durationMs, easingType) {
+        animState.suppressHandler = true
+        cameraAnim.stop()
+        animState.mode = 0
+        animState.progress = 0.0
+        animState.mode = mode
+        cameraAnim.duration = Math.max(16, durationMs)
+        cameraAnim.easing.type = easingType
+        animState.suppressHandler = false
+        cameraAnim.start()
+    }
+
     function panByPixels(dx, dy) {
-        var worldSize = Math.pow(2, zoomLevel) * 256.0
+        stopAnimation()
+        var worldSize = Math.pow(2.0, zoomLevel) * 256.0
         var nextPx = centerPixelX - dx
         var nextPy = Math.max(0.0, Math.min(worldSize, centerPixelY - dy))
         centerLon = worldXToLon(nextPx, zoomLevel)
@@ -80,17 +187,18 @@ Item {
     }
 
     function zoomAtPoint(newZoom, sx, sy) {
+        stopAnimation()
         var clampedZ = Math.max(minZoom, Math.min(maxZoom, newZoom))
-        if (clampedZ === zoomLevel) return
+        if (Math.abs(clampedZ - zoomLevel) < 0.0005) return
 
-        var worldSizeOld = Math.pow(2, zoomLevel) * 256.0
+        var worldSizeOld = Math.pow(2.0, zoomLevel) * 256.0
         var ptWorldX = centerPixelX + (sx - width * 0.5)
         var ptWorldY = Math.max(0.0, Math.min(worldSizeOld, centerPixelY + (sy - height * 0.5)))
         var ptLon = worldXToLon(ptWorldX, zoomLevel)
         var ptLat = worldYToLat(ptWorldY, zoomLevel)
 
         zoomLevel = clampedZ
-        var worldSizeNew = Math.pow(2, clampedZ) * 256.0
+        var worldSizeNew = Math.pow(2.0, clampedZ) * 256.0
         var newCenterX = lonToWorldX(ptLon, clampedZ) - (sx - width * 0.5)
         var newCenterY = Math.max(0.0, Math.min(worldSizeNew, latToWorldY(ptLat, clampedZ) - (sy - height * 0.5)))
         centerLon = worldXToLon(newCenterX, clampedZ)
@@ -98,14 +206,79 @@ Item {
         viewportChanged()
     }
 
+    function smoothZoomToAtPoint(targetZoom, sx, sy, durationMs) {
+        var clampedZ = Math.max(minZoom, Math.min(maxZoom, targetZoom))
+        if (Math.abs(clampedZ - zoomLevel) < 0.0005) {
+            stopAnimation()
+            return
+        }
+
+        // Capture the geographic point currently beneath (sx, sy) so it stays pinned under the cursor
+        var worldSizeCur = Math.pow(2.0, zoomLevel) * 256.0
+        var ptWorldX = centerPixelX + (sx - width * 0.5)
+        var ptWorldY = Math.max(0.0, Math.min(worldSizeCur, centerPixelY + (sy - height * 0.5)))
+        animState.anchorLon = worldXToLon(ptWorldX, zoomLevel)
+        animState.anchorLat = worldYToLat(ptWorldY, zoomLevel)
+        animState.anchorScreenX = sx
+        animState.anchorScreenY = sy
+        animState.zoomStartZ = zoomLevel
+        animState.zoomTargetZ = clampedZ
+
+        var dur = (durationMs !== undefined && durationMs > 0) ? durationMs : 200
+        startCameraAnimation(1, dur, Easing.OutCubic)
+    }
+
+    function smoothZoomByAtPoint(deltaZoom, sx, sy, durationMs) {
+        var baseZ = (cameraAnim.running && animState.mode === 1) ? animState.zoomTargetZ : zoomLevel
+        var targetZ = Math.max(minZoom, Math.min(maxZoom, baseZ + deltaZoom))
+        if (Math.abs(targetZ - zoomLevel) < 0.0005) return
+        smoothZoomToAtPoint(targetZ, sx, sy, durationMs !== undefined ? durationMs : 180)
+    }
+
+    function flyTo(lat, lon, targetZoom, durationMs) {
+        var clampedLat = clampLat(lat)
+        var wrappedLon = wrapLon(lon)
+        var clampedZ = Math.max(minZoom, Math.min(maxZoom, targetZoom))
+
+        var startMx = lonToNormX(centerLon)
+        var startMy = latToNormY(centerLat)
+        var targetMx = lonToNormX(wrappedLon)
+        var targetMy = latToNormY(clampedLat)
+
+        var dmx = targetMx - startMx
+        if (dmx > 0.5) dmx -= 1.0
+        else if (dmx < -0.5) dmx += 1.0
+        var dmy = targetMy - startMy
+
+        if (Math.abs(clampedZ - zoomLevel) < 0.001 && Math.abs(dmx) < 1e-7 && Math.abs(dmy) < 1e-7) {
+            setView(clampedLat, wrappedLon, clampedZ)
+            animationFinished()
+            return
+        }
+
+        animState.flyStartZ = zoomLevel
+        animState.flyTargetZ = clampedZ
+        animState.flyStartMx = startMx
+        animState.flyStartMy = startMy
+        animState.flyTargetMx = targetMx
+        animState.flyTargetMy = targetMy
+        animState.flyDmx = dmx
+        animState.flyDmy = dmy
+
+        var dur = (durationMs !== undefined && durationMs > 0) ? durationMs : 2000
+        startCameraAnimation(2, dur, Easing.InOutCubic)
+    }
+
     function setView(lat, lon, z) {
+        stopAnimation()
         zoomLevel = Math.max(minZoom, Math.min(maxZoom, z))
         centerLat = clampLat(lat)
         centerLon = wrapLon(lon)
+        tileZoom = Math.max(minZoom, Math.min(maxZoom, Math.floor(zoomLevel)))
         viewportChanged()
     }
 
-    function fitBounds(minLat, maxLat, minLon, maxLon, paddingPx, maxFitZoom) {
+    function fitBounds(minLat, maxLat, minLon, maxLon, paddingPx, maxFitZoom, animated, durationMs) {
         var pad = (paddingPx !== undefined && paddingPx >= 0) ? paddingPx : 48
         var zCap = (maxFitZoom !== undefined) ? Math.min(maxZoom, maxFitZoom) : 16
         var availW = Math.max(64, width - pad * 2)
@@ -114,7 +287,11 @@ Item {
         var latSpan = Math.abs(maxLat - minLat)
         var lonSpan = Math.abs(maxLon - minLon)
         if (latSpan < 0.0001 && lonSpan < 0.0001) {
-            setView((minLat + maxLat) * 0.5, (minLon + maxLon) * 0.5, Math.min(zCap, 15))
+            var singleLat = (minLat + maxLat) * 0.5
+            var singleLon = (minLon + maxLon) * 0.5
+            var singleZ = Math.min(zCap, 15)
+            if (animated) flyTo(singleLat, singleLon, singleZ, durationMs !== undefined ? durationMs : 700)
+            else setView(singleLat, singleLon, singleZ)
             return
         }
 
@@ -127,12 +304,17 @@ Item {
                 break
             }
         }
-        var midLat = (minLat + maxLat) * 0.5
+        var midMy = (latToNormY(minLat) + latToNormY(maxLat)) * 0.5
+        var midLat = normYToLat(midMy)
         var midLon = (minLon + maxLon) * 0.5
-        setView(midLat, midLon, chosenZ)
+        if (animated) {
+            flyTo(midLat, midLon, chosenZ, durationMs !== undefined ? durationMs : 700)
+        } else {
+            setView(midLat, midLon, chosenZ)
+        }
     }
 
-    function fitDefaultPins() {
+    function fitDefaultPins(animated) {
         if (pins && pins.length > 1) {
             var minLat = 90.0, maxLat = -90.0, minLon = 180.0, maxLon = -180.0
             for (var i = 0; i < pins.length; ++i) {
@@ -143,17 +325,66 @@ Item {
                 if (p.lon < minLon) minLon = p.lon
                 if (p.lon > maxLon) maxLon = p.lon
             }
-            fitBounds(minLat, maxLat, minLon, maxLon, 36, 15)
+            fitBounds(minLat, maxLat, minLon, maxLon, 36, 15, !!animated, 600)
         } else if (pins && pins.length === 1) {
-            setView(pins[0].lat, pins[0].lon, 14)
+            if (animated) flyTo(pins[0].lat, pins[0].lon, 14, 600)
+            else setView(pins[0].lat, pins[0].lon, 14)
         } else if (hasLocation) {
-            setView(latitude, longitude, 14)
+            if (animated) flyTo(latitude, longitude, 14, 600)
+            else setView(latitude, longitude, 14)
+        }
+    }
+
+    NumberAnimation {
+        id: cameraAnim
+        target: animState
+        property: "progress"
+        from: 0.0
+        to: 1.0
+        duration: 200
+        easing.type: Easing.OutCubic
+        onFinished: {
+            animState.mode = 0
+            tileZoomUpgradeTimer.stop()
+            var desired = Math.max(mapRoot.minZoom, Math.min(mapRoot.maxZoom, Math.floor(mapRoot.zoomLevel)))
+            if (mapRoot.tileZoom !== desired) {
+                mapRoot.tileZoom = desired
+            }
+            mapRoot.animationFinished()
+        }
+    }
+
+    Timer {
+        id: tileZoomUpgradeTimer
+        interval: 180
+        repeat: false
+        onTriggered: {
+            var desired = Math.max(mapRoot.minZoom, Math.min(mapRoot.maxZoom, Math.floor(mapRoot.zoomLevel)))
+            if (desired !== mapRoot.tileZoom) {
+                mapRoot.tileZoom = desired
+            }
+        }
+    }
+
+    onZoomLevelChanged: {
+        var desired = Math.max(minZoom, Math.min(maxZoom, Math.floor(zoomLevel)))
+        if (desired < tileZoom) {
+            // Zooming out: drop tileZoom immediately so tileScale stays >= 1.0 (full viewport coverage)
+            tileZoomUpgradeTimer.stop()
+            tileZoom = desired
+        } else if (desired > tileZoom) {
+            if (!cameraAnim.running) {
+                tileZoomUpgradeTimer.stop()
+                tileZoom = desired
+            } else if (!tileZoomUpgradeTimer.running) {
+                tileZoomUpgradeTimer.start()
+            }
         }
     }
 
     onHasLocationChanged: {
         if (showDefaultPins && hasLocation) {
-            fitDefaultPins()
+            fitDefaultPins(false)
         }
     }
     onLatitudeChanged: {
@@ -168,19 +399,42 @@ Item {
     }
     onPinsChanged: {
         if (showDefaultPins && pins && pins.length > 0) {
-            fitDefaultPins()
+            fitDefaultPins(false)
         }
     }
     onWidthChanged: viewportChanged()
     onHeightChanged: viewportChanged()
 
-    readonly property int maxTile: Math.pow(2, zoomLevel)
+    // Exact fractional-zoom center coordinates (used by latLonToScreen & panning)
     readonly property double centerPixelX: lonToWorldX(centerLon, zoomLevel)
     readonly property double centerPixelY: latToWorldY(centerLat, zoomLevel)
-    readonly property int baseTileX: Math.floor(centerPixelX / 256.0)
-    readonly property int baseTileY: Math.floor(centerPixelY / 256.0)
-    readonly property real fracOffsetX: centerPixelX - baseTileX * 256.0
-    readonly property real fracOffsetY: centerPixelY - baseTileY * 256.0
+
+    // Foreground slippy tile grid geometry (integer tileZoom scaled smoothly by tileScale)
+    readonly property int tileMaxTile: Math.pow(2, tileZoom)
+    readonly property double tileScale: Math.pow(2.0, zoomLevel - tileZoom)
+    readonly property double tileCenterPx: lonToWorldX(centerLon, tileZoom)
+    readonly property double tileCenterPy: latToWorldY(centerLat, tileZoom)
+    readonly property int baseTileX: Math.floor(tileCenterPx / 256.0)
+    readonly property int baseTileY: Math.floor(tileCenterPy / 256.0)
+    readonly property real fracOffsetX: tileCenterPx - baseTileX * 256.0
+    readonly property real fracOffsetY: tileCenterPy - baseTileY * 256.0
+
+    // Cached backdrop tile grid geometry (shows last loaded zoom seamlessly while new tiles arrive)
+    readonly property int backdropZoom: {
+        if (lastLoadedZoom !== tileZoom && lastLoadedZoom >= minZoom && lastLoadedZoom <= maxZoom) {
+            var diff = tileZoom - lastLoadedZoom
+            if (diff >= -1 && diff <= 5) return lastLoadedZoom
+        }
+        return Math.max(minZoom, tileZoom - 1)
+    }
+    readonly property int backdropMaxTile: Math.pow(2, backdropZoom)
+    readonly property double backdropScale: Math.pow(2.0, zoomLevel - backdropZoom)
+    readonly property double backdropCenterPx: lonToWorldX(centerLon, backdropZoom)
+    readonly property double backdropCenterPy: latToWorldY(centerLat, backdropZoom)
+    readonly property int backdropBaseTileX: Math.floor(backdropCenterPx / 256.0)
+    readonly property int backdropBaseTileY: Math.floor(backdropCenterPy / 256.0)
+    readonly property real backdropFracOffsetX: backdropCenterPx - backdropBaseTileX * 256.0
+    readonly property real backdropFracOffsetY: backdropCenterPy - backdropBaseTileY * 256.0
 
     // Dynamic slippy tile grid sized to cover any viewport (from inspector panel to 4K window)
     readonly property int tileCols: Math.max(3, Math.ceil(width / 256.0) + 2)
@@ -199,33 +453,77 @@ Item {
         color: "#e2e8f0"
         clip: true
 
-        // Dynamic OpenStreetMap Slippy Tile Grid
+        // Cached backdrop tile layer (zero network fetches) prevents blank flashes during smooth zoom transitions
         Item {
-            id: tileLayer
-            visible: mapRoot.hasLocation
+            id: backdropLayer
+            visible: mapRoot.hasLocation && mapRoot.backdropZoom !== mapRoot.tileZoom
             anchors.centerIn: parent
+            transformOrigin: Item.TopLeft
+            scale: mapRoot.backdropScale
 
             Repeater {
                 model: mapRoot.tileCols * mapRoot.tileRows
                 delegate: Image {
                     property int dx: (index % mapRoot.tileCols) - mapRoot.halfCols
                     property int dy: Math.floor(index / mapRoot.tileCols) - mapRoot.halfRows
-                    property int tx: ((mapRoot.baseTileX + dx) % mapRoot.maxTile + mapRoot.maxTile) % mapRoot.maxTile
+                    property int tx: ((mapRoot.backdropBaseTileX + dx) % mapRoot.backdropMaxTile + mapRoot.backdropMaxTile) % mapRoot.backdropMaxTile
+                    property int ty: mapRoot.backdropBaseTileY + dy
+
+                    x: dx * 256 - mapRoot.backdropFracOffsetX
+                    y: dy * 256 - mapRoot.backdropFracOffsetY
+                    width: 256
+                    height: 256
+                    smooth: true
+                    asynchronous: true
+                    opacity: status === Image.Ready ? 1.0 : 0.0
+                    source: (backdropLayer.visible && ty >= 0 && ty < mapRoot.backdropMaxTile)
+                            ? ("image://osm/cached/" + mapRoot.backdropZoom + "/" + tx + "/" + ty)
+                            : ""
+                }
+            }
+        }
+
+        // Dynamic OpenStreetMap Slippy Tile Grid (scales smoothly between integer zoom steps)
+        Item {
+            id: tileLayer
+            visible: mapRoot.hasLocation
+            anchors.centerIn: parent
+            transformOrigin: Item.TopLeft
+            scale: mapRoot.tileScale
+
+            Repeater {
+                model: mapRoot.tileCols * mapRoot.tileRows
+                delegate: Image {
+                    property int dx: (index % mapRoot.tileCols) - mapRoot.halfCols
+                    property int dy: Math.floor(index / mapRoot.tileCols) - mapRoot.halfRows
+                    property int tx: ((mapRoot.baseTileX + dx) % mapRoot.tileMaxTile + mapRoot.tileMaxTile) % mapRoot.tileMaxTile
                     property int ty: mapRoot.baseTileY + dy
 
                     x: dx * 256 - mapRoot.fracOffsetX
                     y: dy * 256 - mapRoot.fracOffsetY
                     width: 256
                     height: 256
+                    smooth: true
                     asynchronous: true
-                    source: (mapRoot.hasLocation && ty >= 0 && ty < mapRoot.maxTile)
-                            ? ("image://osm/" + mapRoot.zoomLevel + "/" + tx + "/" + ty)
+                    opacity: status === Image.Ready ? 1.0 : 0.0
+                    source: (mapRoot.hasLocation && ty >= 0 && ty < mapRoot.tileMaxTile)
+                            ? ("image://osm/" + mapRoot.tileZoom + "/" + tx + "/" + ty)
                             : ""
+                    onStatusChanged: {
+                        if (status === Image.Ready && dx === 0 && dy === 0) {
+                            mapRoot.lastLoadedZoom = mapRoot.tileZoom
+                        }
+                    }
+                    onSourceChanged: {
+                        if (status === Image.Ready && dx === 0 && dy === 0) {
+                            mapRoot.lastLoadedZoom = mapRoot.tileZoom
+                        }
+                    }
                 }
             }
         }
 
-        // Drag to pan + click detection + double-click zoom
+        // Drag to pan + click detection + smooth double-click zoom
         MouseArea {
             anchors.fill: parent
             enabled: mapRoot.hasLocation
@@ -237,6 +535,9 @@ Item {
             property bool dragged: false
 
             onPressed: function(mouse) {
+                if (mapRoot.animating) {
+                    mapRoot.stopAnimation()
+                }
                 pressX = mouse.x
                 pressY = mouse.y
                 lastX = mouse.x
@@ -263,21 +564,24 @@ Item {
                 }
             }
             onDoubleClicked: function(mouse) {
-                mapRoot.zoomAtPoint(mapRoot.zoomLevel + 1, mouse.x, mouse.y)
+                var nextZ = Math.min(mapRoot.maxZoom, Math.floor(mapRoot.zoomLevel + 0.001) + 1)
+                mapRoot.smoothZoomToAtPoint(nextZ, mouse.x, mouse.y, 280)
             }
         }
 
-        // Cursor-anchored scroll-wheel zoom
+        // Smooth cursor-anchored scroll-wheel zoom (fractional steps + eased glide)
         WheelHandler {
             enabled: mapRoot.hasLocation
             onWheel: function(event) {
-                var sx = point.position.x
-                var sy = point.position.y
-                if (event.angleDelta.y > 0) {
-                    mapRoot.zoomAtPoint(mapRoot.zoomLevel + 1, sx, sy)
-                } else if (event.angleDelta.y < 0) {
-                    mapRoot.zoomAtPoint(mapRoot.zoomLevel - 1, sx, sy)
+                var deltaZ = 0.0
+                if (event.angleDelta.y !== 0) {
+                    deltaZ = (event.angleDelta.y / 120.0) * 0.5
+                } else if (event.pixelDelta.y !== 0) {
+                    deltaZ = (event.pixelDelta.y / 120.0) * 0.5
                 }
+                if (deltaZ === 0.0) return
+                deltaZ = Math.max(-1.5, Math.min(1.5, deltaZ))
+                mapRoot.smoothZoomByAtPoint(deltaZ, point.position.x, point.position.y, 180)
             }
         }
 
@@ -333,14 +637,22 @@ Item {
                 text: "+"
                 ToolTip.text: qsTr("Zoom in")
                 ToolTip.visible: hovered
-                onClicked: mapRoot.zoomAtPoint(mapRoot.zoomLevel + 1, mapRoot.width * 0.5, mapRoot.height * 0.5)
+                onClicked: {
+                    var baseZ = (mapRoot.animating && animState.mode === 1) ? animState.zoomTargetZ : mapRoot.zoomLevel
+                    var nextZ = Math.min(mapRoot.maxZoom, Math.floor(baseZ + 0.001) + 1)
+                    mapRoot.smoothZoomToAtPoint(nextZ, mapRoot.width * 0.5, mapRoot.height * 0.5, 240)
+                }
             }
             Button {
                 width: 30; height: 30; padding: 0
                 text: "−"
                 ToolTip.text: qsTr("Zoom out")
                 ToolTip.visible: hovered
-                onClicked: mapRoot.zoomAtPoint(mapRoot.zoomLevel - 1, mapRoot.width * 0.5, mapRoot.height * 0.5)
+                onClicked: {
+                    var baseZ = (mapRoot.animating && animState.mode === 1) ? animState.zoomTargetZ : mapRoot.zoomLevel
+                    var nextZ = Math.max(mapRoot.minZoom, Math.ceil(baseZ - 0.001) - 1)
+                    mapRoot.smoothZoomToAtPoint(nextZ, mapRoot.width * 0.5, mapRoot.height * 0.5, 240)
+                }
             }
             Button {
                 visible: mapRoot.showRecenterButton
@@ -350,7 +662,7 @@ Item {
                 ToolTip.visible: hovered
                 onClicked: {
                     if (mapRoot.showDefaultPins) {
-                        mapRoot.fitDefaultPins()
+                        mapRoot.fitDefaultPins(true)
                     }
                     mapRoot.recenterRequested()
                 }

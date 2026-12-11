@@ -39,7 +39,12 @@ Item {
         selectedClusterMediaId = 0
     }
 
+    property double lastSyncedZoom: -1.0
+    property double lastSyncedCenterLat: 0.0
+    property double lastSyncedCenterLon: 0.0
+
     function close() {
+        mapView.stopAnimation()
         dismissFilmstrip()
         visible = false
         appController.clearMapData()
@@ -49,6 +54,9 @@ Item {
     function syncViewportToModel() {
         if (!visible) return
         if (mapView.width <= 1 || mapView.height <= 1) return
+        lastSyncedZoom = mapView.zoomLevel
+        lastSyncedCenterLat = mapView.centerLat
+        lastSyncedCenterLon = mapView.centerLon
         appController.mapClusterModel.updateViewport(
             mapView.centerLat,
             mapView.centerLon,
@@ -59,16 +67,20 @@ Item {
         )
     }
 
-    function fitAllPoints() {
+    function fitAllPoints(animated) {
         var b = appController.mapClusterModel.activeBounds()
         if (b && b.valid) {
             var topPad = 76
             var sidePad = 64
-            mapView.fitBounds(b.minLat, b.maxLat, b.minLon, b.maxLon, Math.max(topPad, sidePad), 16)
+            mapView.fitBounds(b.minLat, b.maxLat, b.minLon, b.maxLon,
+                              Math.max(topPad, sidePad), 16, !!animated, 700)
         } else {
-            mapView.setView(20.0, 0.0, 2)
+            if (animated) mapView.flyTo(20.0, 0.0, 2, 700)
+            else mapView.setView(20.0, 0.0, 2)
         }
-        syncViewportToModel()
+        if (!animated) {
+            syncViewportToModel()
+        }
     }
 
     function refreshData(refitBounds) {
@@ -198,10 +210,10 @@ Item {
         }
     }
 
-    // Re-run clustering shortly after resize/initial layout
+    // Re-run clustering shortly after manual pan/resize settles
     Timer {
         id: viewportSyncTimer
-        interval: 16
+        interval: 40
         repeat: false
         onTriggered: root.syncViewportToModel()
     }
@@ -217,9 +229,38 @@ Item {
         recenterTooltip: qsTr("Fit all geotagged media")
         zoomLevel: 3
 
-        onViewportChanged: viewportSyncTimer.restart()
+        onViewportChanged: {
+            if (!root.visible) return
+            if (mapView.animating) {
+                // Recluster roughly once per zoom level mid-flight so clusters visibly split
+                // as the camera glides in, while markers stay locked at 60 FPS via latLonToScreen
+                if (root.lastSyncedZoom < 0 || Math.abs(mapView.zoomLevel - root.lastSyncedZoom) >= 0.85) {
+                    viewportSyncTimer.stop()
+                    root.syncViewportToModel()
+                }
+            } else if (root.lastSyncedZoom >= 0 && Math.abs(mapView.zoomLevel - root.lastSyncedZoom) >= 0.85) {
+                viewportSyncTimer.stop()
+                root.syncViewportToModel()
+            } else {
+                var prevPos = mapView.latLonToScreen(root.lastSyncedCenterLat, root.lastSyncedCenterLon)
+                var panDistX = Math.abs(prevPos.x - mapView.width * 0.5)
+                var panDistY = Math.abs(prevPos.y - mapView.height * 0.5)
+                if (panDistX > 110 || panDistY > 110) {
+                    viewportSyncTimer.stop()
+                    root.syncViewportToModel()
+                } else {
+                    viewportSyncTimer.restart()
+                }
+            }
+        }
+        onAnimatingChanged: {
+            if (!mapView.animating && root.visible) {
+                viewportSyncTimer.stop()
+                root.syncViewportToModel()
+            }
+        }
         onBackgroundClicked: root.dismissFilmstrip()
-        onRecenterRequested: root.fitAllPoints()
+        onRecenterRequested: root.fitAllPoints(true)
     }
 
     // Clustered Photo Markers Layer
@@ -237,11 +278,12 @@ Item {
                 readonly property bool isSelected: root.hasOpenFilmstrip && root.selectedClusterMediaId === model.mediaId
                 readonly property bool isHovered: markerMouse.containsMouse
                 readonly property int cardSize: isCluster ? 54 : 46
+                readonly property var screenPos: mapView.latLonToScreen(model.lat, model.lon)
 
                 width: cardSize + 14
                 height: cardSize + 14
-                x: Math.round(model.screenX - width * 0.5)
-                y: Math.round(model.screenY - height)
+                x: screenPos.x - width * 0.5
+                y: screenPos.y - height
                 z: isHovered ? 200 : (isSelected ? 150 : (isCluster ? 10 : 5))
                 scale: isHovered ? 1.08 : 1.0
                 Behavior on scale { NumberAnimation { duration: 100 } }
@@ -374,14 +416,20 @@ Item {
                             return
                         }
                         if (model.canExpand) {
-                            var prevZ = mapView.zoomLevel
-                            mapView.fitBounds(model.minLat, model.maxLat, model.minLon, model.maxLon,
-                                              90, Math.min(18, prevZ + 3))
-                            if (mapView.zoomLevel <= prevZ && prevZ < 18) {
-                                mapView.setView(model.lat, model.lon, prevZ + 1)
-                            }
+                            var target = appController.mapClusterModel.clusterExpansionTarget(
+                                model.clusterIndex,
+                                mapView.zoomLevel,
+                                mapView.width,
+                                mapView.height,
+                                110.0
+                            )
                             root.dismissFilmstrip()
-                            root.syncViewportToModel()
+                            if (target && target.valid) {
+                                mapView.flyTo(target.lat, target.lon, target.zoom, target.durationMs)
+                            } else {
+                                var fallbackZ = Math.min(18.0, Math.floor(mapView.zoomLevel) + 2.0)
+                                mapView.flyTo(model.lat, model.lon, fallbackZ, 1800)
+                            }
                         } else {
                             root.openClusterFilmstrip(model.clusterIndex, model.lat, model.lon,
                                                       model.collectionName, model.filename)
@@ -545,7 +593,7 @@ Item {
                     if (idx >= 0 && idx < root.yearChoiceValues.length) {
                         appController.mapClusterModel.yearFilter = root.yearChoiceValues[idx]
                         root.dismissFilmstrip()
-                        root.fitAllPoints()
+                        root.fitAllPoints(true)
                     }
                 }
             }
@@ -568,7 +616,7 @@ Item {
                 text: qsTr("Fit All")
                 implicitHeight: topBar.controlHeight
                 enabled: appController.mapClusterModel.filteredPointCount > 0
-                onClicked: root.fitAllPoints()
+                onClicked: root.fitAllPoints(true)
             }
         }
     }

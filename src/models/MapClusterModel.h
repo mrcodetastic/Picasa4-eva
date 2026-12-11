@@ -57,10 +57,13 @@ public:
     void setPoints(QVector<GeotaggedMediaPoint> points);
     void clear();
 
-    Q_INVOKABLE void updateViewport(double centerLat, double centerLon, int zoomLevel,
+    Q_INVOKABLE void updateViewport(double centerLat, double centerLon, double zoomLevel,
                                     double viewportWidth, double viewportHeight,
                                     double cellSizePx = 76.0);
     Q_INVOKABLE QVariantMap activeBounds() const;
+    Q_INVOKABLE QVariantMap clusterExpansionTarget(int clusterIndex, double currentZoom,
+                                                   double viewportWidth, double viewportHeight,
+                                                   double paddingPx = 110.0) const;
     Q_INVOKABLE QVariantList itemsForCluster(int clusterIndex) const;
     Q_INVOKABLE QVariantMap itemById(qint64 mediaId) const;
 
@@ -98,7 +101,7 @@ private:
 
     double m_centerLat = 0.0;
     double m_centerLon = 0.0;
-    int m_zoomLevel = 2;
+    double m_zoomLevel = 2.0;
     double m_viewportWidth = 0.0;
     double m_viewportHeight = 0.0;
     double m_cellSizePx = 76.0;
