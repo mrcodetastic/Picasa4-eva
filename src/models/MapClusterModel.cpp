@@ -144,7 +144,7 @@ void MapClusterModel::setPoints(QVector<GeotaggedMediaPoint> points) {
     m_allPoints = std::move(points);
     rebuildYearIndexAndFilter();
     emit dataStatsChanged();
-    recluster();
+    recluster(true);
 }
 
 void MapClusterModel::clear() {
@@ -212,7 +212,7 @@ void MapClusterModel::updateViewport(double centerLat, double centerLon, double 
     recluster();
 }
 
-void MapClusterModel::recluster() {
+void MapClusterModel::recluster(bool forceReset) {
     QVector<Cluster> nextClusters;
     int visibleCount = 0;
 
@@ -373,11 +373,89 @@ void MapClusterModel::recluster() {
         });
     }
 
+    const bool visibleCountChanged = (m_visiblePointCount != visibleCount);
     m_visiblePointCount = visibleCount;
-    beginResetModel();
-    m_clusters = std::move(nextClusters);
-    endResetModel();
-    emit clustersChanged();
+
+    if (forceReset || m_clusters.isEmpty() || nextClusters.isEmpty()) {
+        beginResetModel();
+        m_clusters = std::move(nextClusters);
+        endResetModel();
+        emit clustersChanged();
+        return;
+    }
+
+    // Incremental diff keyed by unique representativePointIdx so surviving photo cards/clusters
+    // keep their QML delegates and never reload/blink their thumbnails during zoom or pan.
+    QHash<int, int> nextByRep;
+    nextByRep.reserve(nextClusters.size());
+    for (int i = 0; i < nextClusters.size(); ++i) {
+        nextByRep.insert(nextClusters[i].representativePointIdx, i);
+    }
+
+    bool anyRemoved = false;
+    for (int i = static_cast<int>(m_clusters.size()) - 1; i >= 0; --i) {
+        if (!nextByRep.contains(m_clusters[i].representativePointIdx)) {
+            beginRemoveRows(QModelIndex(), i, i);
+            m_clusters.removeAt(i);
+            endRemoveRows();
+            anyRemoved = true;
+        }
+    }
+
+    QVector<bool> usedNext(nextClusters.size(), false);
+    for (int i = 0; i < m_clusters.size(); ++i) {
+        const int ni = nextByRep.value(m_clusters[i].representativePointIdx, -1);
+        if (ni < 0) continue;
+        usedNext[ni] = true;
+
+        const Cluster& oldC = m_clusters[i];
+        Cluster& newC = nextClusters[ni];
+
+        QList<int> changedRoles;
+        if (anyRemoved) changedRoles.push_back(ClusterIndexRole);
+        if (std::abs(oldC.screenX - newC.screenX) > 1e-6) changedRoles.push_back(ScreenXRole);
+        if (std::abs(oldC.screenY - newC.screenY) > 1e-6) changedRoles.push_back(ScreenYRole);
+        if (std::abs(oldC.lat - newC.lat) > 1e-9) changedRoles.push_back(LatRole);
+        if (std::abs(oldC.lon - newC.lon) > 1e-9) changedRoles.push_back(LonRole);
+        if (std::abs(oldC.minLat - newC.minLat) > 1e-9) changedRoles.push_back(MinLatRole);
+        if (std::abs(oldC.maxLat - newC.maxLat) > 1e-9) changedRoles.push_back(MaxLatRole);
+        if (std::abs(oldC.minLon - newC.minLon) > 1e-9) changedRoles.push_back(MinLonRole);
+        if (std::abs(oldC.maxLon - newC.maxLon) > 1e-9) changedRoles.push_back(MaxLonRole);
+        if (oldC.pointIndices.size() != newC.pointIndices.size()) {
+            changedRoles.push_back(CountRole);
+            changedRoles.push_back(IsSingleRole);
+        }
+        if (oldC.canExpand != newC.canExpand) changedRoles.push_back(CanExpandRole);
+
+        m_clusters[i] = std::move(newC);
+        if (!changedRoles.isEmpty()) {
+            const QModelIndex mi = index(i);
+            emit dataChanged(mi, mi, changedRoles);
+        }
+    }
+
+    QVector<Cluster> toInsert;
+    toInsert.reserve(nextClusters.size());
+    for (int ni = 0; ni < nextClusters.size(); ++ni) {
+        if (!usedNext[ni]) {
+            toInsert.push_back(std::move(nextClusters[ni]));
+        }
+    }
+    bool anyInserted = false;
+    if (!toInsert.isEmpty()) {
+        const int first = static_cast<int>(m_clusters.size());
+        const int last = first + static_cast<int>(toInsert.size()) - 1;
+        beginInsertRows(QModelIndex(), first, last);
+        for (auto& c : toInsert) {
+            m_clusters.push_back(std::move(c));
+        }
+        endInsertRows();
+        anyInserted = true;
+    }
+
+    if (visibleCountChanged || anyRemoved || anyInserted) {
+        emit clustersChanged();
+    }
 }
 
 QVariantMap MapClusterModel::activeBounds() const {
@@ -579,7 +657,7 @@ bool MapClusterModel::removeMediaByIds(const QSet<qint64>& mediaIds) {
     if (removed) {
         rebuildYearIndexAndFilter();
         emit dataStatsChanged();
-        recluster();
+        recluster(true);
     }
     return removed;
 }

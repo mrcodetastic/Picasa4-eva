@@ -11,14 +11,13 @@
 class OsmTileResponse : public QQuickImageResponse {
 public:
     OsmTileResponse(const QString& tileKey, const QString& diskPath, const QUrl& tileUrl,
-                    QMutex* cacheMutex, QHash<QString, QImage>* memCache)
+                    QMutex* cacheMutex, QCache<QString, QImage>* memCache)
         : m_tileKey(tileKey), m_diskPath(diskPath), m_cacheMutex(cacheMutex), m_memCache(memCache) {
-        // 1. Check in-memory cache
+        // 1. Check in-memory LRU cache
         {
             QMutexLocker lock(m_cacheMutex);
-            auto it = m_memCache->constFind(m_tileKey);
-            if (it != m_memCache->constEnd()) {
-                m_image = it.value();
+            if (const QImage* cached = m_memCache->object(m_tileKey)) {
+                m_image = *cached;
                 QMetaObject::invokeMethod(this, [this]() { emit finished(); }, Qt::QueuedConnection);
                 return;
             }
@@ -31,8 +30,7 @@ public:
                 m_image = diskImg;
                 {
                     QMutexLocker lock(m_cacheMutex);
-                    if (m_memCache->size() > 512) m_memCache->clear();
-                    m_memCache->insert(m_tileKey, m_image);
+                    m_memCache->insert(m_tileKey, new QImage(m_image), 1);
                 }
                 QMetaObject::invokeMethod(this, [this]() { emit finished(); }, Qt::QueuedConnection);
                 return;
@@ -61,8 +59,7 @@ public:
                         f.write(data);
                     }
                     QMutexLocker lock(m_cacheMutex);
-                    if (m_memCache->size() > 512) m_memCache->clear();
-                    m_memCache->insert(m_tileKey, m_image);
+                    m_memCache->insert(m_tileKey, new QImage(m_image), 1);
                 }
             }
             reply->deleteLater();
@@ -78,13 +75,13 @@ private:
     QString m_tileKey;
     QString m_diskPath;
     QMutex* m_cacheMutex;
-    QHash<QString, QImage>* m_memCache;
+    QCache<QString, QImage>* m_memCache;
     QNetworkAccessManager* m_nam = nullptr;
     QImage m_image;
 };
 
 OsmTileProvider::OsmTileProvider(const QString& cacheDir)
-    : m_cacheDir(cacheDir) {
+    : m_cacheDir(cacheDir), m_memCache(768) {
     QDir().mkpath(m_cacheDir);
 }
 

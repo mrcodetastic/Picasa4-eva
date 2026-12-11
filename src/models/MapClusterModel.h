@@ -90,7 +90,7 @@ private:
     };
 
     void rebuildYearIndexAndFilter();
-    void recluster();
+    void recluster(bool forceReset = false);
     static QVariantMap makeItemMap(const GeotaggedMediaPoint& p);
 
     QVector<GeotaggedMediaPoint> m_allPoints;

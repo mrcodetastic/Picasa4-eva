@@ -1,8 +1,8 @@
 #pragma once
 
 #include <QQuickAsyncImageProvider>
+#include <QCache>
 #include <QMutex>
-#include <QHash>
 #include <QImage>
 #include <QString>
 
@@ -17,5 +17,5 @@ public:
 private:
     QString m_cacheDir;
     QMutex m_cacheMutex;
-    QHash<QString, QImage> m_memCache;
+    QCache<QString, QImage> m_memCache;
 };

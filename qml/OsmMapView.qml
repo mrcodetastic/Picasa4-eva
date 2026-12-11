@@ -30,9 +30,13 @@ Item {
 
     readonly property bool animating: cameraAnim.running
 
-    // Tile-layer zoom state: integer tileZoom <= floor(zoomLevel), scaled smoothly by tileScale
+    // Double-buffered slippy tile state:
+    // frontLayer stays untouched while stagingLayer loads the next integer zoom;
+    // once all visible staging tiles are Ready, the two layers swap atomically (zero blank frames).
     property int tileZoom: 14
-    property int lastLoadedZoom: 2
+    property bool frontIsA: true
+    property bool stagingActive: false
+    property bool stagingRevealPartial: false
 
     QtObject {
         id: animState
@@ -92,8 +96,13 @@ Item {
     signal recenterRequested()
 
     Component.onCompleted: {
-        tileZoom = Math.max(minZoom, Math.min(maxZoom, Math.floor(zoomLevel)))
-        lastLoadedZoom = tileZoom
+        var z = Math.max(minZoom, Math.min(maxZoom, Math.floor(zoomLevel)))
+        tileZoom = z
+        layerA.gridZoom = z
+        layerB.gridZoom = z
+        frontIsA = true
+        stagingActive = false
+        stagingRevealPartial = false
     }
 
     function clampLat(lat) {
@@ -150,6 +159,59 @@ Item {
         return { x: width * 0.5 + dx, y: height * 0.5 + dy }
     }
 
+    function requestTileZoom(newZoom, immediate) {
+        var z = Math.max(minZoom, Math.min(maxZoom, newZoom))
+        tileZoom = z
+        if (!layerA || !layerB) return
+
+        var front = frontIsA ? layerA : layerB
+        var staging = frontIsA ? layerB : layerA
+
+        if (immediate && Math.abs(front.gridZoom - z) > 3) {
+            stagingHoldTimer.stop()
+            stagingActive = false
+            stagingRevealPartial = false
+            front.gridZoom = z
+            return
+        }
+
+        if (front.gridZoom === z) {
+            stagingHoldTimer.stop()
+            stagingActive = false
+            stagingRevealPartial = false
+            return
+        }
+
+        if (stagingActive && staging.gridZoom === z) {
+            Qt.callLater(checkStagingReady)
+            return
+        }
+
+        staging.gridZoom = z
+        stagingRevealPartial = false
+        stagingActive = true
+        stagingHoldTimer.restart()
+        Qt.callLater(checkStagingReady)
+    }
+
+    function commitStagingLayer() {
+        if (!stagingActive) return
+        stagingHoldTimer.stop()
+        // Promote staging to front FIRST so its `active` binding stays true uninterrupted
+        // and none of its already-loaded tile Images reload; then deactivate the old front.
+        frontIsA = !frontIsA
+        stagingActive = false
+        stagingRevealPartial = false
+    }
+
+    function checkStagingReady() {
+        if (!stagingActive || !layerA || !layerB) return
+        var staging = frontIsA ? layerB : layerA
+        if (staging.isFullyLoaded()) {
+            commitStagingLayer()
+        }
+    }
+
     function stopAnimation() {
         var wasRunning = cameraAnim.running || animState.mode !== 0
         animState.suppressHandler = true
@@ -158,9 +220,7 @@ Item {
         animState.suppressHandler = false
         tileZoomUpgradeTimer.stop()
         var desired = Math.max(minZoom, Math.min(maxZoom, Math.floor(zoomLevel)))
-        if (tileZoom !== desired) {
-            tileZoom = desired
-        }
+        requestTileZoom(desired, false)
         return wasRunning
     }
 
@@ -274,7 +334,7 @@ Item {
         zoomLevel = Math.max(minZoom, Math.min(maxZoom, z))
         centerLat = clampLat(lat)
         centerLon = wrapLon(lon)
-        tileZoom = Math.max(minZoom, Math.min(maxZoom, Math.floor(zoomLevel)))
+        requestTileZoom(Math.floor(zoomLevel), true)
         viewportChanged()
     }
 
@@ -346,22 +406,29 @@ Item {
         onFinished: {
             animState.mode = 0
             tileZoomUpgradeTimer.stop()
-            var desired = Math.max(mapRoot.minZoom, Math.min(mapRoot.maxZoom, Math.floor(mapRoot.zoomLevel)))
-            if (mapRoot.tileZoom !== desired) {
-                mapRoot.tileZoom = desired
-            }
+            mapRoot.requestTileZoom(Math.floor(mapRoot.zoomLevel), false)
             mapRoot.animationFinished()
         }
     }
 
     Timer {
         id: tileZoomUpgradeTimer
-        interval: 180
+        interval: 160
         repeat: false
         onTriggered: {
-            var desired = Math.max(mapRoot.minZoom, Math.min(mapRoot.maxZoom, Math.floor(mapRoot.zoomLevel)))
-            if (desired !== mapRoot.tileZoom) {
-                mapRoot.tileZoom = desired
+            mapRoot.requestTileZoom(Math.floor(mapRoot.zoomLevel), false)
+        }
+    }
+
+    // Hold staging layer invisible for up to 120ms so cached/fast tiles swap atomically in 1 frame
+    // without checkerboard pop-in; on slow networks, progressively paint ready tiles over frontLayer.
+    Timer {
+        id: stagingHoldTimer
+        interval: 120
+        repeat: false
+        onTriggered: {
+            if (mapRoot.stagingActive) {
+                mapRoot.stagingRevealPartial = true
             }
         }
     }
@@ -369,13 +436,13 @@ Item {
     onZoomLevelChanged: {
         var desired = Math.max(minZoom, Math.min(maxZoom, Math.floor(zoomLevel)))
         if (desired < tileZoom) {
-            // Zooming out: drop tileZoom immediately so tileScale stays >= 1.0 (full viewport coverage)
+            // Zooming out: stage lower zoom immediately while frontLayer holds higher zoom underneath
             tileZoomUpgradeTimer.stop()
-            tileZoom = desired
+            requestTileZoom(desired, false)
         } else if (desired > tileZoom) {
             if (!cameraAnim.running) {
                 tileZoomUpgradeTimer.stop()
-                tileZoom = desired
+                requestTileZoom(desired, false)
             } else if (!tileZoomUpgradeTimer.running) {
                 tileZoomUpgradeTimer.start()
             }
@@ -409,33 +476,6 @@ Item {
     readonly property double centerPixelX: lonToWorldX(centerLon, zoomLevel)
     readonly property double centerPixelY: latToWorldY(centerLat, zoomLevel)
 
-    // Foreground slippy tile grid geometry (integer tileZoom scaled smoothly by tileScale)
-    readonly property int tileMaxTile: Math.pow(2, tileZoom)
-    readonly property double tileScale: Math.pow(2.0, zoomLevel - tileZoom)
-    readonly property double tileCenterPx: lonToWorldX(centerLon, tileZoom)
-    readonly property double tileCenterPy: latToWorldY(centerLat, tileZoom)
-    readonly property int baseTileX: Math.floor(tileCenterPx / 256.0)
-    readonly property int baseTileY: Math.floor(tileCenterPy / 256.0)
-    readonly property real fracOffsetX: tileCenterPx - baseTileX * 256.0
-    readonly property real fracOffsetY: tileCenterPy - baseTileY * 256.0
-
-    // Cached backdrop tile grid geometry (shows last loaded zoom seamlessly while new tiles arrive)
-    readonly property int backdropZoom: {
-        if (lastLoadedZoom !== tileZoom && lastLoadedZoom >= minZoom && lastLoadedZoom <= maxZoom) {
-            var diff = tileZoom - lastLoadedZoom
-            if (diff >= -1 && diff <= 5) return lastLoadedZoom
-        }
-        return Math.max(minZoom, tileZoom - 1)
-    }
-    readonly property int backdropMaxTile: Math.pow(2, backdropZoom)
-    readonly property double backdropScale: Math.pow(2.0, zoomLevel - backdropZoom)
-    readonly property double backdropCenterPx: lonToWorldX(centerLon, backdropZoom)
-    readonly property double backdropCenterPy: latToWorldY(centerLat, backdropZoom)
-    readonly property int backdropBaseTileX: Math.floor(backdropCenterPx / 256.0)
-    readonly property int backdropBaseTileY: Math.floor(backdropCenterPy / 256.0)
-    readonly property real backdropFracOffsetX: backdropCenterPx - backdropBaseTileX * 256.0
-    readonly property real backdropFracOffsetY: backdropCenterPy - backdropBaseTileY * 256.0
-
     // Dynamic slippy tile grid sized to cover any viewport (from inspector panel to 4K window)
     readonly property int tileCols: Math.max(3, Math.ceil(width / 256.0) + 2)
     readonly property int tileRows: Math.max(3, Math.ceil(height / 256.0) + 2)
@@ -448,79 +488,93 @@ Item {
         return [{ lat: latitude, lon: longitude, active: true }]
     }
 
+    // Toroidal (modulo-indexed) slippy tile grid: crossing tile boundaries during pan or off-center
+    // cursor zoom only recycles the single off-screen edge row/column, leaving all on-screen tiles untouched.
+    component TileGridLayer : Item {
+        id: grid
+        property int gridZoom: 14
+        property bool isFront: true
+        property bool active: false
+
+        anchors.centerIn: parent
+        transformOrigin: Item.TopLeft
+        scale: Math.pow(2.0, mapRoot.zoomLevel - gridZoom)
+        visible: active
+        z: isFront ? 1 : 2
+        opacity: isFront ? 1.0 : (mapRoot.stagingRevealPartial ? 1.0 : 0.0)
+
+        readonly property int maxTile: Math.pow(2, gridZoom)
+        readonly property double centerPx: mapRoot.lonToWorldX(mapRoot.centerLon, gridZoom)
+        readonly property double centerPy: mapRoot.latToWorldY(mapRoot.centerLat, gridZoom)
+        readonly property int minTileX: Math.floor(centerPx / 256.0) - mapRoot.halfCols
+        readonly property int minTileY: Math.floor(centerPy / 256.0) - mapRoot.halfRows
+        readonly property int minModX: ((minTileX % mapRoot.tileCols) + mapRoot.tileCols) % mapRoot.tileCols
+        readonly property int minModY: ((minTileY % mapRoot.tileRows) + mapRoot.tileRows) % mapRoot.tileRows
+        readonly property real scaledHalfW: (scale > 0.001) ? (mapRoot.width * 0.5 / scale) : 0.0
+        readonly property real scaledHalfH: (scale > 0.001) ? (mapRoot.height * 0.5 / scale) : 0.0
+
+        function isFullyLoaded() {
+            if (!active || mapRoot.width <= 0 || mapRoot.height <= 0) return false
+            var visibleCount = 0
+            for (var i = 0; i < tileRepeater.count; ++i) {
+                var item = tileRepeater.itemAt(i)
+                if (!item || !item.isVisibleTile) continue
+                visibleCount++
+                if (item.status !== Image.Ready) return false
+            }
+            return visibleCount > 0
+        }
+
+        Repeater {
+            id: tileRepeater
+            model: mapRoot.tileCols * mapRoot.tileRows
+            delegate: Image {
+                readonly property int colSlot: index % mapRoot.tileCols
+                readonly property int rowSlot: Math.floor(index / mapRoot.tileCols)
+                readonly property int worldTileX: grid.minTileX + ((colSlot - grid.minModX + mapRoot.tileCols) % mapRoot.tileCols)
+                readonly property int worldTileY: grid.minTileY + ((rowSlot - grid.minModY + mapRoot.tileRows) % mapRoot.tileRows)
+                readonly property int tx: ((worldTileX % grid.maxTile) + grid.maxTile) % grid.maxTile
+                readonly property int ty: worldTileY
+                readonly property bool inBounds: ty >= 0 && ty < grid.maxTile
+                readonly property bool isVisibleTile: inBounds
+                    && (x + 256.0 > -grid.scaledHalfW) && (x < grid.scaledHalfW)
+                    && (y + 256.0 > -grid.scaledHalfH) && (y < grid.scaledHalfH)
+
+                x: worldTileX * 256.0 - grid.centerPx
+                y: worldTileY * 256.0 - grid.centerPy
+                width: 256
+                height: 256
+                smooth: true
+                asynchronous: true
+                opacity: status === Image.Ready ? 1.0 : 0.0
+                source: (grid.active && inBounds)
+                        ? ("image://osm/" + grid.gridZoom + "/" + tx + "/" + ty)
+                        : ""
+                onStatusChanged: {
+                    if (status === Image.Ready && grid.active && !grid.isFront) {
+                        mapRoot.checkStagingReady()
+                    }
+                }
+            }
+        }
+    }
+
     Rectangle {
         anchors.fill: parent
         color: "#e2e8f0"
         clip: true
 
-        // Cached backdrop tile layer (zero network fetches) prevents blank flashes during smooth zoom transitions
-        Item {
-            id: backdropLayer
-            visible: mapRoot.hasLocation && mapRoot.backdropZoom !== mapRoot.tileZoom
-            anchors.centerIn: parent
-            transformOrigin: Item.TopLeft
-            scale: mapRoot.backdropScale
-
-            Repeater {
-                model: mapRoot.tileCols * mapRoot.tileRows
-                delegate: Image {
-                    property int dx: (index % mapRoot.tileCols) - mapRoot.halfCols
-                    property int dy: Math.floor(index / mapRoot.tileCols) - mapRoot.halfRows
-                    property int tx: ((mapRoot.backdropBaseTileX + dx) % mapRoot.backdropMaxTile + mapRoot.backdropMaxTile) % mapRoot.backdropMaxTile
-                    property int ty: mapRoot.backdropBaseTileY + dy
-
-                    x: dx * 256 - mapRoot.backdropFracOffsetX
-                    y: dy * 256 - mapRoot.backdropFracOffsetY
-                    width: 256
-                    height: 256
-                    smooth: true
-                    asynchronous: true
-                    opacity: status === Image.Ready ? 1.0 : 0.0
-                    source: (backdropLayer.visible && ty >= 0 && ty < mapRoot.backdropMaxTile)
-                            ? ("image://osm/cached/" + mapRoot.backdropZoom + "/" + tx + "/" + ty)
-                            : ""
-                }
-            }
+        // Double-buffered ping-pong slippy tile layers (A & B)
+        TileGridLayer {
+            id: layerA
+            isFront: mapRoot.frontIsA
+            active: mapRoot.hasLocation && (isFront || mapRoot.stagingActive)
         }
 
-        // Dynamic OpenStreetMap Slippy Tile Grid (scales smoothly between integer zoom steps)
-        Item {
-            id: tileLayer
-            visible: mapRoot.hasLocation
-            anchors.centerIn: parent
-            transformOrigin: Item.TopLeft
-            scale: mapRoot.tileScale
-
-            Repeater {
-                model: mapRoot.tileCols * mapRoot.tileRows
-                delegate: Image {
-                    property int dx: (index % mapRoot.tileCols) - mapRoot.halfCols
-                    property int dy: Math.floor(index / mapRoot.tileCols) - mapRoot.halfRows
-                    property int tx: ((mapRoot.baseTileX + dx) % mapRoot.tileMaxTile + mapRoot.tileMaxTile) % mapRoot.tileMaxTile
-                    property int ty: mapRoot.baseTileY + dy
-
-                    x: dx * 256 - mapRoot.fracOffsetX
-                    y: dy * 256 - mapRoot.fracOffsetY
-                    width: 256
-                    height: 256
-                    smooth: true
-                    asynchronous: true
-                    opacity: status === Image.Ready ? 1.0 : 0.0
-                    source: (mapRoot.hasLocation && ty >= 0 && ty < mapRoot.tileMaxTile)
-                            ? ("image://osm/" + mapRoot.tileZoom + "/" + tx + "/" + ty)
-                            : ""
-                    onStatusChanged: {
-                        if (status === Image.Ready && dx === 0 && dy === 0) {
-                            mapRoot.lastLoadedZoom = mapRoot.tileZoom
-                        }
-                    }
-                    onSourceChanged: {
-                        if (status === Image.Ready && dx === 0 && dy === 0) {
-                            mapRoot.lastLoadedZoom = mapRoot.tileZoom
-                        }
-                    }
-                }
-            }
+        TileGridLayer {
+            id: layerB
+            isFront: !mapRoot.frontIsA
+            active: mapRoot.hasLocation && (isFront || mapRoot.stagingActive)
         }
 
         // Drag to pan + click detection + smooth double-click zoom
