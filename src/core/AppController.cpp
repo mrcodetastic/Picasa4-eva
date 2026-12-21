@@ -158,9 +158,21 @@ AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
 }
 
 AppController::~AppController() {
+    shutdownBackgroundJobs();
+}
+
+// Requests every cancellation before waiting. Delete jobs are not cancelled: they must complete.
+void AppController::shutdownBackgroundJobs() {
     m_shuttingDown.store(true, std::memory_order_release);
+    m_collageCancelRequested.store(true);
+    m_androidImporter.cancelImport();
+    m_htmlExporter.cancel();
     m_metadataPool.clear();
+
+    m_androidImporter.waitForFinished();
+    m_htmlExporter.waitForFinished();
     m_metadataPool.waitForDone();
+    m_jobPool.waitForDone();
 }
 
 QVariantList AppController::watchedFolders() const {
@@ -948,7 +960,7 @@ void AppController::deleteItemsFromDisk(const QVariantList& items) {
 
     // 3. Perform slow OS Recycle Bin + SQLite deletion off the GUI thread
     DatabaseManager* db = m_db;
-    (void)QtConcurrent::run([this, db, targets, total, singleName]() {
+    (void)QtConcurrent::run(&m_jobPool, [this, db, targets, total, singleName]() {
         QStringList failedNames;
         for (const auto& t : targets) {
             bool trashedOk = true;
@@ -1479,7 +1491,7 @@ bool AppController::deleteFolderOnDisk(qint64 collectionId, const QString& folde
 
     // 3. Perform slow OS Recycle Bin + SQLite deletion off the GUI thread
     DatabaseManager* db = m_db;
-    (void)QtConcurrent::run([this, db, collectionId, cleanPath, dirName]() {
+    (void)QtConcurrent::run(&m_jobPool, [this, db, collectionId, cleanPath, dirName]() {
         bool trashedOk = true;
         if (QFileInfo::exists(cleanPath)) {
             trashedOk = QFile::moveToTrash(cleanPath);
@@ -1824,7 +1836,7 @@ void AppController::shareItems(const QVariantList& items) {
     MediaImageProvider* mediaProvider = m_mediaProvider;
     QPointer<AppController> self(this);
 
-    (void)QtConcurrent::run([self, sources, hwnd, mediaProvider]() {
+    (void)QtConcurrent::run(&m_jobPool, [self, sources, hwnd, mediaProvider, shuttingDown = &m_shuttingDown]() {
         const QString shareRoot = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
             + QStringLiteral("/Picasa4EvaShare");
         cleanupOldShareTempDirs(shareRoot);
@@ -1839,6 +1851,7 @@ void AppController::shareItems(const QVariantList& items) {
         int convertedJpegs = 0;
 
         for (const ShareSourceItem& src : sources) {
+            if (shuttingDown->load(std::memory_order_acquire)) return;
             if (src.mediaType == 0) {
                 const MediaEditParams params = parseShareEditParams(src.editStackJson, src.rotation);
                 QImage img;
@@ -2546,7 +2559,7 @@ void AppController::startCollageExport(const QVariantMap& settingsMap, const QUr
 
     MediaImageProvider* mediaProv = m_mediaProvider;
 
-    (void)QtConcurrent::run([this, layoutCopy, settings, resolvedBg, targetW, quality, outPath, mediaProv]() {
+    (void)QtConcurrent::run(&m_jobPool, [this, layoutCopy, settings, resolvedBg, targetW, quality, outPath, mediaProv]() {
         auto progressCb = [this](int current, int total, const QString& status) {
             const double frac = (total > 0) ? (static_cast<double>(current) / static_cast<double>(total)) : 0.0;
             QMetaObject::invokeMethod(this, [this, frac, status]() {

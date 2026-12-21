@@ -277,6 +277,15 @@ void AndroidMtpImporter::cancelImport() {
     m_cancel.store(true, std::memory_order_relaxed);
 }
 
+AndroidMtpImporter::~AndroidMtpImporter() {
+    cancelImport();
+    waitForFinished();
+}
+
+void AndroidMtpImporter::waitForFinished() {
+    m_pool.waitForDone();
+}
+
 void AndroidMtpImporter::startImportAsync(const QString& deviceId,
                                           const QString& targetRootDir,
                                           const QString& albumFolderName,
@@ -285,7 +294,7 @@ void AndroidMtpImporter::startImportAsync(const QString& deviceId,
                                           DatabaseManager* db) {
     m_cancel.store(false, std::memory_order_relaxed);
 
-    (void)QtConcurrent::run([this, deviceId, targetRootDir, albumFolderName, excludeDuplicates, deleteAfterImport, db]() {
+    (void)QtConcurrent::run(&m_pool, [this, deviceId, targetRootDir, albumFolderName, excludeDuplicates, deleteAfterImport, db]() {
         if (!isDirectoryWritable(targetRootDir)) {
             emit importFinished(0, 0, QString(), "Default Import Target folder is not writable.");
             return;

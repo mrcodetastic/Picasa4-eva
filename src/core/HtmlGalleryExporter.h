@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QThreadPool>
 #include <QVector>
 #include <QString>
 #include <atomic>
@@ -12,6 +13,7 @@ class HtmlGalleryExporter : public QObject {
     Q_OBJECT
 public:
     explicit HtmlGalleryExporter(QObject* parent = nullptr);
+    ~HtmlGalleryExporter() override;
 
     void exportCollectionAsync(const QString& galleryTitle,
                                const QVector<MediaRecord>& media,
@@ -20,6 +22,7 @@ public:
                                int jpegQuality = 85,
                                MediaImageProvider* mediaProvider = nullptr);
     void cancel();
+    void waitForFinished();
 
 signals:
     void exportProgress(int current, int total, const QString& status);
@@ -27,4 +30,6 @@ signals:
 
 private:
     std::atomic_bool m_cancelRequested{false};
+    // Not the global pool, so that the destructor can join the worker.
+    QThreadPool m_pool;
 };

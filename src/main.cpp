@@ -165,5 +165,9 @@ ApplicationWindow {
     });
 
     engine.loadFromModule("Picasa4Eva", "Main");
-    return app.exec();
+    const int exitCode = app.exec();
+
+    // Not left to ~AppController: `engine` and its image providers are destroyed before that.
+    controller.shutdownBackgroundJobs();
+    return exitCode;
 }

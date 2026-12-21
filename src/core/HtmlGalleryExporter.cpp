@@ -903,6 +903,15 @@ void HtmlGalleryExporter::cancel() {
     m_cancelRequested.store(true);
 }
 
+HtmlGalleryExporter::~HtmlGalleryExporter() {
+    cancel();
+    waitForFinished();
+}
+
+void HtmlGalleryExporter::waitForFinished() {
+    m_pool.waitForDone();
+}
+
 void HtmlGalleryExporter::exportCollectionAsync(const QString& galleryTitle,
                                                 const QVector<MediaRecord>& media,
                                                 const QString& outputFilePath,
@@ -912,7 +921,7 @@ void HtmlGalleryExporter::exportCollectionAsync(const QString& galleryTitle,
     m_cancelRequested.store(false);
     const int clampedQuality = qBound(50, jpegQuality, 98);
 
-    (void)QtConcurrent::run([this, galleryTitle, media, outputFilePath, maxDimension, clampedQuality, mediaProvider]() {
+    (void)QtConcurrent::run(&m_pool, [this, galleryTitle, media, outputFilePath, maxDimension, clampedQuality, mediaProvider]() {
         QVector<MediaRecord> photos;
         photos.reserve(media.size());
         int skippedVideos = 0;

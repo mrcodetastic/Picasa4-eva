@@ -73,6 +73,8 @@ public:
                            QObject* parent = nullptr);
     ~AppController() override;
 
+    void shutdownBackgroundJobs();
+
     CollectionTreeModel* collectionModel() { return &m_collectionModel; }
     UnifiedGalleryModel* galleryModel() { return &m_galleryModel; }
     MapClusterModel* mapClusterModel() { return &m_mapClusterModel; }
@@ -349,5 +351,7 @@ private:
     QCache<QString, QVariantMap> m_metadataCache;
     QSet<QString> m_metadataInFlight;
     QThreadPool m_metadataPool;
+    // Not the global pool, so that the delete/share/collage jobs can be joined on shutdown.
+    QThreadPool m_jobPool;
     std::atomic<bool> m_shuttingDown{false};
 };
