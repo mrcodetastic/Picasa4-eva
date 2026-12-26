@@ -493,6 +493,18 @@ Rectangle {
         }
     }
 
+    Connections {
+        target: appController
+        function onMoveFinished(res) {
+            if (!root.visible || !currentItem || !res || !res.movedIds) return
+            if (res.movedIds.indexOf(currentItem.id) >= 0) {
+                removeCurrentFromFilmstrip()
+            } else {
+                root.forceActiveFocus()
+            }
+        }
+    }
+
     Shortcut {
         sequence: "Shift+M"
         context: Qt.WindowShortcut
@@ -500,10 +512,7 @@ Rectangle {
         onActivated: {
             videoPlayer.stop()
             videoPlayer.source = ""
-            var res = appController.moveMediaToFolder([currentItem.id], appController.lastMoveDestFolder, false)
-            if (res && res.moved > 0) {
-                removeCurrentFromFilmstrip()
-            }
+            appController.moveMediaToFolder([currentItem.id], appController.lastMoveDestFolder, false)
         }
     }
 

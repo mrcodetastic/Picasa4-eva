@@ -56,6 +56,8 @@ AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
     : QObject(parent), m_db(db), m_scanner(scanner), m_thumbs(thumbs), m_mediaProvider(mediaProvider),
       m_metadataCache(256) {
     m_metadataPool.setMaxThreadCount(2);
+    m_diskOpPool.setMaxThreadCount(1);
+    m_reloadPool.setMaxThreadCount(1);
     loadSettingsFromDisk();
 
     m_scanReloadTimer.setSingleShot(true);
@@ -73,7 +75,7 @@ AppController::AppController(DatabaseManager* db, FolderScanner* scanner,
     m_watchUnsuppressTimer.setSingleShot(true);
     m_watchUnsuppressTimer.setInterval(600);
     connect(&m_watchUnsuppressTimer, &QTimer::timeout, this, [this]() {
-        if (m_pendingDeletes == 0 && m_scanner) {
+        if (!hasPendingDiskOps() && m_scanner) {
             m_scanner->setWatchSuppressed(false);
         }
     });
@@ -168,16 +170,20 @@ AppController::~AppController() {
     shutdownBackgroundJobs();
 }
 
-// Requests every cancellation before waiting. Delete jobs are not cancelled: they must complete.
+// Requests every cancellation before waiting. Delete and disk move jobs are not cancelled: they must complete.
 void AppController::shutdownBackgroundJobs() {
     m_shuttingDown.store(true, std::memory_order_release);
     m_collageCancelRequested.store(true);
+    m_reloadGeneration.fetch_add(1, std::memory_order_acq_rel);
     m_androidImporter.cancelImport();
     m_htmlExporter.cancel();
+    m_reloadPool.clear();
     m_metadataPool.clear();
 
     m_androidImporter.waitForFinished();
     m_htmlExporter.waitForFinished();
+    m_reloadPool.waitForDone();
+    m_diskOpPool.waitForDone();
     m_metadataPool.waitForDone();
     m_jobPool.waitForDone();
 }
@@ -319,7 +325,7 @@ void AppController::suppressWatchForMutation() {
 }
 
 void AppController::scheduleWatchUnsuppress() {
-    if (m_pendingDeletes == 0 && m_scanner) {
+    if (!hasPendingDiskOps() && m_scanner) {
         m_watchUnsuppressTimer.start();
     }
 }
@@ -568,13 +574,13 @@ void AppController::createAlbumFromSelection(const QString& name) {
     qint64 albumId = m_db->createAlbum(trimmed);
     if (albumId < 0) return;
 
-    int linked = 0;
+    QVector<qint64> ids;
+    ids.reserve(m_selectionTray.size());
     for (const auto& v : m_selectionTray) {
-        qint64 mediaId = v.toMap()["id"].toLongLong();
-        if (mediaId > 0 && m_db->addMediaToCollection(albumId, mediaId)) {
-            ++linked;
-        }
+        const qint64 mediaId = v.toMap()["id"].toLongLong();
+        if (mediaId > 0) ids.push_back(mediaId);
     }
+    const int linked = qMax(0, m_db->addMediaListToCollection(albumId, ids));
     m_statusText = tr("Created album \"%1\" with %2 item(s)").arg(trimmed).arg(linked);
     emit statusTextChanged();
     reloadLibrary();
@@ -741,12 +747,17 @@ void AppController::addMediaToAlbum(qint64 albumId, qint64 mediaId) {
 
 void AppController::addMediaListToAlbum(qint64 albumId, const QVariantList& mediaIds) {
     if (albumId <= 0 || mediaIds.isEmpty()) return;
-    int added = 0;
+    QVector<qint64> ids;
+    ids.reserve(mediaIds.size());
     for (const auto& v : mediaIds) {
-        qint64 id = v.toLongLong();
-        if (id > 0 && m_db->addMediaToCollection(albumId, id)) {
-            ++added;
-        }
+        const qint64 id = v.toLongLong();
+        if (id > 0) ids.push_back(id);
+    }
+    const int added = m_db->addMediaListToCollection(albumId, ids);
+    if (added < 0) {
+        m_statusText = tr("Failed to add items to album");
+        emit statusTextChanged();
+        return;
     }
     m_statusText = tr("Added %1 item(s) to album").arg(added);
     emit statusTextChanged();
@@ -755,12 +766,17 @@ void AppController::addMediaListToAlbum(qint64 albumId, const QVariantList& medi
 
 void AppController::addTrayToAlbum(qint64 albumId) {
     if (albumId <= 0 || m_selectionTray.isEmpty()) return;
-    int added = 0;
+    QVector<qint64> ids;
+    ids.reserve(m_selectionTray.size());
     for (const auto& v : m_selectionTray) {
-        qint64 id = v.toMap().value("id").toLongLong();
-        if (id > 0 && m_db->addMediaToCollection(albumId, id)) {
-            ++added;
-        }
+        const qint64 id = v.toMap().value("id").toLongLong();
+        if (id > 0) ids.push_back(id);
+    }
+    const int added = m_db->addMediaListToCollection(albumId, ids);
+    if (added < 0) {
+        m_statusText = tr("Failed to add tray items to album");
+        emit statusTextChanged();
+        return;
     }
     m_statusText = tr("Added %1 tray item(s) to album").arg(added);
     emit statusTextChanged();
@@ -769,12 +785,17 @@ void AppController::addTrayToAlbum(qint64 albumId) {
 
 void AppController::removeMediaListFromAlbum(qint64 albumId, const QVariantList& mediaIds) {
     if (albumId <= 0 || mediaIds.isEmpty()) return;
-    int removed = 0;
+    QVector<qint64> ids;
+    ids.reserve(mediaIds.size());
     for (const auto& v : mediaIds) {
-        qint64 id = v.toLongLong();
-        if (id > 0 && m_db->removeMediaFromCollection(albumId, id)) {
-            ++removed;
-        }
+        const qint64 id = v.toLongLong();
+        if (id > 0) ids.push_back(id);
+    }
+    const int removed = m_db->removeMediaListFromCollection(albumId, ids);
+    if (removed < 0) {
+        m_statusText = tr("Failed to remove items from album");
+        emit statusTextChanged();
+        return;
     }
     m_statusText = tr("Removed %1 item(s) from album").arg(removed);
     emit statusTextChanged();
@@ -787,6 +808,28 @@ void AppController::rotateMedia(qint64 mediaId, int deltaDegrees) {
     m_db->setMediaRotation(mediaId, nextRot);
     m_galleryModel.updateMediaProperty(mediaId, "rotation", nextRot);
     m_mapClusterModel.updateMediaProperty(mediaId, "rotation", nextRot);
+}
+
+void AppController::rotateMediaList(const QVariantList& mediaIds, int deltaDegrees) {
+    if (mediaIds.isEmpty()) return;
+    QVector<qint64> ids;
+    ids.reserve(mediaIds.size());
+    for (const auto& v : mediaIds) {
+        const qint64 id = v.toLongLong();
+        if (id > 0) ids.push_back(id);
+    }
+    if (ids.isEmpty()) return;
+
+    const QHash<qint64, int> updated = m_db->rotateMediaBatch(ids, deltaDegrees);
+    if (updated.isEmpty()) return;
+
+    QHash<qint64, QVariant> propValues;
+    propValues.reserve(updated.size());
+    for (auto it = updated.cbegin(); it != updated.cend(); ++it) {
+        propValues.insert(it.key(), it.value());
+    }
+    m_galleryModel.updateMediaProperties(propValues, QStringLiteral("rotation"));
+    m_mapClusterModel.updateMediaProperties(propValues, QStringLiteral("rotation"));
 }
 
 void AppController::toggleStar(qint64 mediaId, bool currentStarred) {
@@ -804,6 +847,40 @@ void AppController::toggleStar(qint64 mediaId, bool currentStarred) {
     }
 }
 
+void AppController::toggleStarList(const QVariantList& items) {
+    if (items.isEmpty()) return;
+    QVector<QPair<qint64, bool>> dbUpdates;
+    dbUpdates.reserve(items.size());
+    QSet<qint64> unstarredIds;
+    QHash<qint64, QVariant> propValues;
+    for (const auto& v : items) {
+        const QVariantMap m = v.toMap();
+        const qint64 id = m.value(QStringLiteral("id")).toLongLong();
+        if (id <= 0) continue;
+        const bool nextStarred = !m.value(QStringLiteral("isStarred")).toBool();
+        dbUpdates.push_back({id, nextStarred});
+        if (m_starredOnly && !nextStarred) {
+            unstarredIds.insert(id);
+        } else {
+            propValues.insert(id, nextStarred);
+        }
+    }
+    if (dbUpdates.isEmpty()) return;
+    if (!m_db->setMediaStarredBatch(dbUpdates)) return;
+
+    if (!unstarredIds.isEmpty()) {
+        auto affected = m_galleryModel.removeMediaByIds(unstarredIds);
+        for (auto it = affected.cbegin(); it != affected.cend(); ++it) {
+            m_collectionModel.updateCollectionItemCount(it.key(), it.value());
+        }
+        m_mapClusterModel.removeMediaByIds(unstarredIds);
+    }
+    if (!propValues.isEmpty()) {
+        m_galleryModel.updateMediaProperties(propValues, QStringLiteral("isStarred"));
+        m_mapClusterModel.updateMediaProperties(propValues, QStringLiteral("isStarred"));
+    }
+}
+
 void AppController::hideMedia(qint64 mediaId, bool hidden) {
     m_db->setMediaHidden(mediaId, hidden);
     if (hidden && !m_showHidden) {
@@ -816,6 +893,45 @@ void AppController::hideMedia(qint64 mediaId, bool hidden) {
         m_galleryModel.updateMediaProperty(mediaId, "isHidden", hidden);
         m_mapClusterModel.updateMediaProperty(mediaId, "isHidden", hidden);
     }
+}
+
+void AppController::hideMediaList(const QVariantList& mediaIds, bool hidden) {
+    if (mediaIds.isEmpty()) return;
+    QVector<qint64> ids;
+    QSet<qint64> idSet;
+    ids.reserve(mediaIds.size());
+    idSet.reserve(mediaIds.size());
+    for (const auto& v : mediaIds) {
+        const qint64 id = v.toLongLong();
+        if (id > 0 && !idSet.contains(id)) {
+            ids.push_back(id);
+            idSet.insert(id);
+        }
+    }
+    if (ids.isEmpty()) return;
+    if (!m_db->setMediaHiddenBatch(ids, hidden)) return;
+
+    if (hidden && !m_showHidden) {
+        auto affected = m_galleryModel.removeMediaByIds(idSet);
+        for (auto it = affected.cbegin(); it != affected.cend(); ++it) {
+            m_collectionModel.updateCollectionItemCount(it.key(), it.value());
+        }
+        m_mapClusterModel.removeMediaByIds(idSet);
+    } else {
+        QHash<qint64, QVariant> propValues;
+        propValues.reserve(ids.size());
+        for (qint64 id : ids) {
+            propValues.insert(id, hidden);
+        }
+        m_galleryModel.updateMediaProperties(propValues, QStringLiteral("isHidden"));
+        m_mapClusterModel.updateMediaProperties(propValues, QStringLiteral("isHidden"));
+    }
+}
+
+void AppController::setCollectionHidden(qint64 collectionId, bool hidden) {
+    if (collectionId <= 0) return;
+    if (!m_db->setCollectionHidden(collectionId, hidden)) return;
+    reloadLibrary();
 }
 
 void AppController::saveEditStack(qint64 mediaId, const QString& editJson) {
@@ -1132,23 +1248,34 @@ QString AppController::parentDirectoryOf(const QString& path) const {
     return QDir::cleanPath(QFileInfo(path).absolutePath());
 }
 
-// Moves a batch of media items to `destFolderPath` on disk and in SQLite with full undo support:
-// 1. Validates/optionally creates `destFolderPath`, suppresses watchers, and upserts the destination folder collection.
-// 2. For each item: skips if already in destination, picks a collision-free filename, moves via
-//    `moveFileSafely`, updates SQLite (rolling back the disk move on failure), appends a `MoveUndoEntry`,
-//    and updates matching entries in `m_selectionTray`.
-// 3. Watches newly created dirs, pushes the undo batch (max 20) + records recent folder, and updates
-//    `m_galleryModel` in place when the destination already exists in the gallery (otherwise reloads).
+// Moves a batch of media items to `destFolderPath` on disk and in SQLite asynchronously with full undo support:
+// 1. Validates/optionally creates `destFolderPath` synchronously on the GUI thread and increments `m_pendingMoves`.
+// 2. Runs DB lookup, `moveFileSafely`, and DB updates (rolling back disk moves on DB failure) on `m_diskOpPool`.
+// 3. Posts completion back to the GUI thread to sync `m_selectionTray`, undo history, watchers, and gallery models.
 QVariantMap AppController::moveMediaToFolder(const QVariantList& mediaIds, const QString& destFolderPath, bool createIfMissing) {
     QVariantMap result;
     result["moved"] = 0;
+    result["queued"] = 0;
     result["skipped"] = 0;
     result["failed"] = 0;
+    result["async"] = false;
     result["destFolder"] = QString();
     result["destCollectionId"] = qint64(0);
 
     QString destClean = QDir::cleanPath(destFolderPath.trimmed());
-    if (mediaIds.isEmpty() || destClean.isEmpty()) return result;
+    if (mediaIds.isEmpty() || destClean.isEmpty() || !m_db) return result;
+
+    QVector<qint64> ids;
+    QSet<qint64> seenIds;
+    ids.reserve(mediaIds.size());
+    for (const auto& v : mediaIds) {
+        const qint64 id = v.toLongLong();
+        if (id > 0 && !seenIds.contains(id)) {
+            seenIds.insert(id);
+            ids.push_back(id);
+        }
+    }
+    if (ids.isEmpty()) return result;
 
     bool createdNewDir = false;
     QDir destDir(destClean);
@@ -1162,145 +1289,172 @@ QVariantMap AppController::moveMediaToFolder(const QVariantList& mediaIds, const
         createdNewDir = true;
     }
 
+    const QString destDirName = destDir.dirName();
+    ++m_pendingMoves;
     suppressWatchForMutation();
 
-    qint64 destColId = m_db->upsertFolderCollection(destClean, destDir.dirName(), QDateTime::currentSecsSinceEpoch());
-    if (destColId <= 0) {
-        scheduleWatchUnsuppress();
-        m_statusText = tr("Failed to register destination folder in database.");
-        emit statusTextChanged();
-        result["error"] = m_statusText;
-        return result;
-    }
+    m_statusText = tr("Moving %1 item(s) to \"%2\"...").arg(ids.size()).arg(destDirName);
+    emit statusTextChanged();
 
-    QVector<MoveUndoEntry> batch;
-    QHash<qint64, MediaRecord> movedRecords;
-    int moved = 0;
-    int skipped = 0;
-    int failed = 0;
-    bool trayUpdated = false;
+    DatabaseManager* db = m_db;
+    m_diskOpPool.start([this, db, ids, destClean, destDirName, createdNewDir]() {
+        qint64 destColId = db->upsertFolderCollection(destClean, destDirName, QDateTime::currentSecsSinceEpoch());
+        QVector<MoveUndoEntry> batch;
+        QHash<qint64, MediaRecord> movedRecords;
+        int moved = 0;
+        int skipped = 0;
+        int failed = 0;
+        QString dbErr;
 
-    for (const auto& v : mediaIds) {
-        const qint64 id = v.toLongLong();
-        if (id <= 0) continue;
-        MediaRecord rec = m_db->getMediaById(id);
-        if (rec.id <= 0 || rec.fullPath.isEmpty()) {
-            ++failed;
-            continue;
-        }
+        if (destColId <= 0) {
+            dbErr = tr("Failed to register destination folder in database.");
+            failed = static_cast<int>(ids.size());
+        } else {
+            for (qint64 id : ids) {
+                MediaRecord rec = db->getMediaById(id);
+                if (rec.id <= 0 || rec.fullPath.isEmpty()) {
+                    ++failed;
+                    continue;
+                }
 
-        const QString srcClean = QDir::cleanPath(rec.fullPath);
-        const QString srcParent = QDir::cleanPath(QFileInfo(srcClean).absolutePath());
-        if (srcParent == destClean) {
-            ++skipped;
-            continue;
-        }
+                const QString srcClean = QDir::cleanPath(rec.fullPath);
+                const QString srcParent = QDir::cleanPath(QFileInfo(srcClean).absolutePath());
+                if (srcParent == destClean) {
+                    ++skipped;
+                    continue;
+                }
 
-        if (!QFileInfo::exists(srcClean)) {
-            ++failed;
-            continue;
-        }
+                if (!QFileInfo::exists(srcClean)) {
+                    ++failed;
+                    continue;
+                }
 
-        const QString dstPath = uniqueDestFilePath(destClean, rec.filename);
-        const QString dstFilename = QFileInfo(dstPath).fileName();
+                const QString dstPath = uniqueDestFilePath(destClean, rec.filename);
+                const QString dstFilename = QFileInfo(dstPath).fileName();
 
-        if (!moveFileSafely(srcClean, dstPath)) {
-            ++failed;
-            continue;
-        }
+                if (!moveFileSafely(srcClean, dstPath)) {
+                    ++failed;
+                    continue;
+                }
 
-        if (!m_db->moveMediaItem(rec.id, destColId, dstPath, dstFilename)) {
-            // Roll back disk move if DB update failed
-            moveFileSafely(dstPath, srcClean);
-            ++failed;
-            continue;
-        }
+                if (!db->moveMediaItem(rec.id, destColId, dstPath, dstFilename)) {
+                    // Roll back disk move if DB update failed
+                    moveFileSafely(dstPath, srcClean);
+                    ++failed;
+                    continue;
+                }
 
-        MoveUndoEntry entry;
-        entry.mediaId = rec.id;
-        entry.oldFolderCollectionId = rec.folderCollectionId;
-        entry.newFolderCollectionId = destColId;
-        entry.oldFullPath = srcClean;
-        entry.newFullPath = dstPath;
-        entry.oldFilename = rec.filename;
-        entry.newFilename = dstFilename;
-        batch.push_back(entry);
+                MoveUndoEntry entry;
+                entry.mediaId = rec.id;
+                entry.oldFolderCollectionId = rec.folderCollectionId;
+                entry.newFolderCollectionId = destColId;
+                entry.oldFullPath = srcClean;
+                entry.newFullPath = dstPath;
+                entry.oldFilename = rec.filename;
+                entry.newFilename = dstFilename;
+                batch.push_back(entry);
 
-        rec.folderCollectionId = destColId;
-        rec.fullPath = dstPath;
-        rec.filename = dstFilename;
-        movedRecords.insert(rec.id, rec);
-        ++moved;
-
-        // Keep selection tray paths in sync if the moved item is in the tray
-        for (int i = 0; i < m_selectionTray.size(); ++i) {
-            QVariantMap tm = m_selectionTray[i].toMap();
-            if (tm["id"].toLongLong() == rec.id) {
-                tm["fullPath"] = dstPath;
-                tm["filename"] = dstFilename;
-                tm["collectionId"] = destColId;
-                tm["collectionName"] = destDir.dirName();
-                m_selectionTray[i] = tm;
-                trayUpdated = true;
+                rec.folderCollectionId = destColId;
+                rec.fullPath = dstPath;
+                rec.filename = dstFilename;
+                movedRecords.insert(rec.id, rec);
+                ++moved;
             }
         }
-    }
 
-    if (m_scanner && createdNewDir) {
-        m_scanner->watchDirectory(destClean);
-    }
-    scheduleWatchUnsuppress();
-
-    if (trayUpdated) {
-        emit selectionTrayChanged();
-    }
-
-    if (moved > 0) {
-        m_moveUndoStack.push_back(batch);
-        while (m_moveUndoStack.size() > 20) {
-            m_moveUndoStack.removeFirst();
-        }
-        recordRecentMoveFolder(destClean);
-        if (failed > 0) {
-            m_statusText = tr("Moved %1 item(s) to \"%2\" (%3 failed) — Ctrl+Z to undo")
-                               .arg(moved).arg(destDir.dirName()).arg(failed);
-        } else {
-            m_statusText = tr("Moved %1 item(s) to \"%2\" — Ctrl+Z to undo")
-                               .arg(moved).arg(destDir.dirName());
-        }
-        emit statusTextChanged();
-        emit moveHistoryChanged();
-
-        const bool destAlreadyInGallery = !createdNewDir && (m_galleryModel.rowIndexForCollection(destColId) >= 0);
-        if (destAlreadyInGallery) {
-            auto affected = m_galleryModel.moveMediaInPlace(movedRecords);
-            for (auto it = affected.cbegin(); it != affected.cend(); ++it) {
-                m_collectionModel.updateCollectionItemCount(it.key(), it.value());
+        QMetaObject::invokeMethod(this, [this, destClean, destDirName, destColId, createdNewDir,
+                                         batch = std::move(batch), movedRecords = std::move(movedRecords),
+                                         moved, skipped, failed, dbErr]() {
+            if (m_pendingMoves > 0) --m_pendingMoves;
+            if (m_scanner && createdNewDir) {
+                m_scanner->watchDirectory(destClean);
             }
-            updateCachedCollectionCounts(affected);
-            emit albumsChanged();
-        } else {
-            reloadLibrary();
-        }
-    } else if (skipped > 0 && failed == 0) {
-        m_statusText = tr("Selected item(s) are already in \"%1\".").arg(destDir.dirName());
-        emit statusTextChanged();
-    } else {
-        m_statusText = tr("Could not move selected item(s) to \"%1\".").arg(destDir.dirName());
-        emit statusTextChanged();
-    }
+            scheduleWatchUnsuppress();
 
-    result["moved"] = moved;
-    result["skipped"] = skipped;
-    result["failed"] = failed;
+            bool trayUpdated = false;
+            if (!movedRecords.isEmpty()) {
+                for (int i = 0; i < m_selectionTray.size(); ++i) {
+                    QVariantMap tm = m_selectionTray[i].toMap();
+                    auto it = movedRecords.constFind(tm["id"].toLongLong());
+                    if (it != movedRecords.constEnd()) {
+                        tm["fullPath"] = it->fullPath;
+                        tm["filename"] = it->filename;
+                        tm["collectionId"] = destColId;
+                        tm["collectionName"] = destDirName;
+                        m_selectionTray[i] = tm;
+                        trayUpdated = true;
+                    }
+                }
+            }
+            if (trayUpdated) {
+                emit selectionTrayChanged();
+            }
+
+            if (!dbErr.isEmpty()) {
+                m_statusText = dbErr;
+                emit statusTextChanged();
+            } else if (moved > 0) {
+                m_moveUndoStack.push_back(batch);
+                while (m_moveUndoStack.size() > 20) {
+                    m_moveUndoStack.removeFirst();
+                }
+                recordRecentMoveFolder(destClean);
+                if (failed > 0) {
+                    m_statusText = tr("Moved %1 item(s) to \"%2\" (%3 failed) — Ctrl+Z to undo")
+                                       .arg(moved).arg(destDirName).arg(failed);
+                } else {
+                    m_statusText = tr("Moved %1 item(s) to \"%2\" — Ctrl+Z to undo")
+                                       .arg(moved).arg(destDirName);
+                }
+                emit statusTextChanged();
+                emit moveHistoryChanged();
+
+                const bool destAlreadyInGallery = !createdNewDir && (m_galleryModel.rowIndexForCollection(destColId) >= 0);
+                if (destAlreadyInGallery) {
+                    auto affected = m_galleryModel.moveMediaInPlace(movedRecords);
+                    for (auto it = affected.cbegin(); it != affected.cend(); ++it) {
+                        m_collectionModel.updateCollectionItemCount(it.key(), it.value());
+                    }
+                    updateCachedCollectionCounts(affected);
+                    emit albumsChanged();
+                } else {
+                    reloadLibrary();
+                }
+            } else if (skipped > 0 && failed == 0) {
+                m_statusText = tr("Selected item(s) are already in \"%1\".").arg(destDirName);
+                emit statusTextChanged();
+            } else {
+                m_statusText = tr("Could not move selected item(s) to \"%1\".").arg(destDirName);
+                emit statusTextChanged();
+            }
+
+            QVariantMap finalRes;
+            finalRes["moved"] = moved;
+            finalRes["skipped"] = skipped;
+            finalRes["failed"] = failed;
+            finalRes["destFolder"] = destClean;
+            finalRes["destCollectionId"] = destColId;
+            if (!dbErr.isEmpty()) finalRes["error"] = dbErr;
+            QVariantList movedIds;
+            movedIds.reserve(movedRecords.size());
+            for (auto it = movedRecords.cbegin(); it != movedRecords.cend(); ++it) {
+                movedIds.push_back(it.key());
+            }
+            finalRes["movedIds"] = movedIds;
+            emit moveFinished(finalRes);
+        }, Qt::QueuedConnection);
+    });
+
+    result["queued"] = static_cast<int>(ids.size());
+    result["async"] = true;
     result["destFolder"] = destClean;
-    result["destCollectionId"] = destColId;
     return result;
 }
 
 QVariantMap AppController::moveMediaToNewSubfolder(const QVariantList& mediaIds, const QString& parentDirPath, const QString& newFolderName) {
     QVariantMap result;
     result["moved"] = 0;
+    result["queued"] = 0;
     QString trimmed = newFolderName.trimmed();
     QString parentClean = QDir::cleanPath(parentDirPath.trimmed());
     if (!isValidSingleFolderName(trimmed) || parentClean.isEmpty()) {
@@ -1313,90 +1467,111 @@ QVariantMap AppController::moveMediaToNewSubfolder(const QVariantList& mediaIds,
     return moveMediaToFolder(mediaIds, targetPath, true);
 }
 
-// Reverts the most recent batch on `m_moveUndoStack`:
-// 1. Pops the last `MoveUndoEntry` batch and suppresses filesystem watchers.
-// 2. Iterates entries in reverse: recreates missing parent folders if needed, picks a collision-free
-//    restore path, moves each file back via `moveFileSafely`, restores its DB folder link (rolling
-//    back the disk move if DB update fails), and keeps `m_selectionTray` paths synchronized.
-// 3. Watches any recreated directories, schedules watch unsuppression, and reloads the library.
+// Reverts the most recent batch on `m_moveUndoStack` asynchronously on `m_diskOpPool`:
+// 1. Pops the last `MoveUndoEntry` batch, increments `m_pendingMoves`, and suppresses filesystem watchers.
+// 2. Iterates entries in reverse off the GUI thread: recreates missing parent folders if needed, moves each
+//    file back via `moveFileSafely`, and restores its DB folder link (rolling back the disk move on DB failure).
+// 3. Posts completion back to the GUI thread to sync `m_selectionTray`, watchers, status, and library models.
 void AppController::undoLastMove() {
-    if (m_moveUndoStack.isEmpty()) return;
+    if (m_moveUndoStack.isEmpty() || !m_db) return;
 
     const QVector<MoveUndoEntry> batch = m_moveUndoStack.takeLast();
-    suppressWatchForMutation();
-
-    int restored = 0;
-    int failed = 0;
-    bool trayUpdated = false;
-    QSet<QString> recreatedDirs;
-
-    for (int i = batch.size() - 1; i >= 0; --i) {
-        const auto& e = batch[i];
-        if (!QFileInfo::exists(e.newFullPath)) {
-            ++failed;
-            continue;
-        }
-        const QString oldParent = QDir::cleanPath(QFileInfo(e.oldFullPath).absolutePath());
-        if (!QDir(oldParent).exists()) {
-            QDir().mkpath(oldParent);
-            recreatedDirs.insert(oldParent);
-        }
-
-        const QString restorePath = QFileInfo::exists(e.oldFullPath)
-            ? uniqueDestFilePath(oldParent, e.oldFilename)
-            : e.oldFullPath;
-        const QString restoreFilename = QFileInfo(restorePath).fileName();
-
-        if (!moveFileSafely(e.newFullPath, restorePath)) {
-            ++failed;
-            continue;
-        }
-
-        qint64 oldColId = e.oldFolderCollectionId;
-        if (oldColId <= 0) {
-            oldColId = m_db->upsertFolderCollection(oldParent, QDir(oldParent).dirName(), QDateTime::currentSecsSinceEpoch());
-        }
-        if (!m_db->moveMediaItem(e.mediaId, oldColId, restorePath, restoreFilename)) {
-            moveFileSafely(restorePath, e.newFullPath);
-            ++failed;
-            continue;
-        }
-
-        for (int t = 0; t < m_selectionTray.size(); ++t) {
-            QVariantMap tm = m_selectionTray[t].toMap();
-            if (tm["id"].toLongLong() == e.mediaId) {
-                tm["fullPath"] = restorePath;
-                tm["filename"] = restoreFilename;
-                tm["collectionId"] = oldColId;
-                tm["collectionName"] = QDir(oldParent).dirName();
-                m_selectionTray[t] = tm;
-                trayUpdated = true;
-            }
-        }
-        ++restored;
-    }
-
-    if (m_scanner) {
-        for (const QString& d : recreatedDirs) {
-            m_scanner->watchDirectory(d);
-        }
-    }
-    scheduleWatchUnsuppress();
-
-    if (trayUpdated) {
-        emit selectionTrayChanged();
-    }
-
-    if (restored > 0) {
-        m_statusText = failed > 0
-            ? tr("Undid move for %1 item(s) (%2 could not be restored).").arg(restored).arg(failed)
-            : tr("Undid move for %1 item(s).").arg(restored);
-    } else {
-        m_statusText = tr("Could not undo last move.");
-    }
-    emit statusTextChanged();
     emit moveHistoryChanged();
-    reloadLibrary();
+
+    ++m_pendingMoves;
+    suppressWatchForMutation();
+    m_statusText = tr("Undoing move for %1 item(s)...").arg(batch.size());
+    emit statusTextChanged();
+
+    DatabaseManager* db = m_db;
+    m_diskOpPool.start([this, db, batch]() {
+        struct RestoredInfo {
+            QString fullPath;
+            QString filename;
+            qint64 collectionId = 0;
+            QString collectionName;
+        };
+        QHash<qint64, RestoredInfo> restoredById;
+        int restored = 0;
+        int failed = 0;
+        QSet<QString> recreatedDirs;
+
+        for (int i = batch.size() - 1; i >= 0; --i) {
+            const auto& e = batch[i];
+            if (!QFileInfo::exists(e.newFullPath)) {
+                ++failed;
+                continue;
+            }
+            const QString oldParent = QDir::cleanPath(QFileInfo(e.oldFullPath).absolutePath());
+            if (!QDir(oldParent).exists()) {
+                QDir().mkpath(oldParent);
+                recreatedDirs.insert(oldParent);
+            }
+
+            const QString restorePath = QFileInfo::exists(e.oldFullPath)
+                ? uniqueDestFilePath(oldParent, e.oldFilename)
+                : e.oldFullPath;
+            const QString restoreFilename = QFileInfo(restorePath).fileName();
+
+            if (!moveFileSafely(e.newFullPath, restorePath)) {
+                ++failed;
+                continue;
+            }
+
+            qint64 oldColId = e.oldFolderCollectionId;
+            if (oldColId <= 0) {
+                oldColId = db->upsertFolderCollection(oldParent, QDir(oldParent).dirName(), QDateTime::currentSecsSinceEpoch());
+            }
+            if (!db->moveMediaItem(e.mediaId, oldColId, restorePath, restoreFilename)) {
+                moveFileSafely(restorePath, e.newFullPath);
+                ++failed;
+                continue;
+            }
+
+            restoredById.insert(e.mediaId, {restorePath, restoreFilename, oldColId, QDir(oldParent).dirName()});
+            ++restored;
+        }
+
+        QMetaObject::invokeMethod(this, [this, restoredById = std::move(restoredById),
+                                         recreatedDirs = std::move(recreatedDirs), restored, failed]() {
+            if (m_pendingMoves > 0) --m_pendingMoves;
+            if (m_scanner) {
+                for (const QString& d : recreatedDirs) {
+                    m_scanner->watchDirectory(d);
+                }
+            }
+            scheduleWatchUnsuppress();
+
+            bool trayUpdated = false;
+            if (!restoredById.isEmpty()) {
+                for (int t = 0; t < m_selectionTray.size(); ++t) {
+                    QVariantMap tm = m_selectionTray[t].toMap();
+                    auto it = restoredById.constFind(tm["id"].toLongLong());
+                    if (it != restoredById.constEnd()) {
+                        tm["fullPath"] = it->fullPath;
+                        tm["filename"] = it->filename;
+                        tm["collectionId"] = it->collectionId;
+                        tm["collectionName"] = it->collectionName;
+                        m_selectionTray[t] = tm;
+                        trayUpdated = true;
+                    }
+                }
+            }
+            if (trayUpdated) {
+                emit selectionTrayChanged();
+            }
+
+            if (restored > 0) {
+                m_statusText = failed > 0
+                    ? tr("Undid move for %1 item(s) (%2 could not be restored).").arg(restored).arg(failed)
+                    : tr("Undid move for %1 item(s).").arg(restored);
+            } else {
+                m_statusText = tr("Could not undo last move.");
+            }
+            emit statusTextChanged();
+            reloadLibrary();
+        }, Qt::QueuedConnection);
+    });
 }
 
 // Creates a new subfolder on disk and registers it in the library:
@@ -1449,56 +1624,184 @@ QVariantMap AppController::createSubfolder(const QString& parentDirPath, const Q
     return result;
 }
 
-// Merges all media items from `sourceFolderPath` into `destFolderPath`:
-// 1. Queries all DB media IDs belonging to `sourceCollectionId` and delegates relocation to `moveMediaToFolder`.
-// 2. If `trashEmptySource` is requested, zero moves failed, and the source directory is now completely
-//    empty on disk, suppresses/unwatches it, moves/removes the directory, deletes its DB collection,
-//    and refreshes watchers and library models.
+// Merges all media items from `sourceFolderPath` into `destFolderPath` asynchronously on `m_diskOpPool`:
+// 1. Unwatches `sourceFolderPath` on the GUI thread when `trashEmptySource` is requested (releasing Windows handles).
+// 2. Queries DB media, relocates files via `moveFileSafely` + DB update, and optionally trashes the emptied source dir.
+// 3. Posts completion back to the GUI thread to update tray, undo history, watchers, and library models.
 QVariantMap AppController::mergeFolderInto(qint64 sourceCollectionId, const QString& sourceFolderPath, const QString& destFolderPath, bool trashEmptySource) {
     QVariantMap result;
     result["moved"] = 0;
+    result["queued"] = 0;
     result["sourceRemoved"] = false;
+    result["async"] = false;
 
     const QString srcClean = QDir::cleanPath(sourceFolderPath.trimmed());
     const QString dstClean = QDir::cleanPath(destFolderPath.trimmed());
-    if (sourceCollectionId <= 0 || srcClean.isEmpty() || dstClean.isEmpty() || srcClean == dstClean) {
+    if (sourceCollectionId <= 0 || srcClean.isEmpty() || dstClean.isEmpty() || srcClean == dstClean || !m_db) {
+        return result;
+    }
+    if (!QDir(dstClean).exists()) {
+        m_statusText = tr("Destination folder does not exist.");
+        emit statusTextChanged();
+        result["error"] = m_statusText;
         return result;
     }
 
-    auto media = m_db->getMediaForCollection(sourceCollectionId, QStringLiteral("folder"), {}, false, true);
-    QVariantList ids;
-    ids.reserve(media.size());
-    for (const auto& m : media) {
-        ids.push_back(m.id);
+    const QString srcDirName = QDir(srcClean).dirName();
+    const QString dstDirName = QDir(dstClean).dirName();
+    ++m_pendingMoves;
+    suppressWatchForMutation();
+    if (trashEmptySource && m_scanner) {
+        m_scanner->unwatchTree(srcClean);
     }
 
-    if (!ids.isEmpty()) {
-        result = moveMediaToFolder(ids, dstClean, false);
-    }
+    m_statusText = tr("Merging \"%1\" into \"%2\"...").arg(srcDirName, dstDirName);
+    emit statusTextChanged();
 
-    bool sourceRemoved = false;
-    if (trashEmptySource && result["failed"].toInt() == 0) {
-        QDir srcDir(srcClean);
-        if (srcDir.exists() && srcDir.entryList(QDir::NoDotAndDotDot | QDir::AllEntries | QDir::Hidden).isEmpty()) {
-            if (m_scanner) {
-                m_scanner->setWatchSuppressed(true);
-                m_scanner->unwatchTree(srcClean);
-            }
-            if (QFile::moveToTrash(srcClean) || QDir().rmdir(srcClean)) {
-                m_db->deleteFolderCollection(sourceCollectionId);
-                sourceRemoved = true;
-            }
-            if (m_scanner) {
-                m_scanner->refreshWatchers();
-                m_scanner->setWatchSuppressed(false);
-            }
-            if (sourceRemoved) {
-                reloadLibrary();
+    DatabaseManager* db = m_db;
+    m_diskOpPool.start([this, db, sourceCollectionId, srcClean, dstClean, dstDirName, trashEmptySource]() {
+        const auto media = db->getMediaForCollection(sourceCollectionId, QStringLiteral("folder"), {}, false, true);
+        qint64 destColId = db->upsertFolderCollection(dstClean, dstDirName, QDateTime::currentSecsSinceEpoch());
+
+        QVector<MoveUndoEntry> batch;
+        QHash<qint64, MediaRecord> movedRecords;
+        int moved = 0;
+        int skipped = 0;
+        int failed = 0;
+        QString dbErr;
+
+        if (destColId <= 0) {
+            dbErr = tr("Failed to register destination folder in database.");
+            failed = static_cast<int>(media.size());
+        } else {
+            for (const auto& m : media) {
+                MediaRecord rec = m;
+                const QString itemSrc = QDir::cleanPath(rec.fullPath);
+                const QString itemParent = QDir::cleanPath(QFileInfo(itemSrc).absolutePath());
+                if (itemParent == dstClean) {
+                    ++skipped;
+                    continue;
+                }
+                if (!QFileInfo::exists(itemSrc)) {
+                    ++failed;
+                    continue;
+                }
+                const QString dstPath = uniqueDestFilePath(dstClean, rec.filename);
+                const QString dstFilename = QFileInfo(dstPath).fileName();
+                if (!moveFileSafely(itemSrc, dstPath)) {
+                    ++failed;
+                    continue;
+                }
+                if (!db->moveMediaItem(rec.id, destColId, dstPath, dstFilename)) {
+                    moveFileSafely(dstPath, itemSrc);
+                    ++failed;
+                    continue;
+                }
+                MoveUndoEntry entry;
+                entry.mediaId = rec.id;
+                entry.oldFolderCollectionId = rec.folderCollectionId;
+                entry.newFolderCollectionId = destColId;
+                entry.oldFullPath = itemSrc;
+                entry.newFullPath = dstPath;
+                entry.oldFilename = rec.filename;
+                entry.newFilename = dstFilename;
+                batch.push_back(entry);
+
+                rec.folderCollectionId = destColId;
+                rec.fullPath = dstPath;
+                rec.filename = dstFilename;
+                movedRecords.insert(rec.id, rec);
+                ++moved;
             }
         }
-    }
 
-    result["sourceRemoved"] = sourceRemoved;
+        bool sourceRemoved = false;
+        if (trashEmptySource && failed == 0 && dbErr.isEmpty()) {
+            QDir srcDir(srcClean);
+            if (srcDir.exists() && srcDir.entryList(QDir::NoDotAndDotDot | QDir::AllEntries | QDir::Hidden).isEmpty()) {
+                if (QFile::moveToTrash(srcClean) || QDir().rmdir(srcClean)) {
+                    db->deleteFolderCollection(sourceCollectionId);
+                    sourceRemoved = true;
+                }
+            }
+        }
+
+        QMetaObject::invokeMethod(this, [this, dstClean, dstDirName, destColId, trashEmptySource,
+                                         batch = std::move(batch), movedRecords = std::move(movedRecords),
+                                         moved, skipped, failed, sourceRemoved, dbErr]() {
+            if (m_pendingMoves > 0) --m_pendingMoves;
+            if (trashEmptySource && m_scanner) {
+                m_scanner->refreshWatchers();
+            }
+            scheduleWatchUnsuppress();
+
+            bool trayUpdated = false;
+            if (!movedRecords.isEmpty()) {
+                for (int i = 0; i < m_selectionTray.size(); ++i) {
+                    QVariantMap tm = m_selectionTray[i].toMap();
+                    auto it = movedRecords.constFind(tm["id"].toLongLong());
+                    if (it != movedRecords.constEnd()) {
+                        tm["fullPath"] = it->fullPath;
+                        tm["filename"] = it->filename;
+                        tm["collectionId"] = destColId;
+                        tm["collectionName"] = dstDirName;
+                        m_selectionTray[i] = tm;
+                        trayUpdated = true;
+                    }
+                }
+            }
+            if (trayUpdated) {
+                emit selectionTrayChanged();
+            }
+
+            if (!dbErr.isEmpty()) {
+                m_statusText = dbErr;
+                emit statusTextChanged();
+            } else if (moved > 0) {
+                m_moveUndoStack.push_back(batch);
+                while (m_moveUndoStack.size() > 20) {
+                    m_moveUndoStack.removeFirst();
+                }
+                recordRecentMoveFolder(dstClean);
+                if (failed > 0) {
+                    m_statusText = tr("Moved %1 item(s) to \"%2\" (%3 failed) — Ctrl+Z to undo")
+                                       .arg(moved).arg(dstDirName).arg(failed);
+                } else {
+                    m_statusText = tr("Moved %1 item(s) to \"%2\" — Ctrl+Z to undo")
+                                       .arg(moved).arg(dstDirName);
+                }
+                emit statusTextChanged();
+                emit moveHistoryChanged();
+            } else if (sourceRemoved) {
+                m_statusText = tr("Removed empty folder after merge.");
+                emit statusTextChanged();
+            } else if (skipped > 0 && failed == 0) {
+                m_statusText = tr("Selected item(s) are already in \"%1\".").arg(dstDirName);
+                emit statusTextChanged();
+            } else {
+                m_statusText = tr("Could not merge folder into \"%1\".").arg(dstDirName);
+                emit statusTextChanged();
+            }
+
+            if (moved > 0 || sourceRemoved) {
+                reloadLibrary();
+            }
+
+            QVariantMap finalRes;
+            finalRes["moved"] = moved;
+            finalRes["skipped"] = skipped;
+            finalRes["failed"] = failed;
+            finalRes["sourceRemoved"] = sourceRemoved;
+            finalRes["destFolder"] = dstClean;
+            finalRes["destCollectionId"] = destColId;
+            if (!dbErr.isEmpty()) finalRes["error"] = dbErr;
+            emit moveFinished(finalRes);
+        }, Qt::QueuedConnection);
+    });
+
+    result["queued"] = 1;
+    result["async"] = true;
+    result["destFolder"] = dstClean;
     return result;
 }
 
@@ -1562,10 +1865,10 @@ bool AppController::deleteFolderOnDisk(qint64 collectionId, const QString& folde
                 emit albumsChanged();
             }
 
-            if (m_pendingDeletes == 0 && m_scanner) {
+            if (!hasPendingDiskOps() && m_scanner) {
                 // Brief delay lets any trailing OS directory-change event drain while still suppressed
                 QTimer::singleShot(350, this, [this]() {
-                    if (m_pendingDeletes == 0 && m_scanner) {
+                    if (!hasPendingDiskOps() && m_scanner) {
                         m_scanner->setWatchSuppressed(false);
                     }
                 });
@@ -2189,21 +2492,79 @@ void AppController::openHtmlFileInBrowser(const QString& localFilePath) {
     }
 }
 
-// Full UI library refresh pipeline:
-// 1. Queries sorted collections from SQLite and refreshes cached album/folder/exportable lists.
-// 2. Rebuilds `m_galleryModel` with the active search/filter/sort parameters, obtaining only matched collections.
-// 3. Updates `m_collectionModel` (using matched collections when filtered, and enabling year grouping only
-//    when sorting collections by date) and emits `albumsChanged()`.
-void AppController::reloadLibrary() {
-    auto cols = m_db->getCollections(m_showHidden, m_collectionSortMode, m_collectionSortReversed);
+void AppController::applyReloadResult(const QVector<CollectionRecord>& cols,
+                                      const QHash<qint64, FilteredCollectionCount>* precomputedCounts) {
     rebuildCollectionCaches(cols);
     auto matchedCols = m_galleryModel.rebuild(m_db, cols, m_searchFilter, m_starredOnly,
                                               m_showHidden, m_videosOnly, m_geotaggedOnly,
-                                              m_mediaSortMode, m_mediaSortReversed);
+                                              m_mediaSortMode, m_mediaSortReversed,
+                                              precomputedCounts);
     const bool hasFilter = !m_searchFilter.trimmed().isEmpty() || m_starredOnly || m_videosOnly || m_geotaggedOnly;
     const bool groupByYear = m_groupByYear && (m_collectionSortMode == 0 || m_collectionSortMode == 1);
     m_collectionModel.setCollections(hasFilter ? matchedCols : cols, groupByYear);
     emit albumsChanged();
+}
+
+void AppController::reloadLibrarySync() {
+    if (!m_db) return;
+    m_reloadGeneration.fetch_add(1, std::memory_order_acq_rel);
+    m_reloadPool.clear();
+    auto cols = m_db->getCollections(m_showHidden, m_collectionSortMode, m_collectionSortReversed);
+    applyReloadResult(cols, nullptr);
+}
+
+// Asynchronous UI library refresh pipeline:
+// 1. Coalesces rapid reload triggers via `m_reloadGeneration` and `m_reloadPool.clear()`.
+// 2. Runs SQLite collection aggregation (`getCollections` + optional `getFilteredCollectionCounts`) off the GUI thread.
+// 3. Applies the latest generation back on the GUI thread via `applyReloadResult()` without stalling rendering.
+void AppController::reloadLibrary() {
+    if (!m_db || m_shuttingDown.load(std::memory_order_acquire)) return;
+
+    const uint64_t gen = m_reloadGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
+    m_reloadPool.clear();
+
+    DatabaseManager* db = m_db;
+    const bool showHidden = m_showHidden;
+    const int colSortMode = m_collectionSortMode;
+    const bool colSortRev = m_collectionSortReversed;
+    const QString trimmedSearch = m_searchFilter.trimmed();
+    const bool starredOnly = m_starredOnly;
+    const bool videosOnly = m_videosOnly;
+    const bool geotaggedOnly = m_geotaggedOnly;
+    const bool hasFilter = !trimmedSearch.isEmpty() || starredOnly || videosOnly || geotaggedOnly;
+
+    m_reloadPool.start([this, db, gen, showHidden, colSortMode, colSortRev,
+                        trimmedSearch, starredOnly, videosOnly, geotaggedOnly, hasFilter]() {
+        if (m_shuttingDown.load(std::memory_order_acquire) ||
+            m_reloadGeneration.load(std::memory_order_acquire) != gen) {
+            return;
+        }
+
+        auto cols = db->getCollections(showHidden, colSortMode, colSortRev);
+        QHash<qint64, FilteredCollectionCount> counts;
+        if (hasFilter) {
+            if (m_shuttingDown.load(std::memory_order_acquire) ||
+                m_reloadGeneration.load(std::memory_order_acquire) != gen) {
+                return;
+            }
+            counts = db->getFilteredCollectionCounts(trimmedSearch, starredOnly, showHidden,
+                                                     videosOnly, geotaggedOnly);
+        }
+
+        if (m_shuttingDown.load(std::memory_order_acquire) ||
+            m_reloadGeneration.load(std::memory_order_acquire) != gen) {
+            return;
+        }
+
+        QMetaObject::invokeMethod(this, [this, gen, cols = std::move(cols),
+                                         counts = std::move(counts), hasFilter]() {
+            if (m_shuttingDown.load(std::memory_order_acquire) ||
+                m_reloadGeneration.load(std::memory_order_acquire) != gen) {
+                return;
+            }
+            applyReloadResult(cols, hasFilter ? &counts : nullptr);
+        }, Qt::QueuedConnection);
+    });
 }
 
 // Collects a human-readable snapshot of process and cache memory usage for the diagnostics UI:

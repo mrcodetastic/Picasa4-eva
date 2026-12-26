@@ -8,6 +8,7 @@
 #include <QImage>
 #include <QString>
 #include <QStringList>
+#include <atomic>
 
 struct MediaEditParams {
     double brightness = 0.0;   // -0.5 .. +0.5
@@ -33,7 +34,8 @@ public:
     ~MediaImageProvider() override;
 
     QQuickImageResponse* requestImageResponse(const QString& id, const QSize& requestedSize) override;
-    QImage renderImage(const QString& filePath, const MediaEditParams& params);
+    QImage renderImage(const QString& filePath, const MediaEditParams& params,
+                       const std::atomic<bool>* canceled = nullptr);
     void preloadImages(const QStringList& filePaths);
     void cacheStats(qint64& usedKb, qint64& maxKb, int& itemCount) const;
 

@@ -59,6 +59,7 @@ QVariant UnifiedGalleryModel::data(const QModelIndex& index, int role) const {
         case HasCustomDateRole: return s.hasCustomDate;
         case DisplayDateEpochRole: return s.displayDateEpoch;
         case GpsCountRole: return s.gpsCount;
+        case IsHiddenRole: return s.isHidden;
         default: return {};
     }
 }
@@ -79,7 +80,8 @@ QHash<int, QByteArray> UnifiedGalleryModel::roleNames() const {
         {SlotYRole, "slotY"},
         {HasCustomDateRole, "hasCustomDate"},
         {DisplayDateEpochRole, "displayDateEpoch"},
-        {GpsCountRole, "gpsCount"}
+        {GpsCountRole, "gpsCount"},
+        {IsHiddenRole, "isHidden"}
     };
 }
 
@@ -182,7 +184,8 @@ bool UnifiedGalleryModel::restoreViewportAnchor(qint64 collectionId, int mediaIn
 QVector<CollectionRecord> UnifiedGalleryModel::rebuild(DatabaseManager* db, const QVector<CollectionRecord>& collections,
                                                        const QString& searchFilter, bool starredOnly, bool showHidden,
                                                        bool videosOnly, bool geotaggedOnly,
-                                                       int mediaSortMode, bool mediaSortReversed) {
+                                                       int mediaSortMode, bool mediaSortReversed,
+                                                       const QHash<qint64, FilteredCollectionCount>* precomputedCounts) {
     const QString trimmed = searchFilter.trimmed();
     const bool hasFilter = !trimmed.isEmpty() || starredOnly || videosOnly || geotaggedOnly;
 
@@ -225,10 +228,16 @@ QVector<CollectionRecord> UnifiedGalleryModel::rebuild(DatabaseManager* db, cons
             }
         }
     } else {
-        // Single-pass grouped count query; per-collection items lazy-load on demand via m_mediaCache.
-        const auto counts = db
-            ? db->getFilteredCollectionCounts(trimmed, starredOnly, showHidden, videosOnly, geotaggedOnly)
-            : QHash<qint64, FilteredCollectionCount>{};
+        // Single-pass grouped count query (precomputed off the GUI thread when provided); per-collection items lazy-load via m_mediaCache.
+        QHash<qint64, FilteredCollectionCount> fetchedCounts;
+        const QHash<qint64, FilteredCollectionCount>* countsPtr = precomputedCounts;
+        if (!countsPtr) {
+            if (db) {
+                fetchedCounts = db->getFilteredCollectionCounts(trimmed, starredOnly, showHidden, videosOnly, geotaggedOnly);
+            }
+            countsPtr = &fetchedCounts;
+        }
+        const auto& counts = *countsPtr;
 
         for (const auto& c : collections) {
             const bool titleMatches = !trimmed.isEmpty() &&
@@ -409,6 +418,7 @@ void UnifiedGalleryModel::refreshVisibleSlots() {
             slot.sourcePath = span.col.sourcePath;
             slot.itemCount = span.col.itemCount;
             slot.gpsCount = span.col.gpsCount;
+            slot.isHidden = span.col.isHidden;
             slot.hasCustomDate = span.col.hasCustomDate;
             slot.displayDateEpoch = span.col.displayDate;
             slot.items.clear();
@@ -420,6 +430,7 @@ void UnifiedGalleryModel::refreshVisibleSlots() {
             slot.sourcePath.clear();
             slot.itemCount = span.col.itemCount;
             slot.gpsCount = span.col.gpsCount;
+            slot.isHidden = span.col.isHidden;
             slot.hasCustomDate = false;
             slot.displayDateEpoch = 0;
 
@@ -863,9 +874,16 @@ QVariantMap UnifiedGalleryModel::adjacentMediaItem(qint64 currentMediaId, int dx
 
 bool UnifiedGalleryModel::updateMediaProperty(qint64 mediaId, const QString& key, const QVariant& value) {
     if (mediaId <= 0) return false;
+    QHash<qint64, QVariant> single;
+    single.insert(mediaId, value);
+    return updateMediaProperties(single, key);
+}
+
+bool UnifiedGalleryModel::updateMediaProperties(const QHash<qint64, QVariant>& valuesById, const QString& key) {
+    if (valuesById.isEmpty()) return false;
     bool updated = false;
 
-    auto applyToRecord = [&](MediaRecord& m) {
+    auto applyToRecord = [&](MediaRecord& m, const QVariant& value) {
         if (key == "rotation") m.rotation = value.toInt();
         else if (key == "isStarred") m.isStarred = value.toBool();
         else if (key == "isHidden") m.isHidden = value.toBool();
@@ -875,8 +893,9 @@ bool UnifiedGalleryModel::updateMediaProperty(qint64 mediaId, const QString& key
     for (const qint64 colId : m_mediaCache.keys()) {
         if (auto* vec = m_mediaCache.object(colId)) {
             for (auto& m : *vec) {
-                if (m.id == mediaId) {
-                    applyToRecord(m);
+                auto it = valuesById.constFind(m.id);
+                if (it != valuesById.constEnd()) {
+                    applyToRecord(m, it.value());
                     updated = true;
                 }
             }
@@ -889,8 +908,9 @@ bool UnifiedGalleryModel::updateMediaProperty(qint64 mediaId, const QString& key
         bool rowChanged = false;
         for (int c = 0; c < s.items.size(); ++c) {
             QVariantMap map = s.items[c].toMap();
-            if (map.value("id").toLongLong() == mediaId) {
-                map[key] = value;
+            auto it = valuesById.constFind(map.value("id").toLongLong());
+            if (it != valuesById.constEnd()) {
+                map[key] = it.value();
                 s.items[c] = map;
                 rowChanged = true;
                 updated = true;

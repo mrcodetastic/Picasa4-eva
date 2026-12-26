@@ -1,6 +1,7 @@
 #include "ThumbnailProvider.h"
 
 #include <QBuffer>
+#include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -161,6 +162,20 @@ QSqlDatabase ThumbnailProvider::openBlobDb(const QString& role) const {
         return QSqlDatabase::database(conn);
     }
     QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", conn);
+    if (QThread* cur = QThread::currentThread()) {
+        QCoreApplication* app = QCoreApplication::instance();
+        if (app && cur != app->thread()) {
+            static thread_local QSet<QString> registered;
+            if (!registered.contains(conn)) {
+                registered.insert(conn);
+                QObject::connect(cur, &QThread::finished, cur, [conn]() {
+                    if (QSqlDatabase::contains(conn)) {
+                        QSqlDatabase::removeDatabase(conn);
+                    }
+                }, Qt::DirectConnection);
+            }
+        }
+    }
     db.setDatabaseName(m_blobDbPath);
     if (!db.open()) {
         qWarning() << "Failed to open thumbnail blob DB:" << db.lastError().text();

@@ -27,7 +27,8 @@ public:
         DescriptionRole,
         HasCustomDateRole,
         DisplayDateEpochRole,
-        GpsCountRole
+        GpsCountRole,
+        IsHiddenRole
     };
 
     explicit CollectionTreeModel(QObject* parent = nullptr);

@@ -629,9 +629,18 @@ QVariantMap MapClusterModel::itemById(qint64 mediaId) const {
 
 bool MapClusterModel::updateMediaProperty(qint64 mediaId, const QString& key, const QVariant& value) {
     if (mediaId <= 0 || m_allPoints.isEmpty()) return false;
+    QHash<qint64, QVariant> single;
+    single.insert(mediaId, value);
+    return updateMediaProperties(single, key);
+}
+
+bool MapClusterModel::updateMediaProperties(const QHash<qint64, QVariant>& valuesById, const QString& key) {
+    if (valuesById.isEmpty() || m_allPoints.isEmpty()) return false;
     bool changed = false;
     for (auto& p : m_allPoints) {
-        if (p.id == mediaId) {
+        auto it = valuesById.constFind(p.id);
+        if (it != valuesById.constEnd()) {
+            const QVariant& value = it.value();
             if (key == QLatin1String("rotation")) p.rotation = value.toInt();
             else if (key == QLatin1String("isStarred")) p.isStarred = value.toBool();
             else if (key == QLatin1String("isHidden")) p.isHidden = value.toBool();

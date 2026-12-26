@@ -6,9 +6,11 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QCoreApplication>
 #include <QThread>
 #include <QDebug>
 #include <QHash>
+#include <QSet>
 
 #include <algorithm>
 #include <filesystem>
@@ -89,6 +91,19 @@ bool absorbStaleFolderRows(QSqlDatabase& db, qint64 collectionId, const QString&
     }
     return true;
 }
+void scheduleThreadConnectionCleanup(const QString& conn) {
+    QThread* cur = QThread::currentThread();
+    QCoreApplication* app = QCoreApplication::instance();
+    if (!cur || !app || cur == app->thread()) return;
+    static thread_local QSet<QString> registered;
+    if (registered.contains(conn)) return;
+    registered.insert(conn);
+    QObject::connect(cur, &QThread::finished, cur, [conn]() {
+        if (QSqlDatabase::contains(conn)) {
+            QSqlDatabase::removeDatabase(conn);
+        }
+    }, Qt::DirectConnection);
+}
 }
 
 DatabaseManager::DatabaseManager(QObject* parent) : QObject(parent) {}
@@ -108,6 +123,7 @@ QSqlDatabase DatabaseManager::openConnection(const QString& connectionName) {
         QSqlDatabase::removeDatabase(conn);
     }
     QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", conn);
+    scheduleThreadConnectionCleanup(conn);
     db.setDatabaseName(m_dbPath);
     if (!db.open()) {
         qWarning() << "Failed to open SQLite DB:" << db.lastError().text();
@@ -416,12 +432,15 @@ bool DatabaseManager::hasFingerprint(const QString& fingerprint, qint64 fileSize
     return q.exec() && q.next();
 }
 
-qint64 DatabaseManager::findFolderCollection(const QString& folderPath) {
+qint64 DatabaseManager::findFolderCollection(const QString& folderPath, QString* outName) {
     QSqlDatabase db = openConnection("read");
     QSqlQuery q(db);
-    q.prepare("SELECT id FROM collections WHERE type = 'folder' AND source_path = :p");
+    q.prepare("SELECT id, name FROM collections WHERE type = 'folder' AND source_path = :p");
     q.bindValue(":p", QDir::cleanPath(folderPath));
-    if (q.exec() && q.next()) return q.value(0).toLongLong();
+    if (q.exec() && q.next()) {
+        if (outName) *outName = q.value(1).toString();
+        return q.value(0).toLongLong();
+    }
     return -1;
 }
 
@@ -938,15 +957,20 @@ void DatabaseManager::probeReattachCandidates(const QVector<MediaRecord>& items,
     }
 }
 
-qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRecord& item, const GoneFileCheck& gone) {
-    // 1. Check if this exact full_path already exists
-    {
-        QSqlQuery chk(db);
-        chk.prepare("SELECT id FROM media_items WHERE full_path = :fp");
-        chk.bindValue(":fp", item.fullPath);
-        if (chk.exec() && chk.next()) {
-            qint64 existingId = chk.value(0).toLongLong();
-            QSqlQuery upd(db);
+struct DatabaseManager::UpsertStatements {
+    explicit UpsertStatements(QSqlDatabase& db)
+        : chk(db), upd(db), match(db), reattach(db), ins(db) {}
+
+    QSqlQuery& chkQuery() {
+        if (!chkPrepared) {
+            chk.prepare("SELECT id FROM media_items WHERE full_path = :fp");
+            chkPrepared = true;
+        }
+        return chk;
+    }
+
+    QSqlQuery& updQuery() {
+        if (!updPrepared) {
             upd.prepare(R"(
                 UPDATE media_items SET
                     folder_collection_id = :fc,
@@ -969,6 +993,86 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
                     missing_since = 0
                 WHERE id = :id
             )");
+            updPrepared = true;
+        }
+        return upd;
+    }
+
+    QSqlQuery& matchQuery() {
+        if (!matchPrepared) {
+            match.prepare(R"(
+                SELECT id, full_path FROM media_items
+                WHERE file_fingerprint = :fpHash AND file_size = :fs
+                ORDER BY (filename = :fn) DESC, (file_mtime = :fm) DESC, id ASC LIMIT 64
+            )");
+            matchPrepared = true;
+        }
+        return match;
+    }
+
+    QSqlQuery& reattachQuery() {
+        if (!reattachPrepared) {
+            reattach.prepare(R"(
+                UPDATE media_items SET
+                    folder_collection_id = :fc,
+                    filename = :fn,
+                    full_path = :fp,
+                    file_mtime = :fm,
+                    date_taken = CASE WHEN :dt > 0 THEN :dt ELSE date_taken END,
+                    width = CASE WHEN :w > 0 THEN :w ELSE width END,
+                    height = CASE WHEN :h > 0 THEN :h ELSE height END,
+                    has_gps = :gps,
+                    gps_lat = :glat,
+                    gps_lon = :glon,
+                    metadata_json = CASE WHEN :mj != '' THEN :mj ELSE metadata_json END,
+                    is_missing = 0,
+                    missing_since = 0
+                WHERE id = :id
+            )");
+            reattachPrepared = true;
+        }
+        return reattach;
+    }
+
+    QSqlQuery& insQuery() {
+        if (!insPrepared) {
+            ins.prepare(R"(
+                INSERT INTO media_items (folder_collection_id, filename, full_path, file_size, file_mtime,
+                                         media_type, width, height, date_taken, avg_color, has_gps,
+                                         gps_lat, gps_lon, is_missing, file_fingerprint, metadata_json)
+                VALUES (:fc, :fn, :fp, :fs, :fm, :mt, :w, :h, :dt, :ac, :gps, :glat, :glon, 0, :fpHash, :mj)
+            )");
+            insPrepared = true;
+        }
+        return ins;
+    }
+
+    QSqlQuery chk;
+    QSqlQuery upd;
+    QSqlQuery match;
+    QSqlQuery reattach;
+    QSqlQuery ins;
+    bool chkPrepared = false;
+    bool updPrepared = false;
+    bool matchPrepared = false;
+    bool reattachPrepared = false;
+    bool insPrepared = false;
+};
+
+qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRecord& item, const GoneFileCheck& gone,
+                                                UpsertStatements& stmts) {
+    Q_UNUSED(db);
+    // 1. Check if this exact full_path already exists
+    {
+        QSqlQuery& chk = stmts.chkQuery();
+        chk.bindValue(":fp", item.fullPath);
+        qint64 existingId = -1;
+        if (chk.exec() && chk.next()) {
+            existingId = chk.value(0).toLongLong();
+        }
+        chk.finish();
+        if (existingId > 0) {
+            QSqlQuery& upd = stmts.updQuery();
             upd.bindValue(":fc", item.folderCollectionId);
             upd.bindValue(":fn", item.filename);
             upd.bindValue(":fs", item.fileSize);
@@ -989,12 +1093,7 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
 
     // 2. If not found by path, try to re-attach a record with the same content fingerprint + size whose file is gone
     if (!item.fileFingerprint.isEmpty()) {
-        QSqlQuery match(db);
-        match.prepare(R"(
-            SELECT id, full_path FROM media_items
-            WHERE file_fingerprint = :fpHash AND file_size = :fs
-            ORDER BY (filename = :fn) DESC, (file_mtime = :fm) DESC, id ASC LIMIT 64
-        )");
+        QSqlQuery& match = stmts.matchQuery();
         match.bindValue(":fpHash", item.fileFingerprint);
         match.bindValue(":fs", item.fileSize);
         match.bindValue(":fn", item.filename);
@@ -1010,24 +1109,7 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
         }
         match.finish();
         if (matchedId > 0) {
-            QSqlQuery reattach(db);
-            reattach.prepare(R"(
-                UPDATE media_items SET
-                    folder_collection_id = :fc,
-                    filename = :fn,
-                    full_path = :fp,
-                    file_mtime = :fm,
-                    date_taken = CASE WHEN :dt > 0 THEN :dt ELSE date_taken END,
-                    width = CASE WHEN :w > 0 THEN :w ELSE width END,
-                    height = CASE WHEN :h > 0 THEN :h ELSE height END,
-                    has_gps = :gps,
-                    gps_lat = :glat,
-                    gps_lon = :glon,
-                    metadata_json = CASE WHEN :mj != '' THEN :mj ELSE metadata_json END,
-                    is_missing = 0,
-                    missing_since = 0
-                WHERE id = :id
-            )");
+            QSqlQuery& reattach = stmts.reattachQuery();
             reattach.bindValue(":fc", item.folderCollectionId);
             reattach.bindValue(":fn", item.filename);
             reattach.bindValue(":fp", item.fullPath);
@@ -1047,13 +1129,7 @@ qint64 DatabaseManager::upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRec
     }
 
     // 3. Otherwise insert as a brand-new media item
-    QSqlQuery q(db);
-    q.prepare(R"(
-        INSERT INTO media_items (folder_collection_id, filename, full_path, file_size, file_mtime,
-                                 media_type, width, height, date_taken, avg_color, has_gps,
-                                 gps_lat, gps_lon, is_missing, file_fingerprint, metadata_json)
-        VALUES (:fc, :fn, :fp, :fs, :fm, :mt, :w, :h, :dt, :ac, :gps, :glat, :glon, 0, :fpHash, :mj)
-    )");
+    QSqlQuery& q = stmts.insQuery();
     q.bindValue(":fc", item.folderCollectionId);
     q.bindValue(":fn", item.filename);
     q.bindValue(":fp", item.fullPath);
@@ -1081,7 +1157,8 @@ qint64 DatabaseManager::upsertMediaItem(const MediaRecord& item) {
     probeReattachCandidates({item}, gone);
     QMutexLocker lock(&m_writeMutex);
     QSqlDatabase db = openConnection("write");
-    return upsertMediaItemUnlocked(db, item, gone);
+    UpsertStatements stmts(db);
+    return upsertMediaItemUnlocked(db, item, gone, stmts);
 }
 
 int DatabaseManager::upsertMediaItemsBatch(const QVector<MediaRecord>& items) {
@@ -1092,9 +1169,12 @@ int DatabaseManager::upsertMediaItemsBatch(const QVector<MediaRecord>& items) {
     QSqlDatabase db = openConnection("write");
     const bool inTx = db.transaction();
     int written = 0;
-    for (const auto& item : items) {
-        if (upsertMediaItemUnlocked(db, item, gone) > 0) {
-            ++written;
+    {
+        UpsertStatements stmts(db);
+        for (const auto& item : items) {
+            if (upsertMediaItemUnlocked(db, item, gone, stmts) > 0) {
+                ++written;
+            }
         }
     }
     if (inTx) {
@@ -1604,6 +1684,33 @@ bool DatabaseManager::addMediaToCollection(qint64 collectionId, qint64 mediaId) 
     return q.exec();
 }
 
+int DatabaseManager::addMediaListToCollection(qint64 collectionId, const QVector<qint64>& mediaIds) {
+    if (collectionId <= 0 || mediaIds.isEmpty()) return 0;
+    QMutexLocker lock(&m_writeMutex);
+    QSqlDatabase db = openConnection("write");
+    if (!db.transaction()) return -1;
+    int added = 0;
+    {
+        QSqlQuery q(db);
+        q.prepare("INSERT OR IGNORE INTO collection_members (collection_id, media_id) VALUES (:c, :m)");
+        for (qint64 mediaId : mediaIds) {
+            if (mediaId <= 0) continue;
+            q.bindValue(":c", collectionId);
+            q.bindValue(":m", mediaId);
+            if (!q.exec()) {
+                db.rollback();
+                return -1;
+            }
+            ++added;
+        }
+    }
+    if (!db.commit()) {
+        db.rollback();
+        return -1;
+    }
+    return added;
+}
+
 bool DatabaseManager::removeMediaFromCollection(qint64 collectionId, qint64 mediaId) {
     QMutexLocker lock(&m_writeMutex);
     QSqlDatabase db = openConnection("write");
@@ -1612,6 +1719,33 @@ bool DatabaseManager::removeMediaFromCollection(qint64 collectionId, qint64 medi
     q.bindValue(":c", collectionId);
     q.bindValue(":m", mediaId);
     return q.exec();
+}
+
+int DatabaseManager::removeMediaListFromCollection(qint64 collectionId, const QVector<qint64>& mediaIds) {
+    if (collectionId <= 0 || mediaIds.isEmpty()) return 0;
+    QMutexLocker lock(&m_writeMutex);
+    QSqlDatabase db = openConnection("write");
+    if (!db.transaction()) return -1;
+    int removed = 0;
+    {
+        QSqlQuery q(db);
+        q.prepare("DELETE FROM collection_members WHERE collection_id = :c AND media_id = :m");
+        for (qint64 mediaId : mediaIds) {
+            if (mediaId <= 0) continue;
+            q.bindValue(":c", collectionId);
+            q.bindValue(":m", mediaId);
+            if (!q.exec()) {
+                db.rollback();
+                return -1;
+            }
+            ++removed;
+        }
+    }
+    if (!db.commit()) {
+        db.rollback();
+        return -1;
+    }
+    return removed;
 }
 
 bool DatabaseManager::setMediaRotation(qint64 mediaId, int rotation) {
@@ -1624,6 +1758,50 @@ bool DatabaseManager::setMediaRotation(qint64 mediaId, int rotation) {
     return q.exec();
 }
 
+QHash<qint64, int> DatabaseManager::rotateMediaBatch(const QVector<qint64>& mediaIds, int deltaDegrees) {
+    QHash<qint64, int> updated;
+    if (mediaIds.isEmpty()) return updated;
+    QMutexLocker lock(&m_writeMutex);
+    QSqlDatabase db = openConnection("write");
+    if (!db.transaction()) return {};
+    {
+        QSqlQuery sel(db);
+        sel.prepare("SELECT rotation FROM media_items WHERE id = :id");
+        QSqlQuery upd(db);
+        upd.prepare("UPDATE media_items SET rotation = :r WHERE id = :id");
+        for (qint64 mediaId : mediaIds) {
+            if (mediaId <= 0) continue;
+            sel.bindValue(":id", mediaId);
+            if (!sel.exec()) {
+                sel.finish();
+                db.rollback();
+                return {};
+            }
+            int currentRot = 0;
+            bool found = false;
+            if (sel.next()) {
+                currentRot = sel.value(0).toInt();
+                found = true;
+            }
+            sel.finish();
+            if (!found) continue;
+            const int nextRot = (((currentRot + deltaDegrees) % 360) + 360) % 360;
+            upd.bindValue(":r", nextRot);
+            upd.bindValue(":id", mediaId);
+            if (!upd.exec()) {
+                db.rollback();
+                return {};
+            }
+            updated.insert(mediaId, nextRot);
+        }
+    }
+    if (!db.commit()) {
+        db.rollback();
+        return {};
+    }
+    return updated;
+}
+
 bool DatabaseManager::setMediaStarred(qint64 mediaId, bool starred) {
     QMutexLocker lock(&m_writeMutex);
     QSqlDatabase db = openConnection("write");
@@ -1634,6 +1812,31 @@ bool DatabaseManager::setMediaStarred(qint64 mediaId, bool starred) {
     return q.exec();
 }
 
+bool DatabaseManager::setMediaStarredBatch(const QVector<QPair<qint64, bool>>& updates) {
+    if (updates.isEmpty()) return true;
+    QMutexLocker lock(&m_writeMutex);
+    QSqlDatabase db = openConnection("write");
+    if (!db.transaction()) return false;
+    {
+        QSqlQuery q(db);
+        q.prepare("UPDATE media_items SET is_starred = :s WHERE id = :id");
+        for (const auto& entry : updates) {
+            if (entry.first <= 0) continue;
+            q.bindValue(":s", entry.second ? 1 : 0);
+            q.bindValue(":id", entry.first);
+            if (!q.exec()) {
+                db.rollback();
+                return false;
+            }
+        }
+    }
+    if (!db.commit()) {
+        db.rollback();
+        return false;
+    }
+    return true;
+}
+
 bool DatabaseManager::setMediaHidden(qint64 mediaId, bool hidden) {
     QMutexLocker lock(&m_writeMutex);
     QSqlDatabase db = openConnection("write");
@@ -1642,6 +1845,32 @@ bool DatabaseManager::setMediaHidden(qint64 mediaId, bool hidden) {
     q.bindValue(":h", hidden ? 1 : 0);
     q.bindValue(":id", mediaId);
     return q.exec();
+}
+
+bool DatabaseManager::setMediaHiddenBatch(const QVector<qint64>& mediaIds, bool hidden) {
+    if (mediaIds.isEmpty()) return true;
+    QMutexLocker lock(&m_writeMutex);
+    QSqlDatabase db = openConnection("write");
+    if (!db.transaction()) return false;
+    {
+        QSqlQuery q(db);
+        q.prepare("UPDATE media_items SET is_hidden = :h WHERE id = :id");
+        const int hiddenInt = hidden ? 1 : 0;
+        for (qint64 mediaId : mediaIds) {
+            if (mediaId <= 0) continue;
+            q.bindValue(":h", hiddenInt);
+            q.bindValue(":id", mediaId);
+            if (!q.exec()) {
+                db.rollback();
+                return false;
+            }
+        }
+    }
+    if (!db.commit()) {
+        db.rollback();
+        return false;
+    }
+    return true;
 }
 
 bool DatabaseManager::setMediaEditStack(qint64 mediaId, const QString& editStackJson) {

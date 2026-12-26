@@ -64,8 +64,14 @@ public:
         setAutoDelete(false);
     }
 
+    void cancel() override {
+        m_canceled.store(true, std::memory_order_release);
+    }
+
     void run() override {
-        m_image = m_provider->renderImage(m_filePath, m_params);
+        if (!m_canceled.load(std::memory_order_acquire)) {
+            m_image = m_provider->renderImage(m_filePath, m_params, &m_canceled);
+        }
         emit finished();
     }
 
@@ -77,6 +83,7 @@ private:
     MediaImageProvider* m_provider;
     QString m_filePath;
     MediaEditParams m_params;
+    std::atomic<bool> m_canceled{false};
     QImage m_image;
 };
 
@@ -226,7 +233,12 @@ bool computePicasaAutoColorMatrix(const QImage& img, int32_t outMat16[3][3]) {
     return true;
 }
 
-void applyEdits(QImage& img, const MediaEditParams& p) {
+void applyEdits(QImage& img, const MediaEditParams& p, const std::atomic<bool>* canceled = nullptr) {
+    auto isCanceled = [canceled]() {
+        return canceled && canceled->load(std::memory_order_acquire);
+    };
+    if (isCanceled()) return;
+
     const bool hasSaturation = !qFuzzyIsNull(p.saturation);
     const bool needsPixelWork =
         !qFuzzyIsNull(p.brightness) ||
@@ -257,6 +269,7 @@ void applyEdits(QImage& img, const MediaEditParams& p) {
         int32_t mat[3][3];
         if (computePicasaAutoColorMatrix(img, mat)) {
             for (int y = 0; y < h; ++y) {
+                if ((y & 63) == 0 && isCanceled()) return;
                 QRgb* line = reinterpret_cast<QRgb*>(img.scanLine(y));
                 for (int x = 0; x < w; ++x) {
                     const QRgb px = line[x];
@@ -271,6 +284,7 @@ void applyEdits(QImage& img, const MediaEditParams& p) {
             }
         }
     }
+    if (isCanceled()) return;
 
     // 2. Histogram analysis for Feeling Lucky (30% union-blended stretch) & Auto Contrast (union stretch)
     int rLo = 0, rHi = 255, gLo = 0, gHi = 255, bLo = 0, bHi = 255;
@@ -364,6 +378,7 @@ void applyEdits(QImage& img, const MediaEditParams& p) {
     const int satScale = static_cast<int>(std::lround((1.0 + p.saturation) * 256.0));
 
     for (int y = 0; y < h; ++y) {
+        if ((y & 63) == 0 && isCanceled()) return;
         QRgb* line = reinterpret_cast<QRgb*>(img.scanLine(y));
         for (int x = 0; x < w; ++x) {
             const QRgb px = line[x];
@@ -445,18 +460,25 @@ void MediaImageProvider::preloadImages(const QStringList& filePaths) {
     }
 }
 
-QImage MediaImageProvider::renderImage(const QString& filePath, const MediaEditParams& params) {
+QImage MediaImageProvider::renderImage(const QString& filePath, const MediaEditParams& params,
+                                       const std::atomic<bool>* canceled) {
+    auto isCanceled = [canceled]() {
+        return canceled && canceled->load(std::memory_order_acquire);
+    };
+    if (isCanceled()) return {};
+
     QImage img = loadBaseImage(filePath);
-    if (img.isNull()) return img;
+    if (img.isNull() || isCanceled()) return {};
 
     // Make a deep copy only if we are mutating pixels
-    applyEdits(img, params);
+    applyEdits(img, params, canceled);
+    if (isCanceled()) return {};
 
     int rot = ((params.rotation % 360) + 360) % 360;
     if (rot != 0) {
         img = img.transformed(QTransform().rotate(rot), Qt::SmoothTransformation);
     }
-    return img;
+    return isCanceled() ? QImage() : img;
 }
 
 QQuickImageResponse* MediaImageProvider::requestImageResponse(const QString& id, const QSize&) {

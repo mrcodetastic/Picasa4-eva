@@ -174,8 +174,12 @@ public:
 
     // Media Actions
     Q_INVOKABLE void rotateMedia(qint64 mediaId, int deltaDegrees);
+    Q_INVOKABLE void rotateMediaList(const QVariantList& mediaIds, int deltaDegrees);
     Q_INVOKABLE void toggleStar(qint64 mediaId, bool currentStarred);
+    Q_INVOKABLE void toggleStarList(const QVariantList& items);
     Q_INVOKABLE void hideMedia(qint64 mediaId, bool hidden);
+    Q_INVOKABLE void hideMediaList(const QVariantList& mediaIds, bool hidden);
+    Q_INVOKABLE void setCollectionHidden(qint64 collectionId, bool hidden);
     Q_INVOKABLE void saveEditStack(qint64 mediaId, const QString& editJson);
     Q_INVOKABLE void locateOnDisk(const QString& fullPath);
     Q_INVOKABLE void openInExternalPlayer(const QString& fullPath);
@@ -219,6 +223,7 @@ public:
     Q_INVOKABLE QString vacuumThumbCache();
     Q_INVOKABLE void openExternalUrl(const QString& url);
     Q_INVOKABLE void reloadLibrary();
+    void reloadLibrarySync();
     Q_INVOKABLE QVariantMap getMemoryStats() const;
 
     // HTML Gallery Export
@@ -272,6 +277,7 @@ signals:
     void collageChanged();
     void collageExportChanged();
     void moveHistoryChanged();
+    void moveFinished(const QVariantMap& result);
     void uiFontScaleChanged();
     void mediaMetadataReady(const QString& fullPath, const QVariantMap& metadata);
 
@@ -291,7 +297,10 @@ private:
     void syncCollagePhotosVariant();
     void recordRecentMoveFolder(const QString& folderPath);
     void rebuildCollectionCaches(const QVector<CollectionRecord>& cols);
+    void applyReloadResult(const QVector<CollectionRecord>& cols,
+                           const QHash<qint64, FilteredCollectionCount>* precomputedCounts);
     void updateCachedCollectionCounts(const QHash<qint64, int>& affectedCounts);
+    bool hasPendingDiskOps() const { return m_pendingDeletes > 0 || m_pendingMoves > 0; }
     void suppressWatchForMutation();
     void scheduleWatchUnsuppress();
     QString settingsFilePath() const;
@@ -352,10 +361,15 @@ private:
     QTimer m_idleThumbTimer;
     QTimer m_watchUnsuppressTimer;
     int m_pendingDeletes = 0;
+    int m_pendingMoves = 0;
     QMutex m_metadataMutex;
     QCache<QString, QVariantMap> m_metadataCache;
     QSet<QString> m_metadataInFlight;
     QThreadPool m_metadataPool;
+    // Serialized off-UI-thread pools joined in shutdownBackgroundJobs().
+    QThreadPool m_diskOpPool;
+    QThreadPool m_reloadPool;
+    std::atomic<uint64_t> m_reloadGeneration{0};
     // Not the global pool, so that the delete/share/collage jobs can be joined on shutdown.
     QThreadPool m_jobPool;
     std::atomic<bool> m_shuttingDown{false};

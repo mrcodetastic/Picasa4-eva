@@ -68,6 +68,7 @@ public:
     Q_INVOKABLE QVariantMap itemById(qint64 mediaId) const;
 
     bool updateMediaProperty(qint64 mediaId, const QString& key, const QVariant& value);
+    bool updateMediaProperties(const QHash<qint64, QVariant>& valuesById, const QString& key);
     bool removeMediaByIds(const QSet<qint64>& mediaIds);
 
 signals:

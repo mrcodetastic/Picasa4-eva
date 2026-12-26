@@ -317,8 +317,19 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath, bool deepScan) {
             continue;
         }
 
-        qint64 colId = m_db->upsertFolderCollection(dirPath, dir.dirName(), newestMtime);
-        if (colId < 0) continue;
+        QString existingColName;
+        const QString currentDirName = dir.dirName();
+        qint64 colId = m_db->findFolderCollection(dirPath, &existingColName);
+        const bool isNewFolder = (colId < 0);
+        const bool nameChanged = (!isNewFolder && existingColName != currentDirName);
+        if (isNewFolder) {
+            colId = m_db->upsertFolderCollection(dirPath, currentDirName, newestMtime);
+            if (colId < 0) continue;
+        } else if (nameChanged) {
+            // Preserve display_date while reflecting case-only external renames on Windows/macOS.
+            m_db->upsertFolderCollection(dirPath, currentDirName, 0);
+            ++changedCount;
+        }
 
         const QHash<QString, ExistingMediaInfo> existingMap = deepScan
             ? QHash<QString, ExistingMediaInfo>{}
@@ -438,9 +449,9 @@ void FolderScanner::scanDirectoryTree(const QString& rootPath, bool deepScan) {
         changedCount += upsertedInFolder;
         markedMissing += removedInFolder;
 
-        if ((upsertedInFolder > 0 || removedInFolder > 0 || deepScan) && captureDateCount > 0) {
+        if ((isNewFolder || upsertedInFolder > 0 || removedInFolder > 0 || deepScan) && captureDateCount > 0) {
             const qint64 avgCaptureDate = static_cast<qint64>(qRound64(sumCaptureDate / captureDateCount));
-            m_db->upsertFolderCollection(dirPath, dir.dirName(), avgCaptureDate);
+            m_db->upsertFolderCollection(dirPath, currentDirName, avgCaptureDate);
         }
     }
 

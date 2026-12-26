@@ -1587,7 +1587,7 @@ ApplicationWindow {
                 ids.push(window.selectedItemsList[i].id)
             }
             var res = appController.moveMediaToFolder(ids, appController.lastMoveDestFolder, false)
-            if (res && res.moved > 0) {
+            if (res && (res.moved > 0 || res.queued > 0)) {
                 window.selectedIds = ({})
                 window.selectedItemsList = []
             }
@@ -2532,7 +2532,7 @@ ApplicationWindow {
                             onDropped: function(drop) {
                                 if (window.dragMediaIds && window.dragMediaIds.length > 0 && model.sourcePath) {
                                     var res = appController.moveMediaToFolder(window.dragMediaIds, model.sourcePath, false)
-                                    if (res && res.moved > 0) {
+                                    if (res && (res.moved > 0 || res.queued > 0)) {
                                         window.selectedIds = ({})
                                         window.selectedItemsList = []
                                     }
@@ -2559,6 +2559,7 @@ ApplicationWindow {
                             anchors.leftMargin: 14
                             anchors.rightMargin: 8
                             spacing: 6
+                            opacity: model.isHidden ? 0.55 : 1.0
 
                             Label {
                                 text: model.collectionType === "album" ? "🖼" : "📁"
@@ -2571,6 +2572,7 @@ ApplicationWindow {
                                 text: model.name
                                 font.pixelSize: Math.round(13 * window.fontScale)
                                 font.bold: sidebarRow.isActive
+                                font.italic: !!model.isHidden
                                 color: sidebarRow.isActive
                                        ? "#1d4ed8"
                                        : (mouseArea.containsMouse ? "#1e40af" : "#1e293b")
@@ -2604,6 +2606,7 @@ ApplicationWindow {
                                 collectionContextMenu.targetDescription = model.description || ""
                                 collectionContextMenu.targetHasCustomDate = !!model.hasCustomDate
                                 collectionContextMenu.targetDisplayDateEpoch = model.displayDateEpoch || 0
+                                collectionContextMenu.targetIsHidden = !!model.isHidden
                                 collectionContextMenu.popup()
                             } else {
                                 if (!window.settingsReady) {
@@ -3341,6 +3344,7 @@ ApplicationWindow {
                                     collectionContextMenu.targetDescription = model.description || ""
                                     collectionContextMenu.targetHasCustomDate = !!model.hasCustomDate
                                     collectionContextMenu.targetDisplayDateEpoch = model.displayDateEpoch || 0
+                                    collectionContextMenu.targetIsHidden = !!model.isHidden
                                     collectionContextMenu.popup()
                                 }
                             }
@@ -4310,6 +4314,7 @@ ApplicationWindow {
         property string targetDescription: ""
         property bool targetHasCustomDate: false
         property real targetDisplayDateEpoch: 0
+        property bool targetIsHidden: false
 
         MenuItem {
             text: collectionContextMenu.targetColType === "folder" ? qsTr("Rename Folder...") : qsTr("Rename Album...")
@@ -4367,6 +4372,18 @@ ApplicationWindow {
             height: visible ? implicitHeight : 0
             text: qsTr("Go to Folder on Disk")
             onTriggered: appController.openCollectionOnDisk(collectionContextMenu.targetSourcePath)
+        }
+        MenuItem {
+            visible: collectionContextMenu.targetColType === "folder"
+            height: visible ? implicitHeight : 0
+            text: collectionContextMenu.targetIsHidden ? qsTr("Show Folder") : qsTr("Hide Folder")
+            onTriggered: {
+                var nextHidden = !collectionContextMenu.targetIsHidden
+                if (nextHidden && !appController.showHidden && window.lastCollectionId === collectionContextMenu.targetColId) {
+                    window.lastCollectionId = 0
+                }
+                appController.setCollectionHidden(collectionContextMenu.targetColId, nextHidden)
+            }
         }
         MenuItem {
             visible: collectionContextMenu.targetColType === "folder" && collectionContextMenu.targetSourcePath.length > 0
@@ -4511,10 +4528,8 @@ ApplicationWindow {
     MoveToFolderDialog {
         id: moveToFolderDialog
         onMoveCompleted: function(res) {
-            if (res && res.moved > 0) {
-                if (editOverlay.visible) {
-                    editOverlay.removeCurrentFromFilmstrip()
-                } else {
+            if (res && (res.moved > 0 || res.queued > 0)) {
+                if (!editOverlay.visible) {
                     window.selectedIds = ({})
                     window.selectedItemsList = []
                 }
@@ -5122,21 +5137,25 @@ ApplicationWindow {
             text: qsTr("Rotate Clockwise")
             onTriggered: {
                 var items = contextMenu.activeSelectionItems()
-                for (var i = 0; i < items.length; ++i) appController.rotateMedia(items[i].id, 90)
+                var ids = []
+                for (var i = 0; i < items.length; ++i) ids.push(items[i].id)
+                appController.rotateMediaList(ids, 90)
             }
         }
         MenuItem {
             text: qsTr("Rotate Counterclockwise")
             onTriggered: {
                 var items = contextMenu.activeSelectionItems()
-                for (var i = 0; i < items.length; ++i) appController.rotateMedia(items[i].id, -90)
+                var ids = []
+                for (var i = 0; i < items.length; ++i) ids.push(items[i].id)
+                appController.rotateMediaList(ids, -90)
             }
         }
         MenuItem {
             text: qsTr("Toggle Star")
             onTriggered: {
                 var items = contextMenu.activeSelectionItems()
-                for (var i = 0; i < items.length; ++i) appController.toggleStar(items[i].id, items[i].isStarred)
+                appController.toggleStarList(items)
             }
         }
         MenuItem {
@@ -5145,12 +5164,16 @@ ApplicationWindow {
             text: qsTr("Hide")
             onTriggered: {
                 var items = contextMenu.activeSelectionItems()
+                var idsToHide = []
                 var hiddenMap = {}
                 for (var i = 0; i < items.length; ++i) {
                     if (!items[i].isHidden) {
-                        appController.hideMedia(items[i].id, true)
+                        idsToHide.push(items[i].id)
                         hiddenMap[items[i].id] = true
                     }
+                }
+                if (idsToHide.length > 0) {
+                    appController.hideMediaList(idsToHide, true)
                 }
                 if (window.selectedItemsList.length > 0) {
                     if (!appController.showHidden) {
@@ -5186,12 +5209,16 @@ ApplicationWindow {
             text: qsTr("Unhide")
             onTriggered: {
                 var items = contextMenu.activeSelectionItems()
+                var idsToUnhide = []
                 var unhiddenMap = {}
                 for (var i = 0; i < items.length; ++i) {
                     if (items[i].isHidden) {
-                        appController.hideMedia(items[i].id, false)
+                        idsToUnhide.push(items[i].id)
                         unhiddenMap[items[i].id] = true
                     }
+                }
+                if (idsToUnhide.length > 0) {
+                    appController.hideMediaList(idsToUnhide, false)
                 }
                 if (window.selectedItemsList.length > 0) {
                     var updatedSel = []

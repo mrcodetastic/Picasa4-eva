@@ -141,7 +141,7 @@ ApplicationWindow {
     FolderScanner scanner(&db);
     AppController controller(&db, &scanner, thumbProvider, mediaProvider);
 
-    controller.reloadLibrary();
+    controller.reloadLibrarySync();
     scanner.scanAllWatchedFolders();
 
     QQmlApplicationEngine engine;

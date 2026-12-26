@@ -32,7 +32,8 @@ public:
         SlotYRole,
         HasCustomDateRole,
         DisplayDateEpochRole,
-        GpsCountRole
+        GpsCountRole,
+        IsHiddenRole
     };
 
     explicit UnifiedGalleryModel(QObject* parent = nullptr);
@@ -63,7 +64,8 @@ public:
     QVector<CollectionRecord> rebuild(DatabaseManager* db, const QVector<CollectionRecord>& collections,
                                       const QString& searchFilter, bool starredOnly, bool showHidden,
                                       bool videosOnly = false, bool geotaggedOnly = false,
-                                      int mediaSortMode = 0, bool mediaSortReversed = false);
+                                      int mediaSortMode = 0, bool mediaSortReversed = false,
+                                      const QHash<qint64, FilteredCollectionCount>* precomputedCounts = nullptr);
 
     Q_INVOKABLE double yOffsetForCollection(qint64 collectionId) const;
     Q_INVOKABLE int rowIndexForCollection(qint64 collectionId) const;
@@ -91,6 +93,7 @@ public:
     Q_INVOKABLE QVariantMap adjacentMediaItem(qint64 currentMediaId, int dx, int dy) const;
 
     bool updateMediaProperty(qint64 mediaId, const QString& key, const QVariant& value);
+    bool updateMediaProperties(const QHash<qint64, QVariant>& valuesById, const QString& key);
     QHash<qint64, int> removeMediaById(qint64 mediaId);
     QHash<qint64, int> removeMediaByIds(const QSet<qint64>& mediaIds);
     QSet<qint64> removeFolderTree(qint64 collectionId, const QString& folderPath);
@@ -128,6 +131,7 @@ private:
         QString sourcePath;
         int itemCount = 0;
         int gpsCount = 0;
+        bool isHidden = false;
         bool hasCustomDate = false;
         qint64 displayDateEpoch = 0;
         QVariantList items;

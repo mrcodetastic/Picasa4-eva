@@ -119,7 +119,7 @@ public:
 
     // Collections
     qint64 upsertFolderCollection(const QString& folderPath, const QString& name, qint64 displayDate);
-    qint64 findFolderCollection(const QString& folderPath);
+    qint64 findFolderCollection(const QString& folderPath, QString* outName = nullptr);
     qint64 createAlbum(const QString& name, const QString& description = {});
     QVector<CollectionRecord> getCollections(bool includeHidden = false, int sortMode = 0, bool reverseSort = false);
     QHash<qint64, FilteredCollectionCount> getFilteredCollectionCounts(const QString& searchFilter,
@@ -158,12 +158,17 @@ public:
 
     // Collection Members (Albums / People / Projects)
     bool addMediaToCollection(qint64 collectionId, qint64 mediaId);
+    int addMediaListToCollection(qint64 collectionId, const QVector<qint64>& mediaIds);
     bool removeMediaFromCollection(qint64 collectionId, qint64 mediaId);
+    int removeMediaListFromCollection(qint64 collectionId, const QVector<qint64>& mediaIds);
 
     // Edits & Flags
     bool setMediaRotation(qint64 mediaId, int rotation);
+    QHash<qint64, int> rotateMediaBatch(const QVector<qint64>& mediaIds, int deltaDegrees);
     bool setMediaStarred(qint64 mediaId, bool starred);
+    bool setMediaStarredBatch(const QVector<QPair<qint64, bool>>& updates);
     bool setMediaHidden(qint64 mediaId, bool hidden);
+    bool setMediaHiddenBatch(const QVector<qint64>& mediaIds, bool hidden);
     bool setMediaEditStack(qint64 mediaId, const QString& editStackJson);
     bool setMediaMetadataJson(qint64 mediaId, const QString& metadataJson);
     bool setMediaMetadataAndGps(qint64 mediaId, const QString& metadataJson,
@@ -174,8 +179,10 @@ private:
     QSqlDatabase openConnection(const QString& connectionName);
     bool runMigrations(QSqlDatabase& db);
     struct GoneFileCheck;
+    struct UpsertStatements;
     void probeReattachCandidates(const QVector<MediaRecord>& items, GoneFileCheck& gone);
-    qint64 upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRecord& item, const GoneFileCheck& gone);
+    qint64 upsertMediaItemUnlocked(QSqlDatabase& db, const MediaRecord& item, const GoneFileCheck& gone,
+                                   UpsertStatements& stmts);
 
     QString m_dbPath;
     bool m_schemaIncompatible = false;
