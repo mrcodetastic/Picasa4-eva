@@ -89,8 +89,14 @@ jobs:
           if ($rawRef -match '^v([0-9].*)$') {
             $appVersion = $Matches[1]
           } else {
-            $appVersion = '1.0.0'
+            $cmakeText = Get-Content -Raw CMakeLists.txt
+            if ($cmakeText -match 'project\(Picasa4-eva\s+VERSION\s+([0-9]+\.[0-9]+\.[0-9]+)') {
+              $appVersion = $Matches[1]
+            } else {
+              throw "Could not determine application version from tag or CMakeLists.txt"
+            }
           }
+          Write-Host "Using installer AppVersion=$appVersion"
 
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
           if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {

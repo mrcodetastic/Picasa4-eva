@@ -286,7 +286,7 @@ Dialog {
                         Label {
                             id: verPill
                             anchors.centerIn: parent
-                            text: qsTr("v1.7.2")
+                            text: qsTr("v1.8.0")
                             font.bold: true
                             font.pixelSize: Math.round(11 * appController.uiFontScale)
                             color: "#1d4ed8"
