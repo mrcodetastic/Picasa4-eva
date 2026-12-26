@@ -477,7 +477,7 @@ Dialog {
                                         qsTr("Open Map View anytime via the top toolbar <b>🗺 Map</b> button, <b>View → Map View</b> (<b>Ctrl+4</b>), the <b>🗺 Map</b> button on geotagged collection headers, or right-clicking a geotagged folder/album → <b>Show on Map</b>."),
                                         qsTr("<b>Smart Clustering:</b> Nearby photos and videos automatically group into framed thumbnail clusters with item-count badges that split smoothly as you zoom in."),
                                         qsTr("<b>Left-click</b> a multi-item cluster to zoom into its area; <b>click</b> a single pin (or co-located cluster) to open the bottom photo filmstrip."),
-                                        qsTr("Use the floating header bar to switch between <b>All Photos</b>, the <b>Selected Collection</b>, or your <b>Tray</b>, filter by <b>Year</b>, or click <b>Fit All</b>.")
+                                        qsTr("Use the floating header bar to switch between <b>Entire Library</b>, the <b>Selected Collection</b>, or your <b>Tray</b>, filter by <b>Year</b>, or click <b>Fit All</b>.")
                                     ]
                                     tipText: qsTr("<b>Right-click</b> any cluster marker on the map to peek at all photos inside it in the bottom filmstrip without zooming in.")
                                 }

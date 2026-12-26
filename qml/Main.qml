@@ -1693,27 +1693,16 @@ ApplicationWindow {
                 onTriggered: {
                     if (editOverlay.visible) {
                         editOverlay.visible = false
-                        if (!mapOverlay.visible) {
-                            var colInfoE = window.lastCollectionId > 0
-                                ? appController.collectionModel.collectionInfo(window.lastCollectionId)
-                                : null
-                            if (colInfoE && colInfoE.id > 0) {
-                                mapOverlay.collectionId = colInfoE.id
-                                mapOverlay.collectionType = colInfoE.type || "folder"
-                                mapOverlay.collectionName = colInfoE.name || ""
-                            }
-                            mapOverlay.openAll()
-                        }
-                    } else if (!mapOverlay.visible) {
+                    }
+                    if (!mapOverlay.visible) {
                         var colInfo = window.lastCollectionId > 0
                             ? appController.collectionModel.collectionInfo(window.lastCollectionId)
                             : null
                         if (colInfo && colInfo.id > 0) {
-                            mapOverlay.collectionId = colInfo.id
-                            mapOverlay.collectionType = colInfo.type || "folder"
-                            mapOverlay.collectionName = colInfo.name || ""
+                            mapOverlay.openForCollection(colInfo.id, colInfo.type || "folder", colInfo.name || "")
+                        } else {
+                            mapOverlay.openAll()
                         }
-                        mapOverlay.openAll()
                     }
                 }
             }
@@ -2215,11 +2204,10 @@ ApplicationWindow {
                                 ? appController.collectionModel.collectionInfo(window.lastCollectionId)
                                 : null
                             if (colInfoE && colInfoE.id > 0) {
-                                mapOverlay.collectionId = colInfoE.id
-                                mapOverlay.collectionType = colInfoE.type || "folder"
-                                mapOverlay.collectionName = colInfoE.name || ""
+                                mapOverlay.openForCollection(colInfoE.id, colInfoE.type || "folder", colInfoE.name || "")
+                            } else {
+                                mapOverlay.openAll()
                             }
-                            mapOverlay.openAll()
                         }
                     } else if (mapOverlay.visible) {
                         mapOverlay.close()
@@ -2228,11 +2216,10 @@ ApplicationWindow {
                             ? appController.collectionModel.collectionInfo(window.lastCollectionId)
                             : null
                         if (colInfo && colInfo.id > 0) {
-                            mapOverlay.collectionId = colInfo.id
-                            mapOverlay.collectionType = colInfo.type || "folder"
-                            mapOverlay.collectionName = colInfo.name || ""
+                            mapOverlay.openForCollection(colInfo.id, colInfo.type || "folder", colInfo.name || "")
+                        } else {
+                            mapOverlay.openAll()
                         }
-                        mapOverlay.openAll()
                     }
                 }
                 background: Rectangle {

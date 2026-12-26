@@ -497,7 +497,7 @@ Item {
                     spacing: 2
 
                     Button {
-                        text: qsTr("All Photos")
+                        text: qsTr("Entire Library")
                         implicitHeight: topBar.controlHeight - 6
                         leftPadding: 12; rightPadding: 12
                         font.pixelSize: Math.round(13 * appController.uiFontScale)
@@ -623,7 +623,7 @@ Item {
 
     // Friendly empty state card when no geotagged items match
     Rectangle {
-        visible: appController.mapClusterModel.filteredPointCount === 0
+        visible: appController.mapClusterModel.filteredPointCount === 0 && root.scope !== "collection"
         anchors.centerIn: parent
         width: Math.min(420, parent.width - 48)
         height: emptyCol.implicitHeight + 36
