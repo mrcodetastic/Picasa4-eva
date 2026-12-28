@@ -1,4 +1,4 @@
-#ifdef _WIN32
+#ifdef _MSC_VER // MinGW-w64 lacks C++/WinRT
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -152,7 +152,7 @@ bool showWindowsShareNative(HWND hwnd,
 
 } // namespace
 
-#endif // _WIN32
+#endif // _MSC_VER
 
 #include "WinShareHelper.h"
 #include <QDir>
@@ -161,7 +161,7 @@ bool WinShareHelper::showShareUi(quintptr hwnd,
                                  const QStringList& filePaths,
                                  const QString& title,
                                  QString* errorOut) {
-#ifdef _WIN32
+#ifdef _MSC_VER
     std::vector<std::wstring> nativePaths;
     nativePaths.reserve(static_cast<size_t>(filePaths.size()));
     for (const QString& p : filePaths) {
@@ -185,7 +185,7 @@ bool WinShareHelper::showShareUi(quintptr hwnd,
     Q_UNUSED(filePaths);
     Q_UNUSED(title);
     if (errorOut) {
-        *errorOut = QStringLiteral("Native Share UI is only available on Windows.");
+        *errorOut = QStringLiteral("Native Share UI is not available in this build.");
     }
     return false;
 #endif

@@ -85,8 +85,10 @@ if(WIN32)
         gdi32
         windowscodecs
         portabledeviceguids
-        windowsapp
     )
+    if(MSVC)
+        target_link_libraries(picasa4eva_core PUBLIC windowsapp)
+    endif()
 endif()
 
 qt_add_executable(Picasa4-eva src/main.cpp)
