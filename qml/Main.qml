@@ -3432,7 +3432,7 @@ ApplicationWindow {
                                     Label {
                                         id: videoBadgeLabel
                                         anchors.centerIn: parent
-                                        text: "▶ VIDEO"
+                                        text: qsTr("▶ VIDEO")
                                         color: "#ffffff"
                                         font.pixelSize: Math.round(10 * appController.uiFontScale)
                                         font.bold: true
